@@ -2,6 +2,7 @@ import type { ComponentConfig } from '@puckeditor/core'
 import type { EmailTextProps } from './EmailText.types.js'
 import { colorValueToEmailCSS } from '../../../fields/shared.js'
 import { tiptapHtmlToEmailHtml } from '../utils.js'
+import { safeCssValue } from '../../../sanitize/values.js'
 
 const defaultProps: EmailTextProps = {
   content: '<p>Enter your text here...</p>',
@@ -14,8 +15,12 @@ const defaultProps: EmailTextProps = {
 export const EmailTextConfig: ComponentConfig<EmailTextProps> = {
   label: 'Text',
   defaultProps,
-  render: ({ content, fontSize, color, alignment, lineHeight }) => {
+  render: ({ content, fontSize: storedFontSize, color, alignment: storedAlignment, lineHeight: storedLineHeight }) => {
     const textColor = colorValueToEmailCSS(color) ?? '#333333'
+    // Stored values: anything that isn't a plain CSS value falls back to the default
+    const fontSize = safeCssValue(storedFontSize, defaultProps.fontSize)
+    const lineHeight = safeCssValue(storedLineHeight, defaultProps.lineHeight)
+    const alignment = safeCssValue(storedAlignment, defaultProps.alignment) as EmailTextProps['alignment']
 
     const htmlContent =
       typeof content === 'string'

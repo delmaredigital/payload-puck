@@ -5,6 +5,8 @@
  * Includes standard email reset CSS and MSO conditional comments.
  */
 
+import { escapeHtmlAttribute, escapeHtmlText, safeCssValue } from '../sanitize/values.js'
+
 /**
  * Email reset CSS applied in a style block in the head.
  * These resets normalize rendering across email clients.
@@ -37,12 +39,13 @@ export function getEmailDocumentParts(options: EmailDocumentOptions = {}): {
   before: string
   after: string
 } {
-  const {
-    previewText = '',
-    backgroundColor = '#f4f4f4',
-    fontFamily = 'Arial, Helvetica, sans-serif',
-    maxWidth = 600,
-  } = options
+  // These come from stored page settings and are written into raw HTML, so
+  // text is escaped and a style value that isn't a plain CSS value falls back
+  // to its default.
+  const previewText = escapeHtmlText(options.previewText ?? '')
+  const backgroundColor = escapeHtmlAttribute(safeCssValue(options.backgroundColor, '#f4f4f4')).replace(/&#39;/g, "'")
+  const fontFamily = escapeHtmlAttribute(safeCssValue(options.fontFamily, 'Arial, Helvetica, sans-serif')).replace(/&#39;/g, "'")
+  const maxWidth = Number(options.maxWidth) > 0 ? Number(options.maxWidth) : 600
 
   const preheaderHtml = previewText
     ? `<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">\n${previewText}${'&#847; &zwnj; &nbsp; '.repeat(20)}\n</div>`

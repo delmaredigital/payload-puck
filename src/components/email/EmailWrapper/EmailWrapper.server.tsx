@@ -23,24 +23,29 @@ export const EmailWrapperConfig: ComponentConfig = {
       backgroundColor: bgColor,
     }
 
-    if (backgroundImage) {
-      tdStyle.backgroundImage = `url(${backgroundImage})`
+    // Empty unless the stored value is an http(s) or relative image URL
+    const vmlOpen = backgroundImage ? vmlBackgroundOpen({ width: maxWidth ?? 600, src: backgroundImage }) : ''
+
+    if (vmlOpen) {
+      // Percent-encode what could end the url() early
+      const cssUrl = String(backgroundImage).trim().replace(/[()'"\\\s]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
+      tdStyle.backgroundImage = `url(${cssUrl})`
       tdStyle.backgroundSize = 'cover'
       tdStyle.backgroundPosition = 'center'
     }
 
-    // VML markup is generated internally by vmlBackgroundOpen/Close utilities
-    // for Outlook email client compatibility - no user input is used
+    // VML markup for Outlook is raw HTML; vmlBackgroundOpen validates and
+    // escapes the stored image URL
     return (
       <table {...TABLE_ATTRS} style={FULL_WIDTH_TABLE_STYLE}>
         <tbody>
           <tr>
             <td style={tdStyle}>
-              {backgroundImage && (
-                <div dangerouslySetInnerHTML={{ __html: vmlBackgroundOpen({ width: maxWidth ?? 600, src: backgroundImage }) }} />
+              {vmlOpen && (
+                <div dangerouslySetInnerHTML={{ __html: vmlOpen }} />
               )}
               <ContentSlot />
-              {backgroundImage && (
+              {vmlOpen && (
                 <div dangerouslySetInnerHTML={{ __html: vmlBackgroundClose() }} />
               )}
             </td>

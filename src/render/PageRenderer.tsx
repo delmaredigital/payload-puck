@@ -2,6 +2,7 @@ import { Render } from '@puckeditor/core'
 import type { Config as PuckConfig, Data as PuckData } from '@puckeditor/core'
 import { baseConfig } from '../config/index.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
+import { sanitizeRichTextData } from '../sanitize/data.js'
 import { LayoutWrapper, getLayout, DEFAULT_LAYOUTS, type LayoutDefinition, type PageOverrides } from '../layouts/index.js'
 import type { BackgroundValue } from '../fields/shared.js'
 
@@ -71,7 +72,9 @@ export function PageRenderer({
     )
   }
 
-  const content = <Render config={withBlockVisibility(config)} data={data} />
+  // Stored rich text is untrusted and Puck writes a richtext field's string
+  // out as HTML, so it is sanitized before Puck sees it
+  const content = <Render config={withBlockVisibility(config)} data={sanitizeRichTextData(data, config)} />
 
   // Extract root props for page-level settings
   const rootProps = data.root?.props as {

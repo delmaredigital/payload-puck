@@ -6,6 +6,8 @@
  */
 
 import type React from 'react'
+import { escapeHtmlAttribute, isSafeUrl, safeCssValue } from '../../sanitize/values.js'
+import { sanitizeRichTextHtml } from '../../sanitize/html.js'
 
 // =============================================================================
 // Table Helper Props
@@ -88,6 +90,9 @@ export type WebSafeFont = (typeof WEB_SAFE_FONTS)[number]['value']
  * - Inline styles instead of classes
  * - No CSS that email clients strip (position, display:flex, etc.)
  * - Block elements with explicit margins
+ *
+ * The HTML is sanitized first (stored content is untrusted), and an option
+ * that isn't a plain CSS value falls back to its default.
  */
 export function tiptapHtmlToEmailHtml(
   html: string,
@@ -100,27 +105,30 @@ export function tiptapHtmlToEmailHtml(
 ): string {
   if (!html) return ''
 
-  const baseStyle = [
-    options?.fontSize ? `font-size:${options.fontSize}` : 'font-size:16px',
-    options?.color ? `color:${options.color}` : 'color:#333333',
-    options?.lineHeight ? `line-height:${options.lineHeight}` : 'line-height:1.5',
-    options?.fontFamily ? `font-family:${options.fontFamily}` : '',
-    'margin:0',
-    'padding:0',
-  ]
-    .filter(Boolean)
-    .join(';')
+  const fontFamily = safeCssValue(options?.fontFamily, '')
+  // Goes inside a double-quoted style attribute
+  const baseStyle = escapeHtmlAttribute(
+    [
+      `font-size:${safeCssValue(options?.fontSize, '16px')}`,
+      `color:${safeCssValue(options?.color, '#333333')}`,
+      `line-height:${safeCssValue(options?.lineHeight, '1.5')}`,
+      fontFamily ? `font-family:${fontFamily}` : '',
+      'margin:0',
+      'padding:0',
+    ]
+      .filter(Boolean)
+      .join(';'),
+  ).replace(/&#39;/g, "'")
 
-  // First strip existing style and class attributes (TipTap may add them)
-  // so we don't end up with duplicate attributes
-  const cleaned = html
+  // Sanitize, then strip existing style and class attributes (TipTap may add
+  // them) so we don't end up with duplicate attributes
+  const cleaned = sanitizeRichTextHtml(html)
     .replace(/\s+style="[^"]*"/g, '')
     .replace(/\s+class="[^"]*"/g, '')
 
   const result = cleaned
     // Paragraphs
-    .replace(/<p>/g, `<p style="${baseStyle};margin-bottom:1em">`)
-    .replace(/<p\s/g, `<p style="${baseStyle};margin-bottom:1em" `)
+    .replace(/<p(?=[\s>])/g, `<p style="${baseStyle};margin-bottom:1em"`)
     // Headings
     .replace(/<h1>/g, `<h1 style="${baseStyle};font-size:32px;font-weight:bold;margin-bottom:0.5em">`)
     .replace(/<h2>/g, `<h2 style="${baseStyle};font-size:24px;font-weight:bold;margin-bottom:0.5em">`)
@@ -147,15 +155,23 @@ export function tiptapHtmlToEmailHtml(
 /**
  * Generates VML markup for background images in Outlook.
  * Wrap around your content in a conditional comment.
+ *
+ * `src` is escaped and must be an http(s) or relative image URL; anything else
+ * gives '' (no VML), since the markup is written out as raw HTML.
  */
 export function vmlBackgroundOpen(options: {
   width: number
   height?: number
   src: string
 }): string {
+  const src = typeof options.src === 'string' ? options.src.trim() : ''
+  // "--" could end the conditional comment this sits in
+  if (!src || src.startsWith('data:') || !isSafeUrl(src, 'image') || src.includes('--')) return ''
+  const width = Number(options.width) > 0 ? Number(options.width) : 600
+  const height = Number(options.height) > 0 ? Number(options.height) : 0
   return `<!--[if gte mso 9]>
-<v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:${options.width}px${options.height ? `;height:${options.height}px` : ''}">
-<v:fill type="frame" src="${options.src}" />
+<v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:${width}px${height ? `;height:${height}px` : ''}">
+<v:fill type="frame" src="${escapeHtmlAttribute(src)}" />
 <v:textbox inset="0,0,0,0">
 <![endif]-->`
 }

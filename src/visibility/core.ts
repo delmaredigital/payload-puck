@@ -8,6 +8,7 @@
 
 import type { ComponentData, Config, Data } from '@puckeditor/core'
 import type { BlockClipboardComponentOptions } from '../clipboard/types.js'
+import type { RichTextComponentOptions } from '../sanitize/data.js'
 
 /**
  * Per-block-type settings for show/hide, set on the component config:
@@ -37,6 +38,8 @@ declare module '@puckeditor/core' {
     blockVisibility?: BlockVisibilityComponentOptions
     /** payload-puck copy/paste settings for this block type. */
     blockClipboard?: BlockClipboardComponentOptions
+    /** payload-puck rich-text sanitizing for this block type's `richtext` fields. */
+    richText?: RichTextComponentOptions
   }
 }
 

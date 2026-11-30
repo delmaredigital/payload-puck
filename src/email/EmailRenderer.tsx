@@ -9,6 +9,7 @@ import { Render } from '@puckeditor/core'
 import type { Config as PuckConfig, Data as PuckData } from '@puckeditor/core'
 import { emailBaseConfig } from '../config/config.email.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
+import { sanitizeRichTextData } from '../sanitize/data.js'
 
 export interface EmailRendererProps {
   data: PuckData
@@ -28,5 +29,6 @@ export function EmailRenderer({
   }
 
   // Email gets Shown/Hidden only: media queries are unreliable in email clients
-  return <Render config={withBlockVisibility(config, { screenSizes: false })} data={data} />
+  // Stored rich text is untrusted; sanitize it before Puck renders it
+  return <Render config={withBlockVisibility(config, { screenSizes: false })} data={sanitizeRichTextData(data, config)} />
 }

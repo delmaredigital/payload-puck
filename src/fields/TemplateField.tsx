@@ -15,6 +15,7 @@
 import React, { useState, useEffect, useCallback, memo, type CSSProperties } from 'react'
 import type { ComponentData, Config, CustomField } from '@puckeditor/core'
 import { withNewIds } from '../clipboard/core.js'
+import { sanitizeRichTextBlock } from '../sanitize/data.js'
 import { createUsePuck } from '@puckeditor/core'
 import {
   Loader2,
@@ -202,7 +203,8 @@ export function withTemplateContent(
     type: block.type,
     props: {
       ...block.props,
-      content: (content as ComponentData[]).map((child) => withNewIds(child, config)),
+      // A template is stored data another user may have written: sanitize its rich text
+      content: (content as ComponentData[]).map((child) => withNewIds(sanitizeRichTextBlock(child, config), config)),
       templateId,
     },
   }

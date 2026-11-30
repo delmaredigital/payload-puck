@@ -44,6 +44,7 @@ import {
   type SlotInfo,
 } from './core.js'
 import type { PasteAncestor } from './types.js'
+import { sanitizeRichTextBlock } from '../sanitize/data.js'
 
 const usePuck = createUsePuck()
 
@@ -308,7 +309,8 @@ export function pasteBlock(puck: PuckApi, zone: string, index: number, clipboard
     status.show(check.reason)
     return false
   }
-  const block = withNewIds(contents.block, config)
+  // The copy was read back from browser storage: sanitize its rich text
+  const block = withNewIds(sanitizeRichTextBlock(contents.block, config), config)
   const slot = parent ? slotsInBlock(parent, config).find((s) => s.path === path) : undefined
   const parentSelector = parent ? puck.getSelectorForId(parentId) : undefined
 

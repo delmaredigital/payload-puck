@@ -7,6 +7,7 @@
 
 import type { Field } from '@puckeditor/core'
 import type React from 'react'
+import { isContainedCssValue } from '../sanitize/values.js'
 
 // =============================================================================
 // Utility Functions
@@ -1474,11 +1475,15 @@ function camelToKebab(str: string): string {
 }
 
 /**
- * Converts React.CSSProperties to a CSS string for use in style tags
+ * Converts React.CSSProperties to a CSS string for use in style tags.
+ *
+ * The values come from stored page data, so a declaration whose value could
+ * end the declaration or its rule (and so write CSS for the rest of the page)
+ * is left out.
  */
 export function cssPropertiesToString(styles: React.CSSProperties): string {
   return Object.entries(styles)
-    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .filter(([, value]) => value !== undefined && value !== null && value !== '' && isContainedCssValue(value))
     .map(([key, value]) => `${camelToKebab(key)}: ${value}`)
     .join('; ')
 }

@@ -23,6 +23,7 @@ import {
   type AnimationValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { sanitizeRichTextHtml } from '../../sanitize/html.js'
 import type { Alignment } from '../../fields/AlignmentField.js'
 
 // Default padding with standard horizontal spacing (replaces hardcoded px-4)
@@ -84,11 +85,13 @@ export const RichTextConfig: ComponentConfig<RichTextProps> = {
     // Handle empty content - check for null/undefined or empty string
     const isEmpty = !content || (typeof content === 'string' && (content === '' || content === '<p></p>'))
 
-    // Parse HTML strings to React elements, pass through React elements as-is
+    // Stored HTML is untrusted (anyone who may save a page can store any
+    // string), so it is sanitized before it becomes React elements. React
+    // elements, which Puck passes for a richtext field, go through as-is.
     const renderedContent = isEmpty
       ? <p><em>No content available</em></p>
       : typeof content === 'string'
-        ? parse(content)
+        ? parse(sanitizeRichTextHtml(content))
         : content
 
     return (

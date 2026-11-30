@@ -19,6 +19,7 @@ import { PreviewModal } from './components/PreviewModal.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
 import { useUnsavedChanges } from './hooks/useUnsavedChanges.js'
 import { isDataEqual } from './utils/isDataEqual.js'
+import { sanitizeRichTextData } from '../sanitize/data.js'
 import { createVersionHistoryPlugin } from './plugins/versionHistoryPlugin.js'
 import { composeVisibilityOverrides } from '../visibility/editor.js'
 import { composeClipboardOverrides, createEditorClipboard, type EditorClipboard } from '../clipboard/editor.js'
@@ -413,9 +414,12 @@ export function PuckEditorImpl({
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- only compute once on mount
   const [previewDarkMode, setPreviewDarkMode] = useState(initialDarkMode)
 
-  // Inject slug into initial data if not present
+  // Inject slug into initial data if not present. Stored rich text is
+  // untrusted and Puck writes it into the canvas and sidebar as HTML while its
+  // editor loads, so it is sanitized before Puck sees it: opening a page must
+  // never run what another user stored in it.
   const dataWithSlug = useMemo<PuckDataWithMeta>(() => {
-    const data = initialData as PuckDataWithMeta
+    const data = (config ? sanitizeRichTextData(initialData, config) : initialData) as PuckDataWithMeta
     return {
       ...data,
       root: {
@@ -426,7 +430,7 @@ export function PuckEditorImpl({
         },
       },
     }
-  }, [initialData, pageSlug])
+  }, [initialData, pageSlug]) // eslint-disable-line react-hooks/exhaustive-deps -- <Puck> reads its data once; a new config identity must not rebuild it
 
   // Use a ref to track latest data without causing re-renders
   const latestDataRef = useRef<PuckDataWithMeta>(dataWithSlug)

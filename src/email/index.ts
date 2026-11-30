@@ -24,6 +24,9 @@ export { renderToEmailHtml } from './renderToEmailHtml.js'
 export { withBlockVisibility } from '../visibility/withBlockVisibility.js'
 export type { BlockVisibilityOptions, BlockVisibilityComponentOptions } from '../visibility/withBlockVisibility.js'
 export type { RenderToEmailHtmlOptions } from './renderToEmailHtml.js'
+// Sanitizing stored rich text. The email renderers apply it; see /render.
+export { sanitizeRichTextData, sanitizeRichTextHtml } from '../sanitize/index.js'
+export type { RichTextComponentOptions } from '../sanitize/index.js'
 
 // Document shell (for advanced customization)
 export { getEmailDocumentParts, EMAIL_RESET_CSS } from './email-document.js'

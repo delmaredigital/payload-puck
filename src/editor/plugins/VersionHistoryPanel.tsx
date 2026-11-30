@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, memo, type CSSProperties } from 'react'
 import { createUsePuck, type Data } from '@puckeditor/core'
+import { sanitizeRichTextData } from '../../sanitize/data.js'
 import { Loader2, Check, RotateCcw, AlertCircle } from 'lucide-react'
 import { useLocale } from '@payloadcms/ui';
 
@@ -229,6 +230,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
   onRestoreSuccess,
 }: VersionHistoryPanelProps) {
   const dispatch = usePuck((s) => s.dispatch)
+  const config = usePuck((s) => s.config)
 
   const [isLoading, setIsLoading] = useState(true)
   const [isRestoring, setIsRestoring] = useState(false)
@@ -298,7 +300,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
         if (restoredDoc?.puckData) {
           dispatch({
             type: 'setData',
-            data: restoredDoc.puckData,
+            // Stored data: sanitize its rich text before Puck renders it
+            data: sanitizeRichTextData(restoredDoc.puckData, config),
           })
         }
 
@@ -319,7 +322,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
         setIsRestoring(false)
       }
     },
-    [apiEndpoint, pageId, dispatch, onRestoreSuccess, fetchVersions, currentLocale]
+    [apiEndpoint, pageId, dispatch, config, onRestoreSuccess, fetchVersions, currentLocale]
   )
 
   // Format date for display

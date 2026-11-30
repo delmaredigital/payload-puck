@@ -20,6 +20,12 @@ export type {
 export { withBlockVisibility } from '../visibility/withBlockVisibility.js'
 export type { BlockVisibilityOptions, BlockVisibilityComponentOptions } from '../visibility/withBlockVisibility.js'
 
+// Sanitizing stored rich text. PageRenderer applies it; call sanitizeRichTextData
+// yourself only when passing page data straight to Puck's <Render>, and
+// sanitizeRichTextHtml when a block of your own renders a stored HTML string.
+export { sanitizeRichTextData, sanitizeRichTextHtml } from '../sanitize/index.js'
+export type { RichTextComponentOptions } from '../sanitize/index.js'
+
 // Re-export createRenderLayouts for convenience (commonly used with renderers)
 export { createRenderLayouts } from '../layouts/utils.js'
 
