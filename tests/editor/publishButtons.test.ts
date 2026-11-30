@@ -18,7 +18,7 @@ vi.mock('next/dynamic', () => ({
   },
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
-vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }) }))
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: () => ({ user: null }) }))
 
 const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
 
