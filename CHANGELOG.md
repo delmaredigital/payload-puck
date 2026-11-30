@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-11-30
+
 ### Security
 
 - **Stored HTML in page data is sanitized before it is rendered (GHSA-p58h-gw58-8m93).** Page data is stored as JSON whose contents Payload doesn't check, so a user who may save a page could store any HTML in a rich-text value through the API, bypassing the editor, and have it run in the browser of anyone who viewed the page or opened it in the editor. Upgrade to fix it; nothing to configure, and stored pages are not rewritten (they are sanitized each time they are rendered or opened). Reported by arpitjain099. What changed:
