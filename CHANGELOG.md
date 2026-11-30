@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Importing from `/fields` or `/components` in a server component builds again.** Since 0.10.0, `createFieldLayout` imported Puck's sidebar components, which Puck's server entry point doesn't export. A server component that imported anything from `@delmaredigital/payload-puck/fields` (a CSS helper such as `backgroundValueToCSS`, say) failed the Next.js build with `Export FieldGroup doesn't exist in target module`. The sidebar rendering now lives in a client module. Nothing to change in your code.
+
 ## [0.12.3] - 2026-11-30
 
 ### Security

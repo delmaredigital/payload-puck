@@ -18,10 +18,15 @@
  *   ],
  * })
  * ```
+ *
+ * This module is safe to import from a server component: the Puck sidebar
+ * components it renders live in `FieldLayoutView`, a client module. Puck's
+ * server entry point doesn't export them.
  */
 
 import type { ReactNode } from 'react'
-import { FieldGroup, FieldTab, type FieldGroupVariant } from '@puckeditor/core'
+import type { FieldGroupVariant } from '@puckeditor/core'
+import { FieldLayoutView } from './FieldLayoutView.js'
 
 // =============================================================================
 // Types
@@ -58,7 +63,7 @@ export interface FieldLayout {
   tabs: FieldLayoutTab[]
 }
 
-type RenderedFields = Partial<Record<string, ReactNode>>
+export type RenderedFields = Partial<Record<string, ReactNode>>
 
 // =============================================================================
 // Helpers
@@ -76,34 +81,6 @@ export function getFieldLayoutNames(layout: FieldLayout): string[] {
   return names
 }
 
-function slugify(label: string): string {
-  return label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-}
-
-function renderEntry(entry: FieldLayoutEntry, fields: RenderedFields): ReactNode {
-  if (typeof entry === 'string') return fields[entry]
-
-  const nodes = entry.fields.map((name) => fields[name]).filter((node) => node != null)
-  if (nodes.length === 0) return null
-
-  const id = entry.id ?? `payload-puck-${slugify(entry.group)}`
-  return entry.collapsible ? (
-    <FieldGroup
-      key={id}
-      id={id}
-      label={entry.group}
-      variant={entry.variant}
-      defaultExpanded={entry.defaultExpanded ?? true}
-    >
-      {nodes}
-    </FieldGroup>
-  ) : (
-    <FieldGroup key={id} collapsible={false} label={entry.group} variant={entry.variant}>
-      {nodes}
-    </FieldGroup>
-  )
-}
-
 // =============================================================================
 // Factory
 // =============================================================================
@@ -116,26 +93,9 @@ function renderEntry(entry: FieldLayoutEntry, fields: RenderedFields): ReactNode
  * visible fields isn't rendered.
  */
 export function createFieldLayout(layout: FieldLayout) {
-  const placed = new Set(getFieldLayoutNames(layout))
+  const placed = getFieldLayoutNames(layout)
 
   return function renderFields({ fields }: { fields: RenderedFields }) {
-    const unplaced = Object.keys(fields).filter((name) => !placed.has(name))
-
-    return (
-      <>
-        {layout.pinned?.map((name) => fields[name])}
-        {layout.tabs.map((tab, index) => {
-          const content = tab.fields.map((entry) => renderEntry(entry, fields))
-          if (index === 0) content.push(...unplaced.map((name) => fields[name]))
-          if (content.every((node) => node == null)) return null
-
-          return (
-            <FieldTab key={tab.value ?? tab.label} label={tab.label} value={tab.value}>
-              {content}
-            </FieldTab>
-          )
-        })}
-      </>
-    )
+    return <FieldLayoutView layout={layout} placed={placed} fields={fields} />
   }
 }

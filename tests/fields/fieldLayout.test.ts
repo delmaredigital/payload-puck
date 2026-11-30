@@ -10,6 +10,7 @@ import { FieldGroup, FieldTab, type ComponentConfig } from '@puckeditor/core'
 import { describe, expect, it } from 'vitest'
 
 import { createFieldLayout } from '../../src/fields/fieldLayout.js'
+import { FieldLayoutView } from '../../src/fields/FieldLayoutView.js'
 import { AccordionConfig } from '../../src/components/interactive/Accordion.js'
 import { ButtonConfig } from '../../src/components/interactive/Button.js'
 import { CardConfig } from '../../src/components/interactive/Card.js'
@@ -45,6 +46,8 @@ function collect(node: ReactNode, tab: string | null = null, group: string | nul
   if (props['data-field']) return [{ field: props['data-field'], tab, group }]
   if (node.type === FieldTab) return collect(props.children, props.value ?? props.label, group)
   if (node.type === FieldGroup) return collect(props.children, tab, props.label)
+  // The layout renders through a client component: expand it (it has no hooks)
+  if (node.type === FieldLayoutView) return collect(FieldLayoutView(props as any), tab, group)
   return collect(props.children, tab, group)
 }
 
@@ -54,7 +57,9 @@ const tabsOf = (node: ReactNode): string[] =>
     : isValidElement(node)
       ? node.type === FieldTab
         ? [(node.props as any).label]
-        : tabsOf((node.props as any).children)
+        : node.type === FieldLayoutView
+          ? tabsOf(FieldLayoutView(node.props as any))
+          : tabsOf((node.props as any).children)
       : []
 
 describe('createFieldLayout', () => {
