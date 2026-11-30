@@ -85,8 +85,11 @@ function sanitizeProps(
     if (!field || value == null) continue
 
     if (field.type === 'richtext') {
-      // A stored TipTap document (an object) is rendered through its schema, not as HTML
       if (typeof value === 'string') set(name, sanitize(value))
+      // A stored TipTap document is rendered through its schema, not as HTML.
+      // Anything else (an array, a number) is not a rich-text value, and Puck
+      // would turn it into a string and write that out as HTML: drop it.
+      else if (!(isRecord(value) && value.type === 'doc')) set(name, '')
     } else if (field.type === 'slot') {
       if (Array.isArray(value)) set(name, sanitizeRichTextBlocks(value as ComponentData[], config))
     } else if (field.type === 'array' && field.arrayFields) {

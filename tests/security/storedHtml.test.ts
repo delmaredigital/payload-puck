@@ -84,6 +84,27 @@ describe('RichText on a published page', () => {
   })
 })
 
+describe('a block that takes its element name from a stored prop', () => {
+  it.each(['script', 'style', 'title', 'iframe', 'svg'])('Heading never renders as <%s>', (level) => {
+    const out = renderToStaticMarkup(
+      createElement(PageRenderer, { data: page([block('Heading', { level, text: 'window.__XSS_FIRED = 1; body{--evil-marker:1}' })]) }),
+    )
+    expect(out).toMatch(/<h2 [^>]*>window\.__XSS_FIRED = 1; body\{--evil-marker:1\}<\/h2>/)
+    expect(out).not.toMatch(new RegExp(`<${level}\\b`, 'i'))
+  })
+
+  it('Heading keeps its real levels', () => {
+    const out = renderToStaticMarkup(createElement(PageRenderer, { data: page([block('Heading', { level: 'h4', text: 'Hi' })]) }))
+    expect(out).toMatch(/<h4 [^>]*>Hi<\/h4>/)
+  })
+
+  it.each(['Section', 'Container', 'Flex', 'Grid'])('%s only renders as a layout element', (type) => {
+    const html = (semanticElement: string) =>
+      renderToStaticMarkup(createElement(PageRenderer, { data: page([block(type, { content: [], semanticElement })]) }))
+    for (const tag of ['script', 'iframe', 'object', 'form', 'textarea']) expect(html(tag)).not.toMatch(new RegExp(`<${tag}\\b`, 'i'))
+  })
+})
+
 describe('a Puck richtext field in any config', () => {
   // Puck renders a richtext field's stored string itself, before the block's
   // render runs, and its Suspense fallback writes that string as raw HTML.
@@ -121,6 +142,17 @@ describe('a Puck richtext field in any config', () => {
     expect(out.match(/styled/g)).toHaveLength(4)
   })
 
+  it('a stored value that is not rich text (an array Puck would join and write as HTML) is dropped', () => {
+    const smuggled = page([
+      block('Note', { body: [HOSTILE], items: [{ text: [HOSTILE] }], box: { text: { toString: HOSTILE } }, content: [block('Note', { body: 7, content: [] }, 'Note-2')] }),
+    ])
+    for (const render of [renderToString, renderToStaticMarkup]) {
+      const out = render(createElement(PageRenderer, { data: smuggled, config }))
+      expectInert(out)
+      expect(out).not.toContain('styled')
+    }
+  })
+
   it('is sanitized by EmailRenderer and renderToEmailHtml', () => {
     expectInert(renderToString(createElement(EmailRenderer, { data, config })))
     expectInert(renderToEmailHtml(data, { config }))
@@ -140,6 +172,24 @@ describe('email', () => {
     )
     expect(out).toMatch(/<p style="[^"]*margin-bottom:1em">Hi <strong>there<\/strong> <a style="color:#007bff;text-decoration:underline" href="https:\/\/example\.com">link<\/a><\/p>/)
     expect(out).toMatch(/<ul style="[^"]*"><li style="margin-bottom:0\.25em">one<\/li><\/ul>/)
+  })
+
+  it('EmailText text and attribute values that look like attributes are left alone', () => {
+    // Dropping style="…" and class="…" by pattern used to pair a quote in one
+    // attribute with a quote in the next and turn its value into attributes
+    const content =
+      '<span title="x style=">T"</span><span title=" onmouseover=alert(1) ">hover</span>' +
+      '<span title="y class=">T"</span><span title=" onfocus=alert(1) ">focus</span>' +
+      '<p>say style="x" and class="y" and &lt;p&gt; and &lt;a href&gt;</p>'
+    const out = renderToEmailHtml(page([block('EmailText', { content })]))
+    expect(out).toContain('<span title="x style=">T"</span><span title=" onmouseover=alert(1) ">hover</span>')
+    expect(out).toContain('<span title="y class=">T"</span><span title=" onfocus=alert(1) ">focus</span>')
+    expect(out).toMatch(/<p style="[^"]*">say style="x" and class="y" and &lt;p&gt; and &lt;a href&gt;<\/p>/)
+    // The same output, as attributes: none named on*
+    for (const tag of out.slice(out.indexOf('<body')).match(/<[a-z][^>]*>/gi) ?? []) {
+      const withoutValues = tag.replace(/"[^"]*"/g, '""')
+      expect(withoutValues).not.toMatch(/\son\w+/i)
+    }
   })
 
   it('style props cannot break out of the style attribute', () => {

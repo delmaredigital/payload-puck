@@ -12,9 +12,9 @@ export function escapeHtmlText(value: unknown): string {
   return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-/** Escapes text for use inside a double- or single-quoted HTML attribute. */
+/** Escapes text for use inside a double-quoted HTML attribute. */
 export function escapeHtmlAttribute(value: unknown): string {
-  return escapeHtmlText(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  return escapeHtmlText(value).replace(/"/g, '&quot;')
 }
 
 // =============================================================================
@@ -113,16 +113,36 @@ export function isContainedCssValue(value: unknown): boolean {
   if (/[{}<>\\\u0000-\u001f]/.test(value) || value.includes('/*')) return false
   let depth = 0
   let quote = ''
+  let previous = ''
   for (const char of value) {
+    const before = previous
+    previous += char
     if (quote) {
       if (char === quote) quote = ''
-    } else if (char === '"' || char === "'") quote = char
+    } else if (char === '"' || char === "'") {
+      // Inside parentheses a quote only opens a string at the start of an
+      // argument: `url(a"b)` is a bad URL that CSS ends at the next `)`
+      if (depth > 0 && !/[(,\s]$/.test(before)) return false
+      quote = char
+    }
     else if (char === '(') depth++
     else if (char === ')') {
       if (--depth < 0) return false
     } else if ((char === ';' || char === '@') && depth === 0) return false
   }
   return depth === 0 && !quote
+}
+
+const CSS_UNITS = new Set(['px', 'rem', 'em', '%', 'vh', 'vw', 'vmin', 'vmax', 'svh', 'dvh', 'lvh', 'svw', 'dvw', 'lvw', 'ch', 'ex', 'pt', 'fr'])
+
+/**
+ * A CSS length from a stored number and unit. Stored values are untrusted: a
+ * value that isn't a number becomes 0 and a unit that isn't a known one
+ * becomes `px`, so neither can carry further CSS.
+ */
+export function cssLength(value: unknown, unit: unknown): string {
+  const number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : 0
+  return `${Number.isFinite(number) ? number : 0}${typeof unit === 'string' && CSS_UNITS.has(unit) ? unit : 'px'}`
 }
 
 /** `value` if it is a safe CSS value, else `fallback`. For values interpolated into CSS text. */
@@ -166,4 +186,23 @@ export function isSafeUrl(value: unknown, kind: 'link' | 'image' = 'link'): valu
   const name = scheme[1].toLowerCase()
   if (kind === 'image') return IMAGE_SCHEMES.has(name) || DATA_IMAGE.test(compact)
   return LINK_SCHEMES.has(name)
+}
+
+// =============================================================================
+// Element names
+// =============================================================================
+
+/** Elements a layout block may render itself as. */
+export const SEMANTIC_ELEMENTS = ['div', 'section', 'article', 'aside', 'nav', 'header', 'footer', 'main', 'ul', 'ol'] as const
+
+/** Heading elements. */
+export const HEADING_ELEMENTS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
+
+/**
+ * A stored element name, if it is one of `allowed`, else `fallback`. A block
+ * that takes its tag from a prop must use this: a stored `script` or `style`
+ * would otherwise become that element.
+ */
+export function safeElementName<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback
 }

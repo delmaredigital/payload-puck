@@ -84,7 +84,8 @@ function sanitizeAttributes(tag: string, attribs: Record<string, string>): [stri
   for (const [rawName, rawValue] of Object.entries(attribs)) {
     const name = rawName.toLowerCase()
     let value = String(rawValue ?? '')
-    const dataOrAria = /^(?:data|aria)-[a-z0-9_.-]+$/.test(name)
+    // `data-puck-*` is how Puck's editor finds its own blocks and zones
+    const dataOrAria = /^(?:data|aria)-[a-z0-9_.-]+$/.test(name) && !name.startsWith('data-puck')
     if (!dataOrAria && !GLOBAL_ATTRIBUTES.has(name) && !own?.has(name)) continue
 
     if (name === 'style') {
@@ -110,12 +111,27 @@ function sanitizeAttributes(tag: string, attribs: Record<string, string>): [stri
   if (tag === 'a' && kept.some(([name, value]) => name === 'target' && value.toLowerCase() === '_blank')) {
     const rel = kept.find(([name]) => name === 'rel')
     if (!rel) kept.push(['rel', 'noopener noreferrer'])
-    else if (!/\bnoopener\b/i.test(rel[1])) rel[1] = `${rel[1]} noopener`.trim()
+    else {
+      const tokens = rel[1].split(/\s+/).filter((token) => token && token.toLowerCase() !== 'opener')
+      if (!tokens.some((token) => token.toLowerCase() === 'noopener')) tokens.push('noopener')
+      rel[1] = tokens.join(' ')
+    }
   }
   return kept
 }
 
-function serialize(nodes: ParsedNode[], depth: number): string {
+export interface SanitizeRichTextOptions {
+  /**
+   * Called for each element that is kept, with its tag name and the attributes
+   * that survived, to change them: return the attributes to write. They are
+   * escaped when written, so this is the safe place to add or drop attributes
+   * (rewriting the sanitized string afterwards is not: text and attribute
+   * values can contain anything a pattern might match).
+   */
+  attributes?: (tag: string, attributes: [string, string][]) => [string, string][]
+}
+
+function serialize(nodes: ParsedNode[], depth: number, options: SanitizeRichTextOptions): string {
   if (depth > MAX_DEPTH) return ''
   let out = ''
   for (const node of nodes) {
@@ -131,29 +147,47 @@ function serialize(nodes: ParsedNode[], depth: number): string {
 
     const children = Array.isArray(node.children) ? node.children : []
     if (!ALLOWED_ELEMENTS.has(tag)) {
-      out += serialize(children, depth + 1)
+      out += serialize(children, depth + 1, options)
       continue
     }
-    const attributes = sanitizeAttributes(tag, node.attribs ?? {})
-    if (!attributes) continue
+    const kept = sanitizeAttributes(tag, node.attribs ?? {})
+    if (!kept) continue
+    const attributes = options.attributes ? options.attributes(tag, kept) : kept
 
     out += `<${tag}`
     for (const [name, value] of attributes) out += ` ${name}="${escapeHtmlAttribute(value)}"`
     out += '>'
-    if (!VOID_ELEMENTS.has(tag)) out += `${serialize(children, depth + 1)}</${tag}>`
+    if (!VOID_ELEMENTS.has(tag)) out += `${serialize(children, depth + 1, options)}</${tag}>`
   }
   return out
+}
+
+/** Parsing cost grows with nesting, so markup nested deeper than this is not parsed at all. */
+const MAX_PARSED_DEPTH = 500
+
+/** Whether open tags pile up deeper than any editor nests them. A cheap scan, not a parse. */
+function nestsTooDeep(html: string): boolean {
+  let depth = 0
+  for (const tag of html.matchAll(/<(\/?)([a-zA-Z][^\s/>]*)/g)) {
+    if (VOID_ELEMENTS.has(tag[2].toLowerCase())) continue
+    if (tag[1]) depth = Math.max(0, depth - 1)
+    else if (++depth > MAX_PARSED_DEPTH) return true
+  }
+  return false
 }
 
 /**
  * Sanitizes stored rich-text HTML for rendering. Returns the string unchanged
  * when it holds no markup; never throws (HTML that can't be parsed becomes '').
+ * Markup nested absurdly deep is reduced to its text rather than parsed.
  */
-export function sanitizeRichTextHtml(html: string): string {
+export function sanitizeRichTextHtml(html: string, options: SanitizeRichTextOptions = {}): string {
   if (typeof html !== 'string') return ''
   if (!html.includes('<')) return html
+  if (nestsTooDeep(html)) return escapeHtmlText(html.replace(/<[^>]*>?/g, ''))
   try {
-    return serialize(htmlToDOM(html) as unknown as ParsedNode[], 0)
+    // The browser parser mishandles a carriage return inside an attribute value
+    return serialize(htmlToDOM(html.replace(/\r\n?/g, '\n')) as unknown as ParsedNode[], 0, options)
   } catch {
     return ''
   }

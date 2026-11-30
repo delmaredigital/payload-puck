@@ -35,6 +35,7 @@ import {
   type VisibilityValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Simple ID generator for server-side rendering
 let idCounter = 0
@@ -131,7 +132,8 @@ export const SectionConfig: ComponentConfig = {
     visibility,
   }) => {
     // Dynamic element based on semanticElement prop
-    const Wrapper = semanticElement as React.ElementType
+    // The tag comes from stored data: only a known layout element
+    const Wrapper = safeElementName(semanticElement, SEMANTIC_ELEMENTS, 'section') as React.ElementType
     // Generate unique IDs for CSS targeting (server-safe)
     const uniqueId = generateUniqueId()
     const sectionClass = `puck-section-${uniqueId}`

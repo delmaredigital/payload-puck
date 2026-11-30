@@ -46,6 +46,7 @@ import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Default padding (none) - used for margin fields
 const DEFAULT_PADDING: PaddingValue = {
@@ -207,7 +208,8 @@ export const SectionConfig: ComponentConfig = {
     visibility,
   }) => {
     // Dynamic element based on semanticElement prop
-    const Wrapper = semanticElement as React.ElementType
+    // The tag comes from stored data: only a known layout element
+    const Wrapper = safeElementName(semanticElement, SEMANTIC_ELEMENTS, 'section') as React.ElementType
     // Generate unique IDs for CSS targeting
     // eslint-disable-next-line react-hooks/rules-of-hooks
     const uniqueId = useId().replace(/:/g, '')

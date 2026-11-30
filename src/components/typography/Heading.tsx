@@ -30,6 +30,7 @@ import { createDimensionsField } from '../../fields/DimensionsField.js'
 import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResetField } from '../../fields/ResetField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { safeElementName, HEADING_ELEMENTS } from '../../sanitize/values.js'
 
 export interface HeadingProps {
   text: string
@@ -80,10 +81,11 @@ export const HeadingConfig: ComponentConfig = {
   }),
   defaultProps,
   render: ({ text, level, alignment, textColor, dimensions, animation, margin, customPadding }) => {
-    const tag = level || 'h2'
+    // The tag comes from stored data: only a heading element, never `script` or `style`
+    const tag = safeElementName(level, HEADING_ELEMENTS, 'h2')
     const alignmentValue = alignment ?? 'left'
     const classes = cn(
-      headingLevelMap[level] || headingLevelMap.h2,
+      headingLevelMap[tag],
       alignmentMap[alignmentValue] || alignmentMap.left
     )
 

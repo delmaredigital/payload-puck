@@ -7,7 +7,10 @@ import { htmlToDOM } from 'html-react-parser'
 import { describe, expect, it } from 'vitest'
 
 import {
+  cssLength,
+  HEADING_ELEMENTS,
   isContainedCssValue,
+  safeElementName,
   isSafeCssValue,
   isSafeUrl,
   safeCssValue,
@@ -17,7 +20,7 @@ import {
   sanitizeStyleAttribute,
 } from '../../src/sanitize/index.js'
 import { withTemplateContent } from '../../src/fields/TemplateField.js'
-import { cssPropertiesToString } from '../../src/fields/shared.js'
+import { cssPropertiesToString, dimensionsValueToCSS, paddingValueToCSS } from '../../src/fields/shared.js'
 
 const clean = sanitizeRichTextHtml
 
@@ -92,6 +95,7 @@ describe('sanitizeRichTextHtml', () => {
     expect(clean('<a href="https://example.com" target="_blank">x</a>')).toBe('<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>')
     expect(clean('<a href="https://example.com" target="_blank" rel="nofollow">x</a>')).toBe('<a href="https://example.com" target="_blank" rel="nofollow noopener">x</a>')
     expect(clean('<a href="https://example.com" target="evil-frame">x</a>')).toBe('<a href="https://example.com">x</a>')
+    expect(clean('<a href="https://example.com" target="_blank" rel="opener x-noopener">x</a>')).toBe('<a href="https://example.com" target="_blank" rel="x-noopener noopener">x</a>')
   })
 
   it('keeps a task-list checkbox, disabled, and no other input', () => {
@@ -135,10 +139,25 @@ describe('sanitizeRichTextHtml', () => {
     for (const name of seen) expect(['p', 'a', 'div', 'b', 'i', 'table', 'tbody', 'tr', 'td', 'img', 'details', 'summary']).toContain(name)
   })
 
-  it('survives absurd nesting', () => {
-    const deep = '<div>'.repeat(20000) + 'x' + '</div>'.repeat(20000)
-    expect(() => clean(deep)).not.toThrow()
-    expect(clean(deep).length).toBeLessThan(deep.length)
+  it('reduces absurdly nested markup to its text without parsing it', () => {
+    const started = Date.now()
+    expect(clean('<div>'.repeat(20000) + 'x &amp; y' + '</div>'.repeat(20000))).toBe('x &amp;amp; y')
+    expect(clean('<b><i>'.repeat(200000) + '<img src=x onerror=alert(1)>')).toBe('')
+    expect(clean('<b><i>'.repeat(200000) + 'x<script')).toBe('x')
+    expect(Date.now() - started).toBeLessThan(2000)
+    // Ordinary nesting is parsed
+    const nested = '<ul><li>'.repeat(40) + 'x' + '</li></ul>'.repeat(40)
+    expect(clean(nested)).toBe(nested)
+  })
+
+  it('drops Puck editor hooks and normalizes carriage returns', () => {
+    expect(clean('<div data-puck-component="x" data-puck-dropzone="y" data-type="note">t</div>')).toBe('<div data-type="note">t</div>')
+    expect(clean('<p title="a\rb">x\r\ny</p>')).toBe('<p title="a\nb">x\ny</p>')
+  })
+
+  it('lets a caller change the attributes it writes, escaped', () => {
+    expect(clean('<p class="a" style="color: red">x</p>', { attributes: (tag, attrs) => [['style', `margin:0;font-family:'A "B"'`], ...attrs.filter(([n]) => n !== 'style')] }))
+      .toBe(`<p style="margin:0;font-family:'A &quot;B&quot;'" class="a">x</p>`)
   })
 })
 
@@ -167,11 +186,25 @@ describe('style values', () => {
     for (const value of ['10px', 'url(https://example.com/a.png?x=1;y=2)', 'url("a;b.png")', 'linear-gradient(90deg, rgba(0,0,0,.5) 0%, #fff 100%)', 'translate(10px, 5%) rotate(3deg)', '0 4px 6px rgb(0 0 0 / 10%)', 0]) {
       expect(isContainedCssValue(value), String(value)).toBe(true)
     }
-    for (const value of ['10px} body{color:red', '10px; position:fixed', 'red</style>', 'url(x', 'x)', '"unclosed', '@import url(x)', 'a\\7d b', 'a\nb', 'a /* b']) {
+    for (const value of ['px + url(a"b) ; position: fixed; x: "c)', "url(a'b) ; x: 'c)", '10px} body{color:red', '10px; position:fixed', 'red</style>', 'url(x', 'x)', '"unclosed', '@import url(x)', 'a\\7d b', 'a\nb', 'a /* b']) {
       expect(isContainedCssValue(value), String(value)).toBe(false)
     }
     expect(cssPropertiesToString({ padding: '10px', margin: '0} body{color:red', backgroundImage: 'url(/a.png)' }))
       .toBe('padding: 10px; background-image: url(/a.png)')
+  })
+
+  it('cssLength and safeElementName take nothing but a number, a unit and a known tag', () => {
+    expect(cssLength(12, 'rem')).toBe('12rem')
+    expect(cssLength('1.5', '%')).toBe('1.5%')
+    expect(cssLength(1, 'px;position:fixed;inset:0')).toBe('1px')
+    expect(cssLength('1px;position:fixed', 'px')).toBe('0px')
+    expect(cssLength(undefined, undefined)).toBe('0px')
+    expect(paddingValueToCSS({ top: 1, right: 1, bottom: 1, left: 1, unit: 'px;position:fixed' as never, linked: true })).toBe('1px')
+    expect(dimensionsValueToCSS({ mode: 'custom', maxWidth: { value: 5, unit: 'px;position:fixed;inset:0' as never, enabled: true } } as never))
+      .toEqual({ width: '100%', maxWidth: '5px' })
+    expect(safeElementName('script', HEADING_ELEMENTS, 'h2')).toBe('h2')
+    expect(safeElementName('h5', HEADING_ELEMENTS, 'h2')).toBe('h5')
+    expect(safeElementName(['h1'], HEADING_ELEMENTS, 'h2')).toBe('h2')
   })
 
   it('isSafeUrl', () => {
@@ -236,6 +269,19 @@ describe('sanitizeRichTextData', () => {
     expect(out.zones['a:legacy'][0].props.body).toBe(good)
     // The input is not mutated
     expect((data as any).content[0].props.body).toBe(bad)
+  })
+
+  it('drops a richtext value that is neither a string nor a TipTap document', () => {
+    const doc = { type: 'doc', content: [] }
+    const data = {
+      root: { props: { intro: [bad] } },
+      content: [{ type: 'Note', props: { id: 'a', body: [bad], items: [{ text: 5 }, { text: doc }, { text: null }], box: { text: { html: bad } } } }],
+    } as unknown as Data
+    const out = sanitizeRichTextData(data, config) as any
+    expect(out.root.props.intro).toBe('')
+    expect(out.content[0].props.body).toBe('')
+    expect(out.content[0].props.items).toEqual([{ text: '' }, { text: doc }, { text: null }])
+    expect(out.content[0].props.box.text).toBe('')
   })
 
   it('returns clean data as the same objects', () => {

@@ -10,6 +10,10 @@ export {
   isSafeCssValue,
   isContainedCssValue,
   safeCssValue,
+  cssLength,
+  safeElementName,
+  SEMANTIC_ELEMENTS,
+  HEADING_ELEMENTS,
   escapeHtmlText,
   escapeHtmlAttribute,
 } from './values.js'

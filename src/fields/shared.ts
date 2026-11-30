@@ -7,7 +7,7 @@
 
 import type { Field } from '@puckeditor/core'
 import type React from 'react'
-import { isContainedCssValue } from '../sanitize/values.js'
+import { cssLength, isContainedCssValue } from '../sanitize/values.js'
 
 // =============================================================================
 // Utility Functions
@@ -744,18 +744,18 @@ export function paddingValueToCSS(padding: PaddingValue | null | undefined): str
   const { top, right, bottom, left, unit } = padding
 
   if (top === right && right === bottom && bottom === left) {
-    return `${top}${unit}`
+    return `${cssLength(top, unit)}`
   }
 
   if (top === bottom && left === right) {
-    return `${top}${unit} ${right}${unit}`
+    return `${cssLength(top, unit)} ${cssLength(right, unit)}`
   }
 
   if (left === right) {
-    return `${top}${unit} ${right}${unit} ${bottom}${unit}`
+    return `${cssLength(top, unit)} ${cssLength(right, unit)} ${cssLength(bottom, unit)}`
   }
 
-  return `${top}${unit} ${right}${unit} ${bottom}${unit} ${left}${unit}`
+  return `${cssLength(top, unit)} ${cssLength(right, unit)} ${cssLength(bottom, unit)} ${cssLength(left, unit)}`
 }
 
 /**
@@ -767,18 +767,18 @@ export function marginValueToCSS(margin: PaddingValue | null | undefined): strin
   const { top, right, bottom, left, unit } = margin
 
   if (top === right && right === bottom && bottom === left) {
-    return `${top}${unit}`
+    return `${cssLength(top, unit)}`
   }
 
   if (top === bottom && left === right) {
-    return `${top}${unit} ${right}${unit}`
+    return `${cssLength(top, unit)} ${cssLength(right, unit)}`
   }
 
   if (left === right) {
-    return `${top}${unit} ${right}${unit} ${bottom}${unit}`
+    return `${cssLength(top, unit)} ${cssLength(right, unit)} ${cssLength(bottom, unit)}`
   }
 
-  return `${top}${unit} ${right}${unit} ${bottom}${unit} ${left}${unit}`
+  return `${cssLength(top, unit)} ${cssLength(right, unit)} ${cssLength(bottom, unit)} ${cssLength(left, unit)}`
 }
 
 /**
@@ -833,7 +833,7 @@ export function widthValueToCSS(width: WidthValue | null | undefined): React.CSS
     style.width = '100%'
     style.maxWidth = '100%'
   } else {
-    style.maxWidth = `${width.maxWidth}${width.unit}`
+    style.maxWidth = `${cssLength(width.maxWidth, width.unit)}`
     style.width = '100%'
   }
 
@@ -881,22 +881,22 @@ export function dimensionsValueToCSS(
 
     // Max Width (required)
     if (dim.maxWidth?.enabled !== false && dim.maxWidth?.value > 0) {
-      style.maxWidth = `${dim.maxWidth.value}${dim.maxWidth.unit}`
+      style.maxWidth = `${cssLength(dim.maxWidth.value, dim.maxWidth.unit)}`
     }
 
     // Min Width (optional)
     if (dim.minWidth?.enabled && dim.minWidth.value > 0) {
-      style.minWidth = `${dim.minWidth.value}${dim.minWidth.unit}`
+      style.minWidth = `${cssLength(dim.minWidth.value, dim.minWidth.unit)}`
     }
   }
 
   // Height handling (applies to all modes)
   if (dim.minHeight?.enabled && dim.minHeight.value > 0) {
-    style.minHeight = `${dim.minHeight.value}${dim.minHeight.unit}`
+    style.minHeight = `${cssLength(dim.minHeight.value, dim.minHeight.unit)}`
   }
 
   if (dim.maxHeight?.enabled && dim.maxHeight.value > 0) {
-    style.maxHeight = `${dim.maxHeight.value}${dim.maxHeight.unit}`
+    style.maxHeight = `${cssLength(dim.maxHeight.value, dim.maxHeight.unit)}`
   }
 
   // Alignment (via margin)
@@ -929,19 +929,19 @@ export function getDimensionsSummary(dim: DimensionsValue | null | undefined): s
   const parts: string[] = []
 
   if (dim.maxWidth?.enabled && dim.maxWidth.value > 0) {
-    parts.push(`max: ${dim.maxWidth.value}${dim.maxWidth.unit}`)
+    parts.push(`max: ${cssLength(dim.maxWidth.value, dim.maxWidth.unit)}`)
   }
 
   if (dim.minWidth?.enabled && dim.minWidth.value > 0) {
-    parts.push(`min: ${dim.minWidth.value}${dim.minWidth.unit}`)
+    parts.push(`min: ${cssLength(dim.minWidth.value, dim.minWidth.unit)}`)
   }
 
   if (dim.maxHeight?.enabled && dim.maxHeight.value > 0) {
-    parts.push(`h-max: ${dim.maxHeight.value}${dim.maxHeight.unit}`)
+    parts.push(`h-max: ${cssLength(dim.maxHeight.value, dim.maxHeight.unit)}`)
   }
 
   if (dim.minHeight?.enabled && dim.minHeight.value > 0) {
-    parts.push(`h-min: ${dim.minHeight.value}${dim.minHeight.unit}`)
+    parts.push(`h-min: ${cssLength(dim.minHeight.value, dim.minHeight.unit)}`)
   }
 
   return parts.length > 0 ? parts.join(' | ') : 'auto'
@@ -2304,17 +2304,17 @@ export function sizeValueToCSS(size: SizeValue | null | undefined): React.CSSPro
   const style: React.CSSProperties = {}
 
   if (size.height != null) {
-    style.height = `${size.height}${unit}`
+    style.height = `${cssLength(size.height, unit)}`
   }
 
   if (size.paddingX != null || size.paddingY != null) {
     const py = size.paddingY ?? 0
     const px = size.paddingX ?? 0
-    style.padding = `${py}${unit} ${px}${unit}`
+    style.padding = `${cssLength(py, unit)} ${cssLength(px, unit)}`
   }
 
   if (size.fontSize != null) {
-    style.fontSize = `${size.fontSize}${unit}`
+    style.fontSize = `${cssLength(size.fontSize, unit)}`
   }
 
   return Object.keys(style).length > 0 ? style : undefined

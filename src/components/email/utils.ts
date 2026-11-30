@@ -106,46 +106,41 @@ export function tiptapHtmlToEmailHtml(
   if (!html) return ''
 
   const fontFamily = safeCssValue(options?.fontFamily, '')
-  // Goes inside a double-quoted style attribute
-  const baseStyle = escapeHtmlAttribute(
-    [
-      `font-size:${safeCssValue(options?.fontSize, '16px')}`,
-      `color:${safeCssValue(options?.color, '#333333')}`,
-      `line-height:${safeCssValue(options?.lineHeight, '1.5')}`,
-      fontFamily ? `font-family:${fontFamily}` : '',
-      'margin:0',
-      'padding:0',
-    ]
-      .filter(Boolean)
-      .join(';'),
-  ).replace(/&#39;/g, "'")
+  const baseStyle = [
+    `font-size:${safeCssValue(options?.fontSize, '16px')}`,
+    `color:${safeCssValue(options?.color, '#333333')}`,
+    `line-height:${safeCssValue(options?.lineHeight, '1.5')}`,
+    fontFamily ? `font-family:${fontFamily}` : '',
+    'margin:0',
+    'padding:0',
+  ]
+    .filter(Boolean)
+    .join(';')
 
-  // Sanitize, then strip existing style and class attributes (TipTap may add
-  // them) so we don't end up with duplicate attributes
-  const cleaned = sanitizeRichTextHtml(html)
-    .replace(/\s+style="[^"]*"/g, '')
-    .replace(/\s+class="[^"]*"/g, '')
+  const heading = (size: string) => `${baseStyle};font-size:${size};font-weight:bold;margin-bottom:0.5em`
+  const list = `margin:0 0 1em 0;padding-left:20px;${baseStyle}`
+  const inlineStyles: Record<string, string> = {
+    p: `${baseStyle};margin-bottom:1em`,
+    h1: heading('32px'),
+    h2: heading('24px'),
+    h3: heading('20px'),
+    ul: list,
+    ol: list,
+    li: 'margin-bottom:0.25em',
+    a: 'color:#007bff;text-decoration:underline',
+    blockquote: `margin:0 0 1em 0;padding:10px 20px;border-left:4px solid #dddddd;${baseStyle}`,
+  }
 
-  const result = cleaned
-    // Paragraphs
-    .replace(/<p(?=[\s>])/g, `<p style="${baseStyle};margin-bottom:1em"`)
-    // Headings
-    .replace(/<h1>/g, `<h1 style="${baseStyle};font-size:32px;font-weight:bold;margin-bottom:0.5em">`)
-    .replace(/<h2>/g, `<h2 style="${baseStyle};font-size:24px;font-weight:bold;margin-bottom:0.5em">`)
-    .replace(/<h3>/g, `<h3 style="${baseStyle};font-size:20px;font-weight:bold;margin-bottom:0.5em">`)
-    // Lists
-    .replace(/<ul>/g, `<ul style="margin:0 0 1em 0;padding-left:20px;${baseStyle}">`)
-    .replace(/<ol>/g, `<ol style="margin:0 0 1em 0;padding-left:20px;${baseStyle}">`)
-    .replace(/<li>/g, '<li style="margin-bottom:0.25em">')
-    // Links
-    .replace(/<a /g, '<a style="color:#007bff;text-decoration:underline" ')
-    // Blockquotes
-    .replace(
-      /<blockquote>/g,
-      `<blockquote style="margin:0 0 1em 0;padding:10px 20px;border-left:4px solid #dddddd;${baseStyle}">`
-    )
-
-  return result
+  // The sanitizer writes the attributes, so the styles are set there: the
+  // existing style and class (TipTap may add them) are dropped and the email
+  // style is put first. Rewriting the sanitized string with patterns instead
+  // would match inside text and attribute values.
+  return sanitizeRichTextHtml(html, {
+    attributes: (tag, attributes) => {
+      const rest = attributes.filter(([name]) => name !== 'style' && name !== 'class')
+      return inlineStyles[tag] ? [['style', inlineStyles[tag]], ...rest] : rest
+    },
+  })
 }
 
 // =============================================================================
@@ -166,7 +161,7 @@ export function vmlBackgroundOpen(options: {
 }): string {
   const src = typeof options.src === 'string' ? options.src.trim() : ''
   // "--" could end the conditional comment this sits in
-  if (!src || src.startsWith('data:') || !isSafeUrl(src, 'image') || src.includes('--')) return ''
+  if (!src || /^data:/i.test(src) || !isSafeUrl(src, 'image') || src.includes('--')) return ''
   const width = Number(options.width) > 0 ? Number(options.width) : 600
   const height = Number(options.height) > 0 ? Number(options.height) : 0
   return `<!--[if gte mso 9]>

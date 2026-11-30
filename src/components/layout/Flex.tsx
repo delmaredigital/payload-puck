@@ -53,6 +53,7 @@ import {
   type AlignItems,
 } from '../../fields/FlexAlignmentField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Tailwind class mappings for flex properties
 const flexDirectionMap: Record<string, string> = {
@@ -218,7 +219,8 @@ export const FlexConfig: ComponentConfig = {
     visibility,
   }) => {
     // Dynamic element based on semanticElement prop
-    const Wrapper = semanticElement as React.ElementType
+    // The tag comes from stored data: only a known layout element
+    const Wrapper = safeElementName(semanticElement, SEMANTIC_ELEMENTS, 'div') as React.ElementType
 
     // Generate unique IDs for CSS targeting
     // eslint-disable-next-line react-hooks/rules-of-hooks

@@ -43,8 +43,8 @@ export function getEmailDocumentParts(options: EmailDocumentOptions = {}): {
   // text is escaped and a style value that isn't a plain CSS value falls back
   // to its default.
   const previewText = escapeHtmlText(options.previewText ?? '')
-  const backgroundColor = escapeHtmlAttribute(safeCssValue(options.backgroundColor, '#f4f4f4')).replace(/&#39;/g, "'")
-  const fontFamily = escapeHtmlAttribute(safeCssValue(options.fontFamily, 'Arial, Helvetica, sans-serif')).replace(/&#39;/g, "'")
+  const backgroundColor = escapeHtmlAttribute(safeCssValue(options.backgroundColor, '#f4f4f4'))
+  const fontFamily = escapeHtmlAttribute(safeCssValue(options.fontFamily, 'Arial, Helvetica, sans-serif'))
   const maxWidth = Number(options.maxWidth) > 0 ? Number(options.maxWidth) : 600
 
   const preheaderHtml = previewText
