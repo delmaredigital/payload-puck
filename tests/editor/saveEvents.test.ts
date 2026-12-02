@@ -1,0 +1,193 @@
+// @vitest-environment happy-dom
+
+/**
+ * The save-completed signal through the real editor: PuckEditor →
+ * PuckEditorImpl → HeaderActions, rendered by Puck. Each save, publish and
+ * unpublish reports one result to `onSaveComplete` and as a `payload-puck:save`
+ * event on the editor root. Only the Next.js and Payload admin hooks and
+ * `fetch` are faked.
+ */
+
+import { act, createElement, lazy, Suspense, type ComponentType } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { createUsePuck, type Config } from '@puckeditor/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PuckSaveResult } from '../../src/editor/saveEvents.js'
+
+vi.mock('next/dynamic', () => ({
+  default: (load: () => Promise<ComponentType<any>>) => {
+    const Lazy = lazy(() => load().then((component) => ({ default: component })))
+    return (props: Record<string, unknown>) => createElement(Suspense, null, createElement(Lazy, props))
+  },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: () => ({ user: null }) }))
+
+const { PuckEditor, PUCK_SAVE_EVENT, PUCK_EDITOR_ROOT_ATTRIBUTE, onPuckSave } = await import('../../src/editor/index.js')
+
+const config: Config = { components: {} }
+const initialData = { content: [], root: { props: {} } }
+
+const usePuck = createUsePuck()
+
+/** Header button that edits the page, so Save (disabled while clean) enables */
+function EditTitle() {
+  const dispatch = usePuck((state) => state.dispatch)
+  const data = usePuck((state) => state.appState.data)
+  return createElement('button', {
+    type: 'button',
+    onClick: () => dispatch({ type: 'setData', data: { ...data, root: { props: { title: `Edited ${Date.now()}` } } } }),
+  }, 'Edit')
+}
+
+let root: Root
+let container: HTMLDivElement
+let respond: (body: Record<string, unknown>) => Response
+let requests: { url: string; method?: string; body: Record<string, unknown> }[]
+let events: { result: PuckSaveResult; target: EventTarget | null }[]
+let stopListening: () => void
+
+function onWindowSave(event: Event) {
+  events.push({ result: (event as CustomEvent<PuckSaveResult>).detail, target: event.target })
+}
+
+async function mount(props: Record<string, unknown> = {}) {
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '42', pageTitle: 'Home', pageSlug: 'home', initialData, config, apiEndpoint: '/api/puck/pages',
+      headerActionsStart: createElement(EditTitle), ...props,
+    }))
+  })
+  await vi.waitFor(() => expect(button('Save')).toBeDefined())
+}
+
+function button(label: string) {
+  return [...container.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === label)
+}
+
+async function click(label: string) {
+  await act(async () => { button(label)!.click() })
+}
+
+/** Edit the page, then save it as a draft */
+async function save() {
+  await click('Edit')
+  await vi.waitFor(() => expect(button('Save')!.disabled).toBe(false))
+  await click('Save')
+}
+
+/** The editor's writes to the page (version history and the like also fetch) */
+function writes() {
+  return requests.filter((request) => request.method === 'PATCH')
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  requests = []
+  events = []
+  respond = () => new Response('{}', { status: 200 })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    requests.push({ url, method: init?.method, body: JSON.parse(String(init?.body ?? '{}')) })
+    if (init?.method !== 'PATCH') return new Response('{"docs":[]}', { status: 200 })
+    return respond(requests.at(-1)!.body)
+  }))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  window.addEventListener(PUCK_SAVE_EVENT, onWindowSave)
+  stopListening = () => window.removeEventListener(PUCK_SAVE_EVENT, onWindowSave)
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  stopListening()
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('save-completed signal', () => {
+  it('reports a draft save to the prop and as a bubbling event from the editor root', async () => {
+    const onSaveComplete = vi.fn()
+    await mount({ onSaveComplete, initialStatus: 'published' })
+    await save()
+
+    const expected = { operation: 'save', ok: true, id: '42', apiEndpoint: '/api/puck/pages', locale: 'en', status: 'draft' }
+    await vi.waitFor(() => expect(onSaveComplete).toHaveBeenCalledTimes(1))
+    expect(onSaveComplete).toHaveBeenCalledWith(expected)
+    expect(events.map((event) => event.result)).toEqual([expected])
+    expect((events[0].target as Element).hasAttribute(PUCK_EDITOR_ROOT_ATTRIBUTE)).toBe(true)
+    expect(writes()[0].url).toBe('/api/puck/pages/42?locale=en')
+  })
+
+  it('reports a publish with the published status', async () => {
+    await mount({ initialStatus: 'draft' })
+    await click('Publish')
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0].result).toMatchObject({ operation: 'publish', ok: true, status: 'published' })
+    expect(writes()[0].body._status).toBe('published')
+  })
+
+  it('reports a failure with the error message and the status the document kept', async () => {
+    respond = () => new Response(JSON.stringify({ error: 'Slug is taken' }), { status: 400 })
+    const onSaveComplete = vi.fn()
+    await mount({ onSaveComplete, initialStatus: 'published' })
+    await click('Publish')
+
+    await vi.waitFor(() => expect(onSaveComplete).toHaveBeenCalledTimes(1))
+    expect(onSaveComplete).toHaveBeenCalledWith({
+      operation: 'publish', ok: false, error: 'Slug is taken', id: '42', apiEndpoint: '/api/puck/pages', locale: 'en', status: 'published',
+    })
+    expect(events).toHaveLength(1)
+  })
+
+  it('reports an unpublish, without a locale, and nothing when the user cancels it', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    await mount({ initialStatus: 'published' })
+
+    await click('Unpublish')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(writes()).toHaveLength(0)
+    expect(events).toHaveLength(0)
+
+    confirm.mockReturnValue(true)
+    await click('Unpublish')
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0].result).toEqual({ operation: 'unpublish', ok: true, id: '42', apiEndpoint: '/api/puck/pages', status: 'draft' })
+  })
+
+  it('reports nothing when the user declines a homepage swap', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => false))
+    respond = () => new Response(JSON.stringify({ data: { existingHomepage: { id: '1', title: 'Old', slug: 'old' } } }), { status: 409 })
+    await mount()
+    await save()
+    await vi.waitFor(() => expect(writes()).toHaveLength(1))
+    await act(async () => {})
+    expect(events).toHaveLength(0)
+  })
+
+  it('still dispatches the event and reports success when the callback throws', async () => {
+    const onSaveError = vi.fn()
+    await mount({ onSaveError, onSaveComplete: () => { throw new Error('listener bug') } })
+    await save()
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0].result.ok).toBe(true)
+    expect(onSaveError).not.toHaveBeenCalled()
+  })
+
+  it('onPuckSave subscribes and unsubscribes', async () => {
+    const listener = vi.fn()
+    const stop = onPuckSave(listener)
+    await mount()
+    await save()
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1))
+    expect(listener.mock.calls[0][0]).toMatchObject({ operation: 'save', ok: true })
+
+    stop()
+    await save()
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})

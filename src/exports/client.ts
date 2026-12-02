@@ -19,6 +19,10 @@ export type { PuckIntegration } from '../config/merge.js'
 export { PuckEditor } from '../editor/PuckEditor.js'
 export type { PuckEditorProps } from '../editor/PuckEditor.js'
 
+// Save-completed signal (prop result type and DOM event)
+export { PUCK_SAVE_EVENT, PUCK_EDITOR_ROOT_ATTRIBUTE, onPuckSave } from '../editor/saveEvents.js'
+export type { PuckSaveEvent, PuckSaveOperation, PuckSaveResult } from '../editor/saveEvents.js'
+
 // Context (optional - for multi-editor apps sharing config)
 export { PuckConfigProvider, usePuckConfig } from '../views/PuckConfigContext.js'
 export type { PuckConfigProviderProps, PuckConfigContextValue } from '../views/PuckConfigContext.js'

@@ -74,6 +74,10 @@ export { PreviewModeToggle, type PreviewModeToggleProps } from './components/Pre
  */
 export { VersionHistory, type VersionHistoryProps, type PageVersion } from './components/VersionHistory.js'
 
+// Save-completed signal (prop result type and DOM event)
+export { PUCK_SAVE_EVENT, PUCK_EDITOR_ROOT_ATTRIBUTE, onPuckSave } from './saveEvents.js'
+export type { PuckSaveEvent, PuckSaveOperation, PuckSaveResult } from './saveEvents.js'
+
 // Utilities
 export { injectPageTreeFields } from './utils/injectPageTreeFields.js'
 export { detectPageTree, hasPageTreeFields } from './utils/detectPageTree.js'

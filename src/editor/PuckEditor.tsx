@@ -16,6 +16,7 @@ import { injectAiConfig, hasAiConfig } from '../ai/utils/injectAiConfig.js'
 import { comprehensiveComponentAiConfig } from '../ai/presets/index.js'
 import { applyIntegrations, warnOnce, type PuckIntegration } from '../config/merge.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
+import type { PuckSaveResult } from './saveEvents.js'
 
 // Dynamic import with ssr: false to prevent hydration mismatch
 // Puck generates random IDs for drag-and-drop that differ between server/client
@@ -122,6 +123,14 @@ export interface PuckEditorProps {
    * Callback on save error
    */
   onSaveError?: (error: Error) => void
+  /**
+   * Called once when a save, publish or unpublish completes or fails, with the
+   * operation, document id, resulting status and, on failure, the error.
+   * The same result is dispatched as a `payload-puck:save` DOM event
+   * (`PUCK_SAVE_EVENT`) on the editor root, for code that doesn't mount the
+   * editor itself; see `onPuckSave`.
+   */
+  onSaveComplete?: (result: PuckSaveResult) => void
   /**
    * Callback when data changes
    */
@@ -389,6 +398,7 @@ export function PuckEditor({
   overrides,
   onSaveSuccess,
   onSaveError,
+  onSaveComplete,
   onChange,
   initialStatus,
   theme: themeProp,
@@ -659,6 +669,7 @@ export function PuckEditor({
       overrides={overrides}
       onSaveSuccess={onSaveSuccess}
       onSaveError={onSaveError}
+      onSaveComplete={onSaveComplete}
       onChange={onChange}
       initialStatus={initialStatus}
       theme={theme}

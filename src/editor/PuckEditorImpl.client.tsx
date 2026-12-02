@@ -29,6 +29,7 @@ import { usePuckConfig } from '../views/PuckConfigContext.js'
 import type { LayoutDefinition } from '../layouts/index.js'
 import type { AiExamplePrompt } from '../ai/types.js'
 import { useAiPrompts } from '../ai/hooks/useAiPrompts.js'
+import { emitPuckSaveResult, PUCK_EDITOR_ROOT_ATTRIBUTE, type PuckSaveOperation, type PuckSaveResult } from './saveEvents.js'
 
 /**
  * Default viewports for responsive preview
@@ -212,6 +213,11 @@ export interface PuckEditorImplProps {
    */
   onSaveError?: (error: Error) => void
   /**
+   * Called once when a save, publish or unpublish completes or fails. The same
+   * result is dispatched as a `payload-puck:save` DOM event on the editor root.
+   */
+  onSaveComplete?: (result: PuckSaveResult) => void
+  /**
    * Callback when data changes
    */
   onChange?: (data: Data) => void
@@ -368,6 +374,7 @@ export function PuckEditorImpl({
   overrides: customOverrides,
   onSaveSuccess,
   onSaveError,
+  onSaveComplete,
   onChange: onChangeProp,
   initialStatus,
   theme,
@@ -390,6 +397,23 @@ export function PuckEditorImpl({
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [documentStatus, setDocumentStatus] = useState<'draft' | 'published' | undefined>(initialStatus)
+  const documentStatusRef = useRef(documentStatus)
+  documentStatusRef.current = documentStatus
+  const editorRootRef = useRef<HTMLDivElement>(null)
+  const onSaveCompleteRef = useRef(onSaveComplete)
+  onSaveCompleteRef.current = onSaveComplete
+  // One result per completed or failed request, to the prop and the DOM event
+  const reportSave = useCallback(
+    (operation: PuckSaveOperation, outcome: { status: 'draft' | 'published' } | { error: string }, locale?: string) => {
+      const base = { operation, id: pageId, apiEndpoint, ...(locale ? { locale } : {}) }
+      const result: PuckSaveResult = 'error' in outcome
+        ? { ...base, ok: false, error: outcome.error, status: documentStatusRef.current }
+        : { ...base, ok: true, status: outcome.status }
+      if ('status' in outcome) documentStatusRef.current = outcome.status
+      emitPuckSaveResult(result, editorRootRef.current, onSaveCompleteRef.current)
+    },
+    [pageId, apiEndpoint],
+  )
   // Track if document was ever published (initially or during this session)
   const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
   const { hasUnsavedChanges, markClean, markDirty } = useUnsavedChanges()
@@ -579,15 +603,17 @@ export function PuckEditorImpl({
         savedDataRef.current = typedData
         markClean()
         onSaveSuccess?.(data)
+        reportSave('save', { status: 'draft' }, currentLocale)
       } catch (error) {
         console.error('Error saving page:', error)
         setSaveError(error instanceof Error ? error.message : 'Unknown error')
         onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
+        reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
       } finally {
         setIsSaving(false)
       }
     },
-    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, currentLocale]
+    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale]
   )
 
   // Handle publish
@@ -630,15 +656,17 @@ export function PuckEditorImpl({
         savedDataRef.current = typedData
         markClean()
         onSaveSuccess?.(data)
+        reportSave('publish', { status: 'published' }, currentLocale)
       } catch (error) {
         console.error('Error publishing page:', error)
         setSaveError(error instanceof Error ? error.message : 'Unknown error')
         onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
+        reportSave('publish', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
       } finally {
         setIsSaving(false)
       }
     },
-    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError]
+    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale]
   )
 
   // Handle unpublish (revert to draft)
@@ -667,14 +695,16 @@ export function PuckEditorImpl({
         setLastSaved(new Date())
         setSaveError(null)
         setDocumentStatus('draft')
+        reportSave('unpublish', { status: 'draft' })
       } catch (error) {
         console.error('Error unpublishing page:', error)
         setSaveError(error instanceof Error ? error.message : 'Unknown error')
+        reportSave('unpublish', { error: error instanceof Error ? error.message : 'Unknown error' })
       } finally {
         setIsSaving(false)
       }
     },
-    [apiEndpoint, pageId]
+    [apiEndpoint, pageId, reportSave]
   )
 
   // Handle data change
@@ -767,15 +797,17 @@ export function PuckEditorImpl({
       savedDataRef.current = data
       markClean()
       onSaveSuccess?.(data)
+      reportSave('save', { status: 'draft' })
     } catch (error) {
       console.error('Error saving page:', error)
       setSaveError(error instanceof Error ? error.message : 'Unknown error')
       onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
+      reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' })
       throw error // Re-throw so preview modal knows save failed
     } finally {
       setIsSaving(false)
     }
-  }, [apiEndpoint, pageId, pageTitle, pageSlug, markClean, onSaveSuccess, onSaveError])
+  }, [apiEndpoint, pageId, pageTitle, pageSlug, markClean, onSaveSuccess, onSaveError, reportSave])
 
   // Keyed on the individual options so an inline `dnd` object from the caller
   // doesn't hand <Puck> a new reference on every render
@@ -1015,7 +1047,7 @@ export function PuckEditorImpl({
       {autoDetectDarkMode && <DarkModeStyles />}
       {/* Puck lays out its panels and auto-zooms the canvas against this box, so
           it must be the full viewport -- not a guess at what admin chrome leaves. */}
-      <div style={{ height: '100dvh' }}>
+      <div ref={editorRootRef} {...{ [PUCK_EDITOR_ROOT_ATTRIBUTE]: '' }} style={{ height: '100dvh' }}>
         <EditorSaveStateContext.Provider value={saveState}>
           <Puck
             config={config}

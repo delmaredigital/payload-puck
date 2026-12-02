@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Know when the editor saves a page.** Each save, publish and unpublish the editor sends now ends in one result: the operation, the page's id, its API endpoint, the content locale written, the page's status afterwards and, if it failed, the error message the editor shows. It goes to a new `onSaveComplete` prop on `PuckEditor`, and is also dispatched as a `payload-puck:save` DOM event on the editor's root element (marked `data-payload-puck-editor`) that bubbles to `window`. The event reaches code that doesn't mount the editor itself, such as an integration's plugin panel or the Payload admin view, however the site routes its API. `onPuckSave(listener)` subscribes and returns an unsubscribe function. `PUCK_SAVE_EVENT`, `PUCK_EDITOR_ROOT_ATTRIBUTE` and the `PuckSaveResult`, `PuckSaveOperation` and `PuckSaveEvent` types are exported from `/editor` and `/client`. An action the user cancels before anything is sent (the unpublish confirmation, a declined homepage swap) produces no result. Nothing changes for existing code.
+
 ### Fixed
 
 - **Typing in the editor no longer loses focus, and saving no longer resets the canvas (#49).** The editor rebuilt its Puck overrides whenever the save state changed: unsaved changes, saving, saved, the page's status or a save error. Puck renders each override as a component, so each change remounted the editor's panels and canvas. The first key typed into a field after loading or saving a page landed, then focus left the field, and anything open in the canvas (an accordion, say) closed on every save. The save state now reaches the header through context, so the overrides keep one identity. Nothing to change in your code.
