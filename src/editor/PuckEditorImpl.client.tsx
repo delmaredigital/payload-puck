@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useMemo, useRef, type ReactNode, createElement, useEffect } from 'react'
+import { useState, useCallback, useMemo, useRef, type ReactNode, createElement, useEffect, createContext, useContext } from 'react'
 import { useRouter } from 'next/navigation'
 import { Puck, type Config as PuckConfig, type Data, type DndConfig, type Plugin as PuckPlugin, type Overrides as PuckOverrides } from '@puckeditor/core'
 import { useAuth, useLocale } from '@payloadcms/ui'
@@ -13,7 +13,7 @@ import './ai-plugin-overrides.css'
 import './outline.css'
 
 import { Maximize2 } from 'lucide-react'
-import { HeaderActions } from './components/HeaderActions.js'
+import { HeaderActions, type HeaderActionsProps } from './components/HeaderActions.js'
 import { IframeWrapper, type LayoutStyle } from './components/IframeWrapper.js'
 import { PreviewModal } from './components/PreviewModal.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
@@ -107,6 +107,27 @@ function withEditorBlockActions(
 ): Partial<PuckOverrides> {
   const withVisibility = composeVisibilityOverrides(overrides)
   return clipboard ? composeClipboardOverrides(withVisibility, clipboard) : withVisibility
+}
+
+/**
+ * The header's save state, which changes on every edit and save. It reaches
+ * `HeaderActions` through context instead of through the overrides: Puck
+ * renders each override as a component, so a new override function remounts
+ * the editor's panels and canvas and drops focus from the field being typed
+ * in. Keeping this state out of the overrides keeps their identity (#49).
+ */
+type EditorSaveState = Pick<
+  HeaderActionsProps,
+  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'saveError'
+>
+
+const EditorSaveStateContext = createContext<EditorSaveState | null>(null)
+
+/** `HeaderActions` with the save state read from `EditorSaveStateContext`. */
+function EditorHeaderActions(props: Omit<HeaderActionsProps, keyof EditorSaveState>) {
+  // Always rendered inside the provider PuckEditorImpl puts around <Puck>
+  const saveState = useContext(EditorSaveStateContext)!
+  return <HeaderActions {...props} {...saveState} />
 }
 
 export interface PuckEditorImplProps {
@@ -764,27 +785,28 @@ export function PuckEditorImpl({
     [dnd?.enableDragHandle, dnd?.behavior, dnd?.disableAutoScroll, dnd?.disableOutlineDrag],
   )
 
-  // Memoized overrides
+  // Read by EditorHeaderActions; kept out of the overrides below
+  const saveState = useMemo<EditorSaveState>(
+    () => ({ onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, saveError }),
+    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, saveError],
+  )
+
+  // Memoized overrides. Puck remounts what an override renders whenever the
+  // override changes, so nothing that changes on an edit or save belongs in
+  // these dependencies (see EditorSaveStateContext)
   const overrides = useMemo<Partial<PuckOverrides>>(
     () => withEditorBlockActions({
       headerActions: ({ children }: { children: ReactNode }) => (
-        <HeaderActions
-          onBack={handleBack}
+        <EditorHeaderActions
           onPreview={handlePreview}
           onSave={handleSave}
           onPublish={handlePublish}
           onUnpublish={handleUnpublish}
           onOpenPreview={handleOpenPreview}
-          isSaving={isSaving}
-          hasUnsavedChanges={hasUnsavedChanges}
-          lastSaved={lastSaved}
-          documentStatus={documentStatus}
-          wasPublished={wasPublished}
           actionsStart={headerActionsStart}
           actionsEnd={headerActionsEnd}
           pageId={pageId}
           apiEndpoint={apiEndpoint}
-          saveError={saveError}
           onDismissError={() => setSaveError(null)}
           showVersionHistory={false}
           showPublish={canPublish}
@@ -793,7 +815,7 @@ export function PuckEditorImpl({
           onPreviewDarkModeChange={setPreviewDarkMode}
         >
           {children}
-        </HeaderActions>
+        </EditorHeaderActions>
       ),
       // Always wrap iframe for richtext styles injection and theme-aware background
       iframe: ({ children, document }: { children: ReactNode; document?: Document }) => (
@@ -815,18 +837,11 @@ export function PuckEditorImpl({
       ...customOverrides,
     }, clipboard),
     [
-      handleBack,
       handlePreview,
       handleSave,
       handlePublish,
       handleUnpublish,
       handleOpenPreview,
-      isSaving,
-      hasUnsavedChanges,
-      lastSaved,
-      saveError,
-      documentStatus,
-      wasPublished,
       headerActionsStart,
       headerActionsEnd,
       pageId,
@@ -1001,19 +1016,21 @@ export function PuckEditorImpl({
       {/* Puck lays out its panels and auto-zooms the canvas against this box, so
           it must be the full viewport -- not a guess at what admin chrome leaves. */}
       <div style={{ height: '100dvh' }}>
-        <Puck
-          config={config}
-          data={dataWithSlug}
-          onChange={handleChange}
-          onPublish={handlePublish}
-          headerTitle={`${pageTitle} /${pageSlug}`}
-          plugins={resolvedPlugins}
-          viewports={enableViewports ? DEFAULT_VIEWPORTS : undefined}
-          overrides={overrides}
-          iframe={PUCK_IFRAME_CONFIG}
-          dnd={dndConfig}
-          _experimentalFullScreenCanvas={experimentalFullScreenCanvas}
-        />
+        <EditorSaveStateContext.Provider value={saveState}>
+          <Puck
+            config={config}
+            data={dataWithSlug}
+            onChange={handleChange}
+            onPublish={handlePublish}
+            headerTitle={`${pageTitle} /${pageSlug}`}
+            plugins={resolvedPlugins}
+            viewports={enableViewports ? DEFAULT_VIEWPORTS : undefined}
+            overrides={overrides}
+            iframe={PUCK_IFRAME_CONFIG}
+            dnd={dndConfig}
+            _experimentalFullScreenCanvas={experimentalFullScreenCanvas}
+          />
+        </EditorSaveStateContext.Provider>
       </div>
       <PreviewModal
         isOpen={isPreviewOpen}

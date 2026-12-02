@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Typing in the editor no longer loses focus, and saving no longer resets the canvas (#49).** The editor rebuilt its Puck overrides whenever the save state changed: unsaved changes, saving, saved, the page's status or a save error. Puck renders each override as a component, so each change remounted the editor's panels and canvas. The first key typed into a field after loading or saving a page landed, then focus left the field, and anything open in the canvas (an accordion, say) closed on every save. The save state now reaches the header through context, so the overrides keep one identity. Nothing to change in your code.
+
 ## [0.12.4] - 2026-11-30
 
 ### Fixed
