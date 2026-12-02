@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { VersionHistory } from './VersionHistory.js'
 import { PreviewModeToggle } from './PreviewModeToggle.js'
+import { overlayColors } from '../overlayColors.js'
 import { VERSION } from '../../version.js'
 
 // Create usePuck hook for accessing editor state
@@ -209,12 +210,13 @@ const styles = {
   } as CSSProperties,
   badgeDraft: {
     backgroundColor: 'var(--theme-elevation-100)',
-    color: 'var(--theme-elevation-600)',
+    color: 'var(--theme-elevation-700)',
     border: '1px solid var(--theme-elevation-200)',
   } as CSSProperties,
+  // These bare labels are placed on Puck's light header.
   statusText: {
     fontSize: '12px',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--color-base-700, #4a4a4a)',
     display: 'flex',
     alignItems: 'center',
     gap: '4px',
@@ -222,13 +224,13 @@ const styles = {
   } as CSSProperties,
   unsavedText: {
     fontSize: '12px',
-    color: 'var(--theme-warning-600)',
+    color: 'var(--color-warning-700, #78460d)',
     fontWeight: 500,
     whiteSpace: 'nowrap',
   } as CSSProperties,
   versionText: {
     fontSize: '10px',
-    color: 'var(--theme-elevation-400)',
+    color: 'var(--color-base-600, #656565)',
     fontFamily: 'monospace',
   } as CSSProperties,
   linkButton: {
@@ -236,7 +238,7 @@ const styles = {
     border: 'none',
     padding: '4px 8px',
     fontSize: '12px',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--color-base-700, #4a4a4a)',
     cursor: 'pointer',
     textDecoration: 'underline',
     textUnderlineOffset: '2px',
@@ -261,10 +263,10 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: overlayColors.backdrop,
   } as CSSProperties,
   modalContainer: {
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
     borderRadius: '8px',
     boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
     maxWidth: '448px',
@@ -293,12 +295,12 @@ const styles = {
   modalTitle: {
     fontSize: '16px',
     fontWeight: 600,
-    color: 'var(--theme-elevation-900)',
+    color: overlayColors.text,
     margin: 0,
   } as CSSProperties,
   modalSubtitle: {
     fontSize: '14px',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--theme-error-700)',
     margin: 0,
   } as CSSProperties,
   modalBody: {
@@ -306,7 +308,7 @@ const styles = {
   } as CSSProperties,
   modalBodyText: {
     fontSize: '14px',
-    color: 'var(--theme-elevation-700)',
+    color: overlayColors.mutedText,
     margin: 0,
   } as CSSProperties,
   modalFooter: {
@@ -338,7 +340,7 @@ const styles = {
   } as CSSProperties,
   toggleInactive: {
     backgroundColor: 'var(--theme-elevation-100)',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--theme-elevation-700)',
     border: '1px solid var(--theme-elevation-200)',
   } as CSSProperties,
 }
@@ -497,7 +499,7 @@ export const HeaderActions = memo(function HeaderActions({
           onClick={() => {}}
           style={styles.errorButton}
         >
-          <AlertTriangle style={{ width: '16px', height: '16px', color: 'var(--theme-error-500)', flexShrink: 0 }} />
+          <AlertTriangle style={{ width: '16px', height: '16px', color: 'var(--theme-error-700)', flexShrink: 0 }} />
           Error
         </button>
       )}
@@ -515,7 +517,7 @@ export const HeaderActions = memo(function HeaderActions({
             {/* Modal Header */}
             <div style={styles.modalHeader}>
               <div style={styles.modalIconWrapper}>
-                <AlertTriangle style={{ width: '20px', height: '20px', color: 'var(--theme-error-600)' }} />
+                <AlertTriangle style={{ width: '20px', height: '20px', color: 'var(--theme-error-700)' }} />
               </div>
               <div>
                 <h3 style={styles.modalTitle}>Save Failed</h3>

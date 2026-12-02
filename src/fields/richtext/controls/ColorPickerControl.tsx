@@ -11,6 +11,7 @@
  * - "Theme Color (Auto)" option for dark/light mode adaptation
  */
 
+import { overlayColors } from '../../../editor/overlayColors.js'
 import React, { useState, useCallback, type CSSProperties } from 'react'
 import { Palette, ChevronDown } from 'lucide-react'
 import { useTheme } from '../../../theme/index.js'
@@ -188,7 +189,7 @@ export function ColorPickerPanel({
         onMouseLeave={() => setHoverTheme(false)}
         style={{
           ...controlStyles.colorPickerThemeButton,
-          ...(hoverTheme ? { backgroundColor: 'var(--puck-color-grey-01)' } : {}),
+          ...(hoverTheme ? { backgroundColor: overlayColors.hover } : {}),
         }}
       >
         <span style={controlStyles.colorPickerThemeSwatch} />

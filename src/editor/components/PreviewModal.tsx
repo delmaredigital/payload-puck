@@ -52,6 +52,7 @@ import {
 } from 'lucide-react'
 import { PageRenderer } from '../../render/PageRenderer.js'
 import type { LayoutDefinition } from '../../layouts/index.js'
+import { overlayColors } from '../overlayColors.js'
 
 export interface PreviewModalProps {
   /**
@@ -154,7 +155,7 @@ const styles = {
     gap: '8px',
     padding: '8px 12px',
     fontSize: '14px',
-    color: 'var(--theme-elevation-600)',
+    color: overlayColors.mutedText,
     backgroundColor: 'transparent',
     borderRadius: '6px',
     transition: 'background-color 0.15s, color 0.15s',
@@ -180,7 +181,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     height: '100%',
-    color: 'var(--theme-elevation-500)',
+    color: overlayColors.mutedText,
   } as CSSProperties,
   // Navigation dialog styles
   dialogOverlay: {
@@ -190,7 +191,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: overlayColors.backdrop,
   } as CSSProperties,
   dialogContainer: {
     backgroundColor: 'var(--theme-bg)',
@@ -222,12 +223,12 @@ const styles = {
   dialogTitle: {
     fontSize: '16px',
     fontWeight: 600,
-    color: 'var(--theme-elevation-900)',
+    color: overlayColors.text,
     margin: 0,
   } as CSSProperties,
   dialogSubtitle: {
     fontSize: '14px',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--theme-warning-700)',
     margin: 0,
   } as CSSProperties,
   dialogBody: {
@@ -250,7 +251,7 @@ const styles = {
   } as CSSProperties,
   dialogWarning: {
     fontSize: '14px',
-    color: 'var(--theme-warning-600)',
+    color: 'var(--theme-warning-700)',
     marginTop: '12px',
     fontWeight: 500,
   } as CSSProperties,
@@ -517,7 +518,7 @@ export const PreviewModal = memo(function PreviewModal({
             {/* Header */}
             <div style={styles.dialogHeader}>
               <div style={styles.dialogIconWrapper}>
-                <AlertTriangle style={{ width: '20px', height: '20px', color: 'var(--theme-warning-600)' }} />
+                <AlertTriangle style={{ width: '20px', height: '20px', color: 'var(--theme-warning-700)' }} />
               </div>
               <div>
                 <h3 style={styles.dialogTitle}>Navigate away?</h3>

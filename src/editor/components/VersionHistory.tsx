@@ -137,13 +137,13 @@ const styles = {
   } as CSSProperties,
   errorText: {
     fontSize: '14px',
-    color: 'var(--theme-error-600)',
+    color: 'var(--theme-error-700)',
     padding: '16px',
     textAlign: 'center',
   } as CSSProperties,
   emptyText: {
     fontSize: '14px',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--theme-elevation-700)',
     padding: '16px',
     textAlign: 'center',
   } as CSSProperties,
@@ -191,11 +191,11 @@ const styles = {
   } as CSSProperties,
   autosaveText: {
     fontSize: '12px',
-    color: 'var(--theme-elevation-400)',
+    color: 'var(--theme-elevation-700)',
   } as CSSProperties,
   versionDetails: {
     fontSize: '12px',
-    color: 'var(--theme-elevation-500)',
+    color: 'var(--theme-elevation-700)',
     marginTop: '2px',
   } as CSSProperties,
   restoreButton: {

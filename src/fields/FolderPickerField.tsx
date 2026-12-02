@@ -9,6 +9,8 @@
 
 import React, { useState, useEffect } from 'react'
 import type { CustomField } from '@puckeditor/core'
+import { Root, Trigger, Portal, Content } from '@radix-ui/react-popover'
+import { overlayColors } from '../editor/overlayColors.js'
 import { Folder, FolderOpen, FolderPlus, ChevronRight, ChevronDown, Check, X } from 'lucide-react'
 
 // =============================================================================
@@ -200,13 +202,13 @@ function FolderTreeItem({
           paddingLeft: `${8 + level * 16}px`,
           cursor: 'pointer',
           borderRadius: '4px',
-          backgroundColor: isSelected ? 'var(--puck-color-azure-12)' : 'transparent',
+          backgroundColor: isSelected ? overlayColors.selected : 'transparent',
           transition: 'background-color 0.1s ease',
         }}
         onClick={() => onSelect(folder.id)}
         onMouseEnter={(e) => {
           if (!isSelected) {
-            e.currentTarget.style.backgroundColor = 'var(--puck-color-grey-11)'
+            e.currentTarget.style.backgroundColor = overlayColors.hover
           }
         }}
         onMouseLeave={(e) => {
@@ -228,7 +230,7 @@ function FolderTreeItem({
               border: 'none',
               padding: '2px',
               cursor: 'pointer',
-              color: 'var(--puck-color-grey-05)',
+              color: overlayColors.mutedText,
               display: 'flex',
               alignItems: 'center',
             }}
@@ -241,16 +243,16 @@ function FolderTreeItem({
 
         {/* Folder icon */}
         {isExpanded ? (
-          <FolderOpen size={16} style={{ marginRight: '8px', color: 'var(--puck-color-azure-06)' }} />
+          <FolderOpen size={16} style={{ marginRight: '8px', color: overlayColors.accentText }} />
         ) : (
-          <Folder size={16} style={{ marginRight: '8px', color: 'var(--puck-color-grey-05)' }} />
+          <Folder size={16} style={{ marginRight: '8px', color: overlayColors.mutedText }} />
         )}
 
         {/* Folder name */}
         <span
           style={{
             fontSize: '14px',
-            color: isSelected ? 'var(--puck-color-azure-04)' : 'var(--puck-color-grey-04)',
+            color: isSelected ? overlayColors.accentText : overlayColors.text,
             flex: 1,
           }}
         >
@@ -259,7 +261,7 @@ function FolderTreeItem({
 
         {/* Selected indicator */}
         {isSelected && (
-          <Check size={14} style={{ color: 'var(--puck-color-azure-04)' }} />
+          <Check size={14} style={{ color: overlayColors.accentText }} />
         )}
       </div>
 
@@ -292,7 +294,7 @@ function FolderTree({
 }: FolderTreeProps) {
   if (folders.length === 0) {
     return (
-      <div style={{ padding: '16px', textAlign: 'center', color: 'var(--puck-color-grey-05)' }}>
+      <div style={{ padding: '16px', textAlign: 'center', color: overlayColors.mutedText }}>
         No folders found
       </div>
     )
@@ -308,17 +310,17 @@ function FolderTree({
           padding: '6px 8px',
           cursor: 'pointer',
           borderRadius: '4px',
-          backgroundColor: selectedId === null ? 'var(--puck-color-azure-12)' : 'transparent',
-          borderBottom: '1px solid var(--puck-color-grey-09)',
+          backgroundColor: selectedId === null ? overlayColors.selected : 'transparent',
+          borderBottom: `1px solid ${overlayColors.border}`,
           marginBottom: '4px',
         }}
         onClick={() => onSelect(null)}
       >
-        <Folder size={16} style={{ marginRight: '8px', color: 'var(--puck-color-grey-05)' }} />
+        <Folder size={16} style={{ marginRight: '8px', color: overlayColors.mutedText }} />
         <span
           style={{
             fontSize: '14px',
-            color: selectedId === null ? 'var(--puck-color-azure-04)' : 'var(--puck-color-grey-04)',
+            color: selectedId === null ? overlayColors.accentText : overlayColors.text,
             fontStyle: 'italic',
             flex: 1,
           }}
@@ -326,7 +328,7 @@ function FolderTree({
           (No folder - root level)
         </span>
         {selectedId === null && (
-          <Check size={14} style={{ color: 'var(--puck-color-azure-04)' }} />
+          <Check size={14} style={{ color: overlayColors.accentText }} />
         )}
       </div>
 
@@ -377,144 +379,146 @@ export function FolderPickerField({
     setIsOpen(false)
   }
 
-  const handleOpenDropdown = () => {
-    if (!isOpen) {
+  const handleOpenChange = (open: boolean) => {
+    if (open) {
       // Refetch folders when opening to get any newly created ones
       refetch()
     }
-    setIsOpen(!isOpen)
+    setIsOpen(open)
   }
 
   return (
-    <div className="puck-field" style={{ position: 'relative' }}>
+    <div className="puck-field">
       {/* Label */}
       <label style={{ display: 'block', fontSize: '14px', fontWeight: 500, color: 'var(--puck-color-grey-04)', marginBottom: '8px' }}>
         {label}
       </label>
 
-      {/* Current folder display / trigger */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          padding: '8px 12px',
-          border: '1px solid var(--puck-color-grey-09)',
-          borderRadius: '6px',
-          backgroundColor: 'var(--puck-color-white)',
-          cursor: 'pointer',
-        }}
-        onClick={handleOpenDropdown}
-      >
-        <Folder size={16} style={{ marginRight: '8px', color: 'var(--puck-color-grey-05)' }} />
-        <span
+      <Root open={isOpen} onOpenChange={handleOpenChange}>
+        {/* Current folder display / trigger */}
+        <Trigger
+          type="button"
           style={{
-            flex: 1,
-            fontSize: '14px',
-            color: value ? 'var(--puck-color-grey-04)' : 'var(--puck-color-grey-06)',
-            fontStyle: value ? 'normal' : 'italic',
-          }}
-        >
-          {pathLoading ? 'Loading...' : folderPath || '(Root level)'}
-        </span>
-        <ChevronDown
-          size={16}
-          style={{
-            color: 'var(--puck-color-grey-05)',
-            transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-            transition: 'transform 0.2s ease',
-          }}
-        />
-      </div>
-
-      {/* Folder picker dropdown */}
-      {isOpen && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            marginTop: '4px',
-            backgroundColor: 'var(--puck-color-white)',
+            display: 'flex',
+            width: '100%',
+            textAlign: 'start',
+            alignItems: 'center',
+            padding: '8px 12px',
             border: '1px solid var(--puck-color-grey-09)',
             borderRadius: '6px',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-            zIndex: 1000,
+            backgroundColor: 'var(--puck-color-white)',
+            cursor: 'pointer',
           }}
         >
-          {/* Header */}
-          <div
+          <Folder size={16} style={{ marginRight: '8px', color: 'var(--puck-color-grey-05)' }} />
+          <span
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '8px 12px',
-              borderBottom: '1px solid var(--puck-color-grey-09)',
+              flex: 1,
+              fontSize: '14px',
+              color: value ? 'var(--puck-color-grey-04)' : 'var(--puck-color-grey-06)',
+              fontStyle: value ? 'normal' : 'italic',
             }}
           >
-            <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--puck-color-grey-04)' }}>
-              Select Folder
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: '4px',
-                cursor: 'pointer',
-                color: 'var(--puck-color-grey-05)',
-                display: 'flex',
-                alignItems: 'center',
-              }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-
-          {/* Folder tree */}
-          <div style={{ padding: '8px' }}>
-            {foldersLoading ? (
-              <div style={{ padding: '16px', textAlign: 'center', color: 'var(--puck-color-grey-05)' }}>
-                Loading folders...
-              </div>
-            ) : (
-              <FolderTree
-                folders={folders}
-                selectedId={value}
-                onSelect={handleSelect}
-                expandedIds={expandedIds}
-                onToggleExpand={handleToggleExpand}
-              />
-            )}
-          </div>
-
-          {/* Create folder link - links to page-tree view where folders can be managed */}
-          <div
+            {pathLoading ? 'Loading...' : folderPath || '(Root level)'}
+          </span>
+          <ChevronDown
+            size={16}
             style={{
-              borderTop: '1px solid var(--puck-color-grey-09)',
-              padding: '8px 12px',
+              color: 'var(--puck-color-grey-05)',
+              transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 0.2s ease',
+            }}
+          />
+        </Trigger>
+
+        <Portal>
+          <Content
+            align="start"
+            sideOffset={4}
+            style={{
+              width: 'var(--radix-popover-trigger-width)',
+              backgroundColor: overlayColors.background,
+              color: overlayColors.text,
+              border: `1px solid ${overlayColors.border}`,
+              borderRadius: '6px',
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+              zIndex: 1000,
             }}
           >
-            <a
-              href="/admin/page-tree"
-              target="_blank"
-              rel="noopener noreferrer"
+            {/* Header */}
+            <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                fontSize: '13px',
-                color: 'var(--puck-color-azure-05)',
-                textDecoration: 'none',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                borderBottom: `1px solid ${overlayColors.border}`,
               }}
-              onClick={() => setIsOpen(false)}
             >
-              <FolderPlus size={14} style={{ marginRight: '6px' }} />
-              Manage folders
-            </a>
-          </div>
-        </div>
-      )}
+              <span style={{ fontSize: '14px', fontWeight: 500, color: overlayColors.text }}>
+                Select Folder
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: '4px',
+                  cursor: 'pointer',
+                  color: overlayColors.mutedText,
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Folder tree */}
+            <div style={{ padding: '8px' }}>
+              {foldersLoading ? (
+                <div style={{ padding: '16px', textAlign: 'center', color: overlayColors.mutedText }}>
+                  Loading folders...
+                </div>
+              ) : (
+                <FolderTree
+                  folders={folders}
+                  selectedId={value}
+                  onSelect={handleSelect}
+                  expandedIds={expandedIds}
+                  onToggleExpand={handleToggleExpand}
+                />
+              )}
+            </div>
+
+            {/* Create folder link - links to page-tree view where folders can be managed */}
+            <div
+              style={{
+                borderTop: `1px solid ${overlayColors.border}`,
+                padding: '8px 12px',
+              }}
+            >
+              <a
+                href="/admin/page-tree"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  fontSize: '13px',
+                  color: overlayColors.accentText,
+                  textDecoration: 'none',
+                }}
+                onClick={() => setIsOpen(false)}
+              >
+                <FolderPlus size={14} style={{ marginRight: '6px' }} />
+                Manage folders
+              </a>
+            </div>
+          </Content>
+        </Portal>
+      </Root>
     </div>
   )
 }

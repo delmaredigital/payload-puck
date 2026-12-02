@@ -160,10 +160,10 @@ const styles = {
     alignItems: 'flex-start',
     gap: '8px',
     padding: '8px',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
+    backgroundColor: 'var(--theme-error-50, #faf1f0)',
+    border: '1px solid var(--theme-error-200, #fec1bc)',
     borderRadius: '6px',
-    color: 'var(--theme-error-500)',
+    color: 'var(--theme-error-700, #902c2b)',
     fontSize: '12px',
   } as CSSProperties,
   submitButton: {

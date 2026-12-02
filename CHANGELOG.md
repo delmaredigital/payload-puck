@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Typing in the editor no longer loses focus, and saving no longer resets the canvas (#49).** The editor rebuilt its Puck overrides whenever the save state changed: unsaved changes, saving, saved, the page's status or a save error. Puck renders each override as a component, so each change remounted the editor's panels and canvas. The first key typed into a field after loading or saving a page landed, then focus left the field, and anything open in the canvas (an accordion, say) closed on every save. The canvas reset dates from 0.4.0; the focus loss in the sidebar started in 0.12.0, when show/hide began wrapping the editor in a `puck` override. The save state now reaches the header through context, so the overrides keep one identity. Thanks to 0xGondarxyz (#67). Nothing to change in your code.
+- **Editor dialogs follow the Payload admin theme.** Save Failed, preview navigation, and the media picker use readable text and consistent surfaces in light and dark mode. The version history dropdown, folder picker, rich-text popovers, and clipboard feedback follow the same theme.
 
 ## [0.12.4] - 2026-11-30
 

@@ -13,6 +13,7 @@
  * it.
  */
 
+import { overlayColors } from '../editor/overlayColors.js'
 import {
   createElement,
   Fragment,
@@ -207,8 +208,8 @@ const toastStyle: CSSProperties = {
   zIndex: 2147483000,
   padding: '8px 12px',
   borderRadius: 8,
-  background: 'var(--puck-color-grey-01, #181818)',
-  color: 'var(--puck-color-white, #fff)',
+  background: overlayColors.text,
+  color: overlayColors.background,
   fontSize: 14,
   lineHeight: 1.4,
   boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)',
@@ -402,8 +403,8 @@ const menuStyle: CSSProperties = {
   maxWidth: 'min(280px, calc(100vw - 32px))',
   padding: 4,
   borderRadius: 8,
-  background: 'var(--puck-color-white, #fff)',
-  color: 'var(--puck-color-grey-01, #181818)',
+  background: overlayColors.background,
+  color: overlayColors.text,
   boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)',
 }
 

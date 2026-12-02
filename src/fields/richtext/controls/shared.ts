@@ -4,6 +4,7 @@
  * Color manipulation, font size presets, and common types.
  */
 
+import { overlayColors } from '../../../editor/overlayColors.js'
 import type { CSSProperties } from 'react'
 
 // =============================================================================
@@ -117,8 +118,8 @@ export const controlStyles = {
     top: '100%',
     left: 0,
     marginTop: '4px',
-    backgroundColor: 'var(--puck-color-white)',
-    border: '1px solid var(--puck-color-grey-03)',
+    backgroundColor: overlayColors.background,
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '6px',
     boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
     zIndex: 9999, // High z-index to ensure dropdown appears above sidebar content
@@ -141,7 +142,7 @@ export const controlStyles = {
   dropdownLabel: {
     padding: '4px 12px',
     fontSize: '11px',
-    color: 'var(--puck-color-grey-05)',
+    color: overlayColors.mutedText,
     fontWeight: 500,
     textTransform: 'uppercase',
     letterSpacing: '0.5px',
@@ -149,7 +150,7 @@ export const controlStyles = {
 
   dropdownSeparator: {
     height: '1px',
-    backgroundColor: 'var(--puck-color-grey-03)',
+    backgroundColor: overlayColors.border,
     margin: '4px 0',
   } as CSSProperties,
 
@@ -172,7 +173,7 @@ export const controlStyles = {
     width: '36px',
     height: '36px',
     padding: 0,
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '6px',
     cursor: 'pointer',
     flexShrink: 0,
@@ -184,10 +185,10 @@ export const controlStyles = {
     padding: '0 10px',
     fontSize: '13px',
     fontFamily: 'monospace',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '6px',
-    backgroundColor: 'var(--puck-color-white)',
-    color: 'var(--puck-color-grey-08)',
+    backgroundColor: overlayColors.inputBackground,
+    color: overlayColors.text,
     outline: 'none',
   } as CSSProperties,
 
@@ -195,7 +196,7 @@ export const controlStyles = {
     width: '36px',
     height: '36px',
     borderRadius: '6px',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     flexShrink: 0,
     position: 'relative',
     overflow: 'hidden',
@@ -230,13 +231,13 @@ export const controlStyles = {
 
   colorPickerOpacityLabel: {
     fontSize: '11px',
-    color: 'var(--puck-color-grey-05)',
+    color: overlayColors.mutedText,
   } as CSSProperties,
 
   colorPickerOpacityValue: {
     fontSize: '11px',
     fontFamily: 'monospace',
-    color: 'var(--puck-color-grey-05)',
+    color: overlayColors.mutedText,
   } as CSSProperties,
 
   colorPickerOpacitySlider: {
@@ -244,7 +245,7 @@ export const controlStyles = {
     height: '10px',
     borderRadius: '5px',
     overflow: 'hidden',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
   } as CSSProperties,
 
   colorPickerOpacityInputRange: {
@@ -271,7 +272,7 @@ export const controlStyles = {
 
   colorPickerPresetsLabel: {
     fontSize: '11px',
-    color: 'var(--puck-color-grey-05)',
+    color: overlayColors.mutedText,
     marginBottom: '4px',
   } as CSSProperties,
 
@@ -287,7 +288,7 @@ export const controlStyles = {
     padding: 0,
     borderRadius: '4px',
     cursor: 'pointer',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     outline: 'none',
     transition: 'transform 0.1s',
   } as CSSProperties,
@@ -298,8 +299,8 @@ export const controlStyles = {
     padding: 0,
     borderRadius: '4px',
     cursor: 'pointer',
-    border: '2px solid var(--puck-color-grey-08)',
-    outline: '2px solid var(--puck-color-grey-03)',
+    border: `2px solid ${overlayColors.text}`,
+    outline: `2px solid ${overlayColors.border}`,
     outlineOffset: '1px',
   } as CSSProperties,
 
@@ -309,12 +310,12 @@ export const controlStyles = {
     gap: '8px',
     width: '100%',
     padding: '8px',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '6px',
     backgroundColor: 'transparent',
     cursor: 'pointer',
     fontSize: '13px',
-    color: 'var(--puck-color-grey-07)',
+    color: overlayColors.mutedText,
     transition: 'background-color 0.15s',
   } as CSSProperties,
 
@@ -322,7 +323,7 @@ export const controlStyles = {
     width: '20px',
     height: '20px',
     borderRadius: '4px',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     flexShrink: 0,
     background: 'linear-gradient(135deg, #fff 50%, #1f2937 50%)',
   } as CSSProperties,
@@ -339,18 +340,18 @@ export const controlStyles = {
     padding: '6px 8px',
     fontSize: '12px',
     borderRadius: '4px',
-    border: '1px solid var(--puck-color-grey-03)',
-    backgroundColor: 'var(--puck-color-white)',
-    color: 'var(--puck-color-grey-07)',
+    border: `1px solid ${overlayColors.border}`,
+    backgroundColor: overlayColors.background,
+    color: overlayColors.mutedText,
     cursor: 'pointer',
     textAlign: 'center',
     transition: 'background-color 0.15s, border-color 0.15s',
   } as CSSProperties,
 
   fontSizeButtonActive: {
-    backgroundColor: 'var(--puck-color-azure-11)',
-    border: '1px solid var(--puck-color-azure-11)',
-    color: 'var(--puck-color-azure-04)',
+    backgroundColor: overlayColors.selected,
+    border: `1px solid ${overlayColors.selected}`,
+    color: overlayColors.accentText,
     fontWeight: 500,
   } as CSSProperties,
 
@@ -359,35 +360,35 @@ export const controlStyles = {
     alignItems: 'center',
     gap: '4px',
     padding: '8px',
-    borderTop: '1px solid var(--puck-color-grey-03)',
+    borderTop: `1px solid ${overlayColors.border}`,
   } as CSSProperties,
 
   customSizeInput: {
     width: '60px',
     padding: '6px 8px',
     fontSize: '13px',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '4px',
     outline: 'none',
-    backgroundColor: 'var(--puck-color-white)',
-    color: 'var(--puck-color-grey-08)',
+    backgroundColor: overlayColors.inputBackground,
+    color: overlayColors.text,
   } as CSSProperties,
 
   customSizeSelect: {
     padding: '6px 4px',
     fontSize: '13px',
-    border: '1px solid var(--puck-color-grey-03)',
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '4px',
     outline: 'none',
-    backgroundColor: 'var(--puck-color-white)',
-    color: 'var(--puck-color-grey-08)',
+    backgroundColor: overlayColors.inputBackground,
+    color: overlayColors.text,
   } as CSSProperties,
 
   customSizeApply: {
     padding: '6px 10px',
     fontSize: '12px',
-    backgroundColor: 'var(--puck-color-azure-04)',
-    color: 'var(--puck-color-white)',
+    backgroundColor: overlayColors.text,
+    color: overlayColors.background,
     borderRadius: '4px',
     border: 'none',
     cursor: 'pointer',

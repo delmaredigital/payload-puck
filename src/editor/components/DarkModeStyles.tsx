@@ -3,28 +3,14 @@
 import { useEffect } from 'react'
 import { useDarkMode } from '../hooks/useDarkMode.js'
 
-/**
- * Dark mode CSS to inject. This contains all Puck color variable overrides.
- * We inline this rather than importing a CSS file to avoid build complexity.
- */
-const DARK_MODE_CSS = `
-/**
- * Puck Editor Dark Mode CSS Overrides
- *
- * Puck's UI is always light-themed (no built-in dark mode).
- * When Payload CMS is in dark mode, we need to ensure Puck's
- * form inputs remain readable (dark text on light background).
- *
- * This CSS overrides PayloadCMS theme CSS variables within Puck UI
- * to force light-mode values, ensuring proper contrast.
- */
+// Puck's fields sit on a light panel. Scope their compatibility colors to
+// the fields container so the header and its overlays inherit Payload's theme.
+const fields = '[class*="_PuckFields_"]'
 
-/* Override PayloadCMS theme CSS variables to light-mode values within Puck UI */
-.dark [class*="Puck"],
-.dark [class*="puck-"],
-[data-theme="dark"] [class*="Puck"],
-[data-theme="dark"] [class*="puck-"] {
-  /* Force light-mode PayloadCMS elevation values */
+const DARK_MODE_CSS = `
+${fields} {
+  color-scheme: light;
+  color: #1f2937;
   --theme-elevation-0: rgb(255, 255, 255);
   --theme-elevation-50: rgb(245, 245, 245);
   --theme-elevation-100: rgb(235, 235, 235);
@@ -52,81 +38,17 @@ const DARK_MODE_CSS = `
   --theme-input-bg: rgb(255, 255, 255);
   --theme-text: rgb(47, 47, 47);
 
-  /* Reset text color inheritance from Payload's dark mode */
+  --theme-error-50: var(--color-error-50, #faf1f0);
+  --theme-error-200: var(--color-error-200, #fec1bc);
+  --theme-error-700: var(--color-error-700, #902c2b);
+}
+
+${fields} :is(input, textarea, select) {
   color: #1f2937;
 }
 
-/* Ensure form inputs have dark text */
-.dark [class*="Puck"] input,
-.dark [class*="Puck"] textarea,
-.dark [class*="Puck"] select,
-.dark [class*="puck-"] input,
-.dark [class*="puck-"] textarea,
-.dark [class*="puck-"] select,
-[data-theme="dark"] [class*="Puck"] input,
-[data-theme="dark"] [class*="Puck"] textarea,
-[data-theme="dark"] [class*="Puck"] select,
-[data-theme="dark"] [class*="puck-"] input,
-[data-theme="dark"] [class*="puck-"] textarea,
-[data-theme="dark"] [class*="puck-"] select {
-  color: #1f2937 !important;
-  background-color: #ffffff !important;
-}
-
-/* Ensure labels and text in Puck panels are dark */
-.dark [class*="Puck"] label,
-.dark [class*="Puck"] span,
-.dark [class*="Puck"] p,
-.dark [class*="puck-"] label,
-.dark [class*="puck-"] span,
-.dark [class*="puck-"] p,
-[data-theme="dark"] [class*="Puck"] label,
-[data-theme="dark"] [class*="Puck"] span,
-[data-theme="dark"] [class*="Puck"] p,
-[data-theme="dark"] [class*="puck-"] label,
-[data-theme="dark"] [class*="puck-"] span,
-[data-theme="dark"] [class*="puck-"] p {
-  color: #1f2937;
-}
-
-/* Ensure buttons maintain proper styling */
-.dark [class*="Puck"] button,
-.dark [class*="puck-"] button,
-[data-theme="dark"] [class*="Puck"] button,
-[data-theme="dark"] [class*="puck-"] button {
-  color: inherit;
-}
-
-/* Fix placeholder text */
-.dark [class*="Puck"] input::placeholder,
-.dark [class*="Puck"] textarea::placeholder,
-.dark [class*="puck-"] input::placeholder,
-.dark [class*="puck-"] textarea::placeholder,
-[data-theme="dark"] [class*="Puck"] input::placeholder,
-[data-theme="dark"] [class*="Puck"] textarea::placeholder,
-[data-theme="dark"] [class*="puck-"] input::placeholder,
-[data-theme="dark"] [class*="puck-"] textarea::placeholder {
-  color: #9ca3af !important;
-}
-
-/* Ensure headings in Puck are visible */
-.dark [class*="Puck"] h1,
-.dark [class*="Puck"] h2,
-.dark [class*="Puck"] h3,
-.dark [class*="Puck"] h4,
-.dark [class*="puck-"] h1,
-.dark [class*="puck-"] h2,
-.dark [class*="puck-"] h3,
-.dark [class*="puck-"] h4,
-[data-theme="dark"] [class*="Puck"] h1,
-[data-theme="dark"] [class*="Puck"] h2,
-[data-theme="dark"] [class*="Puck"] h3,
-[data-theme="dark"] [class*="Puck"] h4,
-[data-theme="dark"] [class*="puck-"] h1,
-[data-theme="dark"] [class*="puck-"] h2,
-[data-theme="dark"] [class*="puck-"] h3,
-[data-theme="dark"] [class*="puck-"] h4 {
-  color: #1f2937;
+${fields} :is(input, textarea)::placeholder {
+  color: #656565;
 }
 `.trim()
 
@@ -152,7 +74,8 @@ export interface DarkModeStylesProps {
  * Still needed with the chrome-free editor view: the editor runs in Payload's
  * admin document, whose `data-theme="dark"` flips the `--theme-*` tokens that
  * the plugin's custom fields use, while Puck's panels stay light. The overrides
- * live in the host document only; the canvas iframe doesn't sync host styles.
+ * are scoped to Puck's fields in the host document. The canvas iframe manages
+ * its theme independently.
  *
  * @example
  * ```tsx

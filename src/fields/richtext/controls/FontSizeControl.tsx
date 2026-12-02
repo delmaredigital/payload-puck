@@ -8,6 +8,7 @@
  * - Custom size input with px/rem/em unit selection
  */
 
+import { overlayColors } from '../../../editor/overlayColors.js'
 import React, { useState, useCallback, type CSSProperties } from 'react'
 import { ALargeSmall, ChevronDown } from 'lucide-react'
 import { FONT_SIZES, FONT_SIZE_UNITS, controlStyles } from './shared.js'
@@ -134,8 +135,8 @@ export function FontSizeControl({ editor, currentSize }: FontSizeControlProps) {
             style={{
               padding: '8px 12px',
               fontSize: '12px',
-              color: 'var(--puck-color-grey-05)',
-              borderTop: '1px solid var(--puck-color-grey-03)',
+              color: overlayColors.mutedText,
+              borderTop: `1px solid ${overlayColors.border}`,
             }}
           >
             Current: {currentSize}

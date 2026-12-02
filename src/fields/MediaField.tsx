@@ -8,6 +8,8 @@
  */
 
 import React, { useState, useEffect, useCallback, memo, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+import { overlayColors } from '../editor/overlayColors.js'
 import type { CustomField } from '@puckeditor/core'
 import { Image, X, Search, Loader2, Upload, AlertCircle, Link } from 'lucide-react'
 
@@ -133,7 +135,7 @@ const styles = {
     padding: '6px 12px',
     fontSize: '14px',
     fontWeight: 500,
-    color: 'var(--theme-error-600)',
+    color: 'var(--theme-error-700, #902c2b)',
     backgroundColor: 'transparent',
     border: 'none',
     borderRadius: '6px',
@@ -171,13 +173,14 @@ const styles = {
     position: 'fixed',
     inset: 0,
     zIndex: 9999,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: overlayColors.backdrop,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
   } as CSSProperties,
   dialogContent: {
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
+    color: overlayColors.text,
     borderRadius: '8px',
     boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
     width: '100%',
@@ -199,7 +202,7 @@ const styles = {
   dialogTitle: {
     fontSize: '18px',
     fontWeight: 600,
-    color: 'var(--theme-elevation-900)',
+    color: overlayColors.text,
     margin: 0,
   } as CSSProperties,
   closeButton: {
@@ -207,7 +210,7 @@ const styles = {
     backgroundColor: 'transparent',
     border: 'none',
     cursor: 'pointer',
-    color: 'var(--theme-elevation-500)',
+    color: overlayColors.mutedText,
     borderRadius: '4px',
     display: 'flex',
     alignItems: 'center',
@@ -231,7 +234,7 @@ const styles = {
     borderBottomColor: 'transparent',
     cursor: 'pointer',
     transition: 'color 0.15s, border-color 0.15s',
-    color: 'var(--theme-elevation-500)',
+    color: overlayColors.mutedText,
   } as CSSProperties,
   tabButtonActive: {
     color: 'var(--theme-elevation-900)',
@@ -244,6 +247,8 @@ const styles = {
   } as CSSProperties,
   searchInput: {
     width: '100%',
+    backgroundColor: overlayColors.inputBackground,
+    color: overlayColors.text,
     padding: '8px 12px 8px 40px',
     fontSize: '14px',
     border: '1px solid var(--theme-elevation-300)',
@@ -310,7 +315,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     height: '200px',
-    color: 'var(--theme-elevation-500)',
+    color: overlayColors.mutedText,
   } as CSSProperties,
   skeleton: {
     backgroundColor: 'var(--theme-elevation-200)',
@@ -347,7 +352,7 @@ const styles = {
   } as CSSProperties,
   uploadMeta: {
     fontSize: '14px',
-    color: 'var(--theme-elevation-500)',
+    color: overlayColors.mutedText,
     display: 'flex',
     flexDirection: 'column',
     gap: '4px',
@@ -408,6 +413,8 @@ const styles = {
   } as CSSProperties,
   input: {
     width: '100%',
+    backgroundColor: overlayColors.inputBackground,
+    color: overlayColors.text,
     padding: '8px 12px',
     fontSize: '14px',
     border: '1px solid var(--theme-elevation-300)',
@@ -455,7 +462,8 @@ function MediaFieldInner({
   readOnly,
   apiEndpoint = '/api/media',
 }: MediaFieldProps) {
-  const [isOpen, setIsOpen] = useState(false)
+  const [dialogDocument, setDialogDocument] = useState<Document | null>(null)
+  const isOpen = dialogDocument !== null
   const [mediaList, setMediaList] = useState<MediaItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -550,7 +558,7 @@ function MediaFieldInner({
       width: item.width,
       height: item.height,
     })
-    setIsOpen(false)
+    setDialogDocument(null)
   }
 
   // Handle remove
@@ -598,7 +606,7 @@ function MediaFieldInner({
       url: url,
       alt: '',
     })
-    setIsOpen(false)
+    setDialogDocument(null)
     resetUrlState()
   }, [urlState.url, onChange, resetUrlState])
 
@@ -664,7 +672,7 @@ function MediaFieldInner({
         width: doc.width,
         height: doc.height,
       })
-      setIsOpen(false)
+      setDialogDocument(null)
       resetUploadState()
     } catch (error) {
       setUploadState((prev) => ({
@@ -677,7 +685,7 @@ function MediaFieldInner({
 
   // Handle dialog close
   const handleDialogClose = useCallback(() => {
-    setIsOpen(false)
+    setDialogDocument(null)
     resetUploadState()
     resetUrlState()
     setActiveTab('browse')
@@ -685,7 +693,7 @@ function MediaFieldInner({
 
   // Handle escape key
   useEffect(() => {
-    if (!isOpen) return
+    if (!dialogDocument) return
 
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -693,9 +701,9 @@ function MediaFieldInner({
       }
     }
 
-    document.addEventListener('keydown', handleEscape)
-    return () => document.removeEventListener('keydown', handleEscape)
-  }, [isOpen, handleDialogClose])
+    dialogDocument.addEventListener('keydown', handleEscape)
+    return () => dialogDocument.removeEventListener('keydown', handleEscape)
+  }, [dialogDocument, handleDialogClose])
 
   return (
     <div className="puck-field">
@@ -741,7 +749,7 @@ function MediaFieldInner({
             <div style={styles.actionsColumn}>
               <button
                 type="button"
-                onClick={() => setIsOpen(true)}
+                onClick={(event) => setDialogDocument(event.currentTarget.ownerDocument)}
                 style={styles.buttonOutline}
               >
                 {value ? 'Change Image' : 'Select Image'}
@@ -770,8 +778,8 @@ function MediaFieldInner({
         )}
       </div>
 
-      {/* Media Picker Dialog */}
-      {isOpen && (
+      {/* Mount outside Puck’s light field panel to inherit the admin theme. */}
+      {dialogDocument && createPortal(
         <div style={styles.dialogOverlay} onClick={handleDialogClose}>
           <div style={styles.dialogContent} onClick={(e) => e.stopPropagation()}>
             {/* Header */}
@@ -971,7 +979,7 @@ function MediaFieldInner({
                           style={styles.hiddenInput}
                         />
                       </label>
-                      <p style={{ marginTop: '8px', fontSize: '14px', color: 'var(--theme-elevation-500)' }}>
+                      <p style={{ marginTop: '8px', fontSize: '14px', color: overlayColors.mutedText }}>
                         Select an image file to upload
                       </p>
                       {uploadState.error && (
@@ -988,7 +996,7 @@ function MediaFieldInner({
                   <div style={styles.urlContainer}>
                     <div style={styles.urlIntro as CSSProperties}>
                       <Link style={styles.urlIcon} />
-                      <p style={{ fontSize: '14px', color: 'var(--theme-elevation-500)' }}>
+                      <p style={{ fontSize: '14px', color: overlayColors.mutedText }}>
                         Enter an image URL from an external source
                       </p>
                     </div>
@@ -1071,7 +1079,8 @@ function MediaFieldInner({
               ) : null}
             </div>
           </div>
-        </div>
+        </div>,
+        dialogDocument.body,
       )}
     </div>
   )

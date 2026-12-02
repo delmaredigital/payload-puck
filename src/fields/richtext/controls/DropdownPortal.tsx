@@ -14,6 +14,7 @@
  * controls (including native Puck ones like HeadingSelect).
  */
 
+import { overlayColors } from '../../../editor/overlayColors.js'
 import React, { type ReactNode } from 'react'
 import {
   Root as PopoverRoot,
@@ -39,8 +40,9 @@ export function Dropdown({ isOpen, onOpenChange, trigger, children, minWidth = 1
           align="start"
           sideOffset={4}
           style={{
-            backgroundColor: 'var(--puck-color-white)',
-            border: '1px solid var(--puck-color-grey-09)',
+            backgroundColor: overlayColors.background,
+            color: overlayColors.text,
+            border: `1px solid ${overlayColors.border}`,
             borderRadius: '8px',
             boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
             zIndex: 99999,
