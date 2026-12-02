@@ -8,7 +8,7 @@
  * the host's onChange receives.
  */
 
-import { act, createElement, Fragment, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
+import { act, createElement, Fragment, lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useGetPuck, type ComponentData, type Config, type Data } from '@puckeditor/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -53,18 +53,25 @@ let getPuck: ReturnType<typeof useGetPuck>
 let storage: Storage
 let session: Storage
 
+let captureMounts = 0
+
 function Capture() {
   getPuck = useGetPuck()
+  useEffect(() => {
+    captureMounts += 1
+  }, [])
   return null
 }
 
 const overrides = { puck: ({ children }: { children: ReactNode }) => createElement(Fragment, null, createElement(Capture), children) }
 
+const editorProps = (props: Record<string, unknown>) => ({
+  pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config, overrides, ...props,
+})
+
 async function mount(props: Record<string, unknown> = {}) {
   await act(async () => {
-    root.render(createElement(PuckEditor, {
-      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config, overrides, ...props,
-    }))
+    root.render(createElement(PuckEditor, editorProps(props)))
   })
   // The editor is loaded lazily; the first load in a busy run can take a while
   await vi.waitFor(() => expect(getPuck).toBeDefined(), { timeout: 10_000 })
@@ -103,6 +110,7 @@ beforeEach(() => {
   resetClipboardStoresForTests()
   auth.user = { id: 'user-1' }
   getPuck = undefined as unknown as typeof getPuck
+  captureMounts = 0
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -148,10 +156,14 @@ describe('the clipboard in PuckEditor', { timeout: 30_000 }, () => {
     await mount()
     select('one')
     await click('Copy block')
-    // The paste dirties the page, which recomputes the overrides
     await click('Paste after')
-    // Wait for the dirty page's re-render, which recomputes the overrides
     await vi.waitFor(() => expect(document.body.textContent).toContain('Unsaved'))
+    // New inline overrides from the host force the editor to recompute its own
+    const mountsBefore = captureMounts
+    await act(async () => {
+      root.render(createElement(PuckEditor, editorProps({ overrides: { ...overrides } })))
+    })
+    await vi.waitFor(() => expect(captureMounts).toBeGreaterThan(mountsBefore))
     expect(status()).toBe('Block pasted.')
 
     select('top')
