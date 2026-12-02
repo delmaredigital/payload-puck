@@ -127,14 +127,20 @@ describe('editor theme', () => {
         ))
       })
 
-      const title = [...container.querySelectorAll('h3')].find((heading) => heading.textContent === 'Save Failed')!
+      const title = [...document.querySelectorAll('h3')].find((heading) => heading.textContent === 'Save Failed')!
       const subtitle = title.nextElementSibling as HTMLElement
       const header = title.parentElement!.parentElement!
       const dialog = header.parentElement!
       const bodyText = dialog.querySelectorAll('p')[1]
       const close = dialog.querySelector('button')!
       const footer = close.parentElement!
-      expect(title.closest('[class*="_PuckHeader_"]')).toBeTruthy()
+      // The dialog renders on document.body, outside Puck's light header
+      const puckHeader = container.querySelector<HTMLElement>('[class*="_PuckHeader_"]')!
+      expect(puckHeader).toBeTruthy()
+      expect(puckHeader.contains(title)).toBe(false)
+      // A button in the header
+      const back = [...puckHeader.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Back')!
+      expect(back).toBeTruthy()
 
       for (const theme of ['light', 'dark'] as const) {
         await act(async () => {
@@ -165,6 +171,10 @@ describe('editor theme', () => {
         expectAA(subtitle, header, color)
         expectAA(bodyText, dialog, color)
         expectAA(close, close, color)
+        // The header keeps light values in both themes, matching Puck's white
+        // header: without them its buttons swap to the dark palette
+        expect(background(back)).toBe('rgb(255, 255, 255)')
+        expectAA(back, back, color)
       }
     } finally {
       act(() => root.unmount())

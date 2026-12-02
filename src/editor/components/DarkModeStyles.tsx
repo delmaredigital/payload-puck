@@ -3,12 +3,15 @@
 import { useEffect } from 'react'
 import { useDarkMode } from '../hooks/useDarkMode.js'
 
-// Puck's fields sit on a light panel. Scope their compatibility colors to
-// the fields container so the header and its overlays inherit Payload's theme.
+// Puck draws its header and fields panel light whatever Payload's theme. Give
+// the plugin's controls there light values for Payload's tokens; overlays
+// (Save Failed, pickers, popovers) render on document.body and keep the admin
+// theme.
 const fields = '[class*="_PuckFields_"]'
+const lightChrome = `${fields}, [class*="_PuckHeader_"]`
 
 const DARK_MODE_CSS = `
-${fields} {
+${lightChrome} {
   color-scheme: light;
   color: #1f2937;
   --theme-elevation-0: rgb(255, 255, 255);
@@ -39,8 +42,15 @@ ${fields} {
   --theme-text: rgb(47, 47, 47);
 
   --theme-error-50: var(--color-error-50, #faf1f0);
+  --theme-error-100: var(--color-error-100, #fce5e3);
   --theme-error-200: var(--color-error-200, #fec1bc);
   --theme-error-700: var(--color-error-700, #902c2b);
+  --theme-success-100: var(--color-success-100, #daedf8);
+  --theme-success-200: var(--color-success-200, #9cd8fd);
+  --theme-success-700: var(--color-success-700, #115879);
+  --theme-warning-100: var(--color-warning-100, #f8e8db);
+  --theme-warning-200: var(--color-warning-200, #f3c8a2);
+  --theme-warning-700: var(--color-warning-700, #78460d);
 }
 
 ${fields} :is(input, textarea, select) {

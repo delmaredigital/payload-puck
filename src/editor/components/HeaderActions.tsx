@@ -1,6 +1,7 @@
 'use client'
 
 import { memo, useCallback, type ReactNode, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { createUsePuck, type Data } from '@puckeditor/core'
 import {
   ArrowLeft,
@@ -19,6 +20,11 @@ import { VersionHistory } from './VersionHistory.js'
 import { PreviewModeToggle } from './PreviewModeToggle.js'
 import { overlayColors } from '../overlayColors.js'
 import { VERSION } from '../../version.js'
+
+/** Render an overlay on document.body, outside Puck's light header */
+function inBody(node: ReactNode) {
+  return typeof document === 'undefined' ? node : createPortal(node, document.body)
+}
 
 // Create usePuck hook for accessing editor state
 const usePuck = createUsePuck()
@@ -504,8 +510,9 @@ export const HeaderActions = memo(function HeaderActions({
         </button>
       )}
 
-      {/* Error Modal */}
-      {saveError && (
+      {/* Error Modal, on document.body so it follows the admin theme rather
+          than the light tokens of Puck's header (see DarkModeStyles) */}
+      {saveError && inBody(
         <div
           style={styles.modalOverlay}
           onClick={onDismissError}
@@ -541,7 +548,7 @@ export const HeaderActions = memo(function HeaderActions({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
       )}
 
       {/* Preview modal button */}
