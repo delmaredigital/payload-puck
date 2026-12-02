@@ -110,10 +110,10 @@ afterEach(() => {
 describe('save-completed signal', () => {
   it('reports a draft save to the prop and as a bubbling event from the editor root', async () => {
     const onSaveComplete = vi.fn()
-    await mount({ onSaveComplete, initialStatus: 'published' })
+    await mount({ onSaveComplete, initialStatus: 'published', collection: 'pages' })
     await save()
 
-    const expected = { operation: 'save', ok: true, id: '42', apiEndpoint: '/api/puck/pages', locale: 'en', status: 'draft' }
+    const expected = { operation: 'save', ok: true, id: '42', collection: 'pages', apiEndpoint: '/api/puck/pages', locale: 'en', status: 'draft' }
     await vi.waitFor(() => expect(onSaveComplete).toHaveBeenCalledTimes(1))
     expect(onSaveComplete).toHaveBeenCalledWith(expected)
     expect(events.map((event) => event.result)).toEqual([expected])
@@ -155,7 +155,7 @@ describe('save-completed signal', () => {
     confirm.mockReturnValue(true)
     await click('Unpublish')
     await vi.waitFor(() => expect(events).toHaveLength(1))
-    expect(events[0].result).toEqual({ operation: 'unpublish', ok: true, id: '42', apiEndpoint: '/api/puck/pages', status: 'draft' })
+    expect(events[0].result).toStrictEqual({ operation: 'unpublish', ok: true, id: '42', collection: undefined, apiEndpoint: '/api/puck/pages', status: 'draft' })
   })
 
   it('reports nothing when the user declines a homepage swap', async () => {

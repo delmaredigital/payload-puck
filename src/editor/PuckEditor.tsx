@@ -34,6 +34,12 @@ export interface PuckEditorProps {
    */
   pageId: string
   /**
+   * Slug of the collection the page belongs to, reported in each save result
+   * (`onSaveComplete` and the `payload-puck:save` event). Set by the admin
+   * editor views; pass it when you mount the editor yourself.
+   */
+  collection?: string
+  /**
    * Initial Puck data to load
    */
   initialData: Data
@@ -379,6 +385,7 @@ export interface PuckEditorProps {
  */
 export function PuckEditor({
   pageId,
+  collection,
   initialData,
   config: configProp,
   pageTitle,
@@ -652,6 +659,7 @@ export function PuckEditor({
   return (
     <PuckEditorImpl
       pageId={pageId}
+      collection={collection}
       initialData={finalInitialData}
       config={finalConfig}
       pageTitle={pageTitle}

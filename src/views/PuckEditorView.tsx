@@ -239,6 +239,7 @@ export async function PuckEditorView({
     <PuckEditor
       canPublish={canPublish}
       pageId={pageId}
+      collection={collection}
       initialData={initialData}
       pageTitle={page?.title || 'Untitled'}
       pageSlug={page?.slug || ''}

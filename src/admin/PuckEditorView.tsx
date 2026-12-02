@@ -279,6 +279,7 @@ export function PuckEditorView({
   return (
     <PuckEditor
       pageId={page.id}
+      collection={collectionSlug}
       initialData={initialData}
       config={config}
       pageTitle={page.title}

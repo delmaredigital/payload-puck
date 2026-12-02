@@ -43,9 +43,9 @@ async function canPublishFor(user: User | null, update: Access = publishersOnly,
     initPageResult: { req: { payload, user, locale: undefined } } as never,
     params: Promise.resolve({ segments: ['puck-editor', collection, 'p1'] }),
     searchParams: Promise.resolve({}),
-  } as never)) as { type: unknown; props: { canPublish?: boolean } }
+  } as never)) as { type: unknown; props: { canPublish?: boolean; collection?: string } }
   expect(rendered.type).toBe(PuckEditorStub)
-  return { canPublish: rendered.props.canPublish, updateAccess }
+  return { canPublish: rendered.props.canPublish, collection: rendered.props.collection, updateAccess }
 }
 
 describe('PuckEditorView — Publish follows publish access', () => {
@@ -73,6 +73,10 @@ describe('PuckEditorView — Publish follows publish access', () => {
     expect(canPublish).toBe(false)
     expect(error).toHaveBeenCalled()
     error.mockRestore()
+  })
+
+  it('tells the editor its collection, for save results', async () => {
+    expect((await canPublishFor({ id: 'u2', role: 'publisher' })).collection).toBe('pages')
   })
 
   it('hides Publish when the collection is not registered', async () => {

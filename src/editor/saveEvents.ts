@@ -34,6 +34,12 @@ export type PuckSaveResult = {
   operation: PuckSaveOperation
   /** The document's id (`pageId`). */
   id: string
+  /**
+   * The slug of the document's collection: ids repeat across collections.
+   * Set by the admin editor views; `undefined` when a host mounts
+   * `PuckEditor` without its `collection` prop.
+   */
+  collection: string | undefined
   /** The editor's API endpoint for the collection, e.g. `/api/puck/pages`. */
   apiEndpoint: string
   /**

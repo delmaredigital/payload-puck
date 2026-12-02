@@ -137,6 +137,12 @@ export interface PuckEditorImplProps {
    */
   pageId: string
   /**
+   * Slug of the collection the page belongs to, reported in each save result
+   * (`onSaveComplete` and the `payload-puck:save` event). Set by the admin
+   * editor views; pass it when you mount the editor yourself.
+   */
+  collection?: string
+  /**
    * Initial Puck data to load
    */
   initialData: Data
@@ -357,6 +363,7 @@ export interface PuckEditorImplProps {
  */
 export function PuckEditorImpl({
   pageId,
+  collection,
   initialData,
   config,
   pageTitle,
@@ -405,14 +412,14 @@ export function PuckEditorImpl({
   // One result per completed or failed request, to the prop and the DOM event
   const reportSave = useCallback(
     (operation: PuckSaveOperation, outcome: { status: 'draft' | 'published' } | { error: string }, locale?: string) => {
-      const base = { operation, id: pageId, apiEndpoint, ...(locale ? { locale } : {}) }
+      const base = { operation, id: pageId, collection, apiEndpoint, ...(locale ? { locale } : {}) }
       const result: PuckSaveResult = 'error' in outcome
         ? { ...base, ok: false, error: outcome.error, status: documentStatusRef.current }
         : { ...base, ok: true, status: outcome.status }
       if ('status' in outcome) documentStatusRef.current = outcome.status
       emitPuckSaveResult(result, editorRootRef.current, onSaveCompleteRef.current)
     },
-    [pageId, apiEndpoint],
+    [pageId, collection, apiEndpoint],
   )
   // Track if document was ever published (initially or during this session)
   const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
