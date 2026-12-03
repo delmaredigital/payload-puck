@@ -65,19 +65,23 @@ describe('Outline rows', () => {
   const ours = readFileSync(new URL('../../src/editor/outline.css', import.meta.url), 'utf8')
   const editor = readFileSync(new URL('../../src/editor/PuckEditorImpl.client.tsx', import.meta.url), 'utf8')
 
-  it('are styled by Puck through the public variables we set', () => {
+  it('inherit the editor root text color on block rows when the fallback token is undefined', () => {
+    // DarkModeStyles sets the light text color on Puck's .Puck root.
     expect(css).toMatch(/color: var\(--_puck-outline-color-text\)/)
-    expect(css).toMatch(/--_puck-outline-color-text: var\(\s*--puck-outline-color-text,/)
+    expect(css).toMatch(/--_puck-outline-color-text: var\(\s*--puck-outline-color-text,\s*var\(\s*--puck-color-text-primary\s*\)\s*\)/)
+    expect(css).not.toMatch(/--puck-color-text-primary\s*:/)
+  })
+
+  it('use the public zone variables for slot row styles', () => {
     expect(css).toMatch(/color: var\(--_puck-outline-zone-color-text\)/)
     expect(css).toMatch(/--_puck-outline-zone-color-text: var\(\s*--puck-outline-zone-color-text,/)
     expect(css).toMatch(/font-size: var\(\s*--puck-outline-zone-font-size,/)
   })
 
-  it('set only those variables, at zero specificity, from Puck tokens', () => {
+  it('set only the zone variables, at zero specificity, from Puck tokens', () => {
     const declarations = [...ours.replace(/\/\*[^]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)]
       .map(([, name, value]) => [name, value.trim()])
     expect(declarations).toEqual([
-      ['--puck-outline-color-text', 'var(--puck-color-text)'],
       ['--puck-outline-zone-color-text', 'var(--puck-color-text)'],
       ['--puck-outline-zone-font-size', 'var(--puck-font-size-xxxs)'],
     ])
