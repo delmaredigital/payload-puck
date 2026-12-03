@@ -67,9 +67,10 @@ describe('PuckEditorView — page read access', () => {
 
   it('loads the editor for a user with read access', async () => {
     const { element } = renderView({ id: 'u1', role: 'admin' })
-    const rendered = (await element) as { type: unknown; props: Record<string, unknown> }
+    const rendered = await element
+    const [, editor] = rendered.props.children
 
-    expect(rendered.type).toBe(PuckEditorStub)
-    expect(rendered.props.pageTitle).toBe('Board minutes')
+    expect(editor.type).toBe(PuckEditorStub)
+    expect(editor.props.pageTitle).toBe('Board minutes')
   })
 })

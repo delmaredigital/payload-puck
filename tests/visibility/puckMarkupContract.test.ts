@@ -60,12 +60,15 @@ describe('installed Puck markup used by block visibility', () => {
   })
 })
 
-describe('Outline slot rows', () => {
+describe('Outline rows', () => {
   const css = readFileSync(join(dist, 'index.css'), 'utf8')
   const ours = readFileSync(new URL('../../src/editor/outline.css', import.meta.url), 'utf8')
   const editor = readFileSync(new URL('../../src/editor/PuckEditorImpl.client.tsx', import.meta.url), 'utf8')
 
-  it("are styled by Puck through the two public variables we set", () => {
+  it('are styled by Puck through the public variables we set', () => {
+    expect(css).toMatch(/color: var\(--_puck-outline-color-text\)/)
+    expect(css).toMatch(/--_puck-outline-color-text: var\(\s*--puck-outline-color-text,/)
+    expect(css).toMatch(/color: var\(--_puck-outline-zone-color-text\)/)
     expect(css).toMatch(/--_puck-outline-zone-color-text: var\(\s*--puck-outline-zone-color-text,/)
     expect(css).toMatch(/font-size: var\(\s*--puck-outline-zone-font-size,/)
   })
@@ -74,6 +77,7 @@ describe('Outline slot rows', () => {
     const declarations = [...ours.replace(/\/\*[^]*?\*\//g, '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)]
       .map(([, name, value]) => [name, value.trim()])
     expect(declarations).toEqual([
+      ['--puck-outline-color-text', 'var(--puck-color-text)'],
       ['--puck-outline-zone-color-text', 'var(--puck-color-text)'],
       ['--puck-outline-zone-font-size', 'var(--puck-font-size-xxxs)'],
     ])

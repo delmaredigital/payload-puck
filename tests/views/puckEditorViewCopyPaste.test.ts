@@ -13,12 +13,13 @@ async function editorProps(copyPaste: unknown) {
     findByID: vi.fn(async () => ({ id: 'p1', title: 'Home', slug: 'home' })),
     find: vi.fn(async () => ({ docs: [] })),
   }
-  const rendered = (await PuckEditorView({
+  const rendered = await PuckEditorView({
     initPageResult: { req: { payload, user: { id: 'u1' } } } as never,
     params: Promise.resolve({ segments: ['puck-editor', 'pages', 'p1'] }),
     searchParams: Promise.resolve({}),
-  } as never)) as { props: { copyPaste?: unknown } }
-  return rendered.props
+  } as never)
+  const [, editor] = rendered.props.children
+  return editor.props as { copyPaste?: unknown }
 }
 
 describe("the plugin's copyPaste reaches the admin editor", () => {

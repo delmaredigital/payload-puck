@@ -18,6 +18,7 @@ import { PuckEditor } from '../editor/PuckEditor.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { ThemeConfig } from '../theme/types.js'
+import { EditorDocumentTitle } from './EditorDocumentTitle.js'
 
 export interface PuckEditorViewProps extends AdminViewProps {
   // Additional props can be passed via plugin config
@@ -235,31 +236,37 @@ export async function PuckEditorView({
     console.error('[PuckEditorView] Could not check publish access; hiding Publish:', err)
   }
 
+  const pageTitle = page?.title || 'Untitled'
+
   return (
-    <PuckEditor
-      canPublish={canPublish}
-      pageId={pageId}
-      collection={collection}
-      initialData={initialData}
-      pageTitle={page?.title || 'Untitled'}
-      pageSlug={page?.slug || ''}
-      apiEndpoint={`/api/puck/${collection}`}
-      initialStatus={page?._status}
-      copyPaste={copyPaste ?? true}
-      backUrl={backUrl}
-      previewUrlPrefix={previewUrlPrefix}
-      layouts={layouts}
-      theme={theme}
-      hasPageTree={!!pageTreeConfig}
-      folder={pageTreeConfig ? (typeof page?.folder === 'object' ? page?.folder?.id : page?.folder) : undefined}
-      pageSegment={pageTreeConfig ? page?.pageSegment : undefined}
-      enableAi={aiConfig?.enabled}
-      aiExamplePrompts={aiExamplePrompts}
-      hasPromptsCollection={!!aiConfig?.promptsCollection}
-      hasContextCollection={!!aiConfig?.contextCollection}
-      aiComponentInstructions={aiConfig?.componentInstructions}
-      editorStylesheets={editorStylesheets}
-    />
+    <>
+      {/* Payload's custom view metadata is static. */}
+      <EditorDocumentTitle pageTitle={pageTitle} />
+      <PuckEditor
+        canPublish={canPublish}
+        pageId={pageId}
+        collection={collection}
+        initialData={initialData}
+        pageTitle={pageTitle}
+        pageSlug={page?.slug || ''}
+        apiEndpoint={`/api/puck/${collection}`}
+        initialStatus={page?._status}
+        copyPaste={copyPaste ?? true}
+        backUrl={backUrl}
+        previewUrlPrefix={previewUrlPrefix}
+        layouts={layouts}
+        theme={theme}
+        hasPageTree={!!pageTreeConfig}
+        folder={pageTreeConfig ? (typeof page?.folder === 'object' ? page?.folder?.id : page?.folder) : undefined}
+        pageSegment={pageTreeConfig ? page?.pageSegment : undefined}
+        enableAi={aiConfig?.enabled}
+        aiExamplePrompts={aiExamplePrompts}
+        hasPromptsCollection={!!aiConfig?.promptsCollection}
+        hasContextCollection={!!aiConfig?.contextCollection}
+        aiComponentInstructions={aiConfig?.componentInstructions}
+        editorStylesheets={editorStylesheets}
+      />
+    </>
   )
 }
 

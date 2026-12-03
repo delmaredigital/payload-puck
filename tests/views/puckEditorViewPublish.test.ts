@@ -39,13 +39,15 @@ async function canPublishFor(user: User | null, update: Access = publishersOnly,
     findByID: vi.fn(async () => PAGE),
     find: vi.fn(async () => ({ docs: [] })),
   }
-  const rendered = (await PuckEditorView({
+  const rendered = await PuckEditorView({
     initPageResult: { req: { payload, user, locale: undefined } } as never,
     params: Promise.resolve({ segments: ['puck-editor', collection, 'p1'] }),
     searchParams: Promise.resolve({}),
-  } as never)) as { type: unknown; props: { canPublish?: boolean; collection?: string } }
-  expect(rendered.type).toBe(PuckEditorStub)
-  return { canPublish: rendered.props.canPublish, collection: rendered.props.collection, updateAccess }
+  } as never)
+  const [, editor] = rendered.props.children
+  expect(editor.type).toBe(PuckEditorStub)
+  const { canPublish, collection: editorCollection } = editor.props as { canPublish?: boolean; collection?: string }
+  return { canPublish, collection: editorCollection, updateAccess }
 }
 
 describe('PuckEditorView — Publish follows publish access', () => {

@@ -328,6 +328,7 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
           puckEditor: {
             Component: '@delmaredigital/payload-puck/rsc#PuckEditorView',
             path: `${adminViewPath}/:segments*` as `/${string}`,
+            meta: { title: 'Edit page' },
           },
         },
       }
