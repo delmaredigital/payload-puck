@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 
 /**
@@ -194,7 +195,7 @@ const styles = {
     backgroundColor: overlayColors.backdrop,
   } as CSSProperties,
   dialogContainer: {
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
     borderRadius: '8px',
     boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
     maxWidth: '448px',
@@ -509,7 +510,7 @@ export const PreviewModal = memo(function PreviewModal({
       </div>
 
       {/* Navigation confirmation dialog */}
-      {pendingNavigation && (
+      {pendingNavigation && createPortal(
         <div style={styles.dialogOverlay}>
           <div
             style={styles.dialogContainer}
@@ -582,7 +583,8 @@ export const PreviewModal = memo(function PreviewModal({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

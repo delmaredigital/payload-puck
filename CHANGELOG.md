@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- In 0.12.5 the Outline, Audit and History panels became unreadable or dark when the Payload admin is in dark mode. The editor's panels are light again; dialogs and popovers still follow the admin theme.
+
 ## [0.12.5] - 2026-12-02
 
 ### Added

@@ -3,15 +3,10 @@
 import { useEffect } from 'react'
 import { useDarkMode } from '../hooks/useDarkMode.js'
 
-// Puck draws its header and fields panel light whatever Payload's theme. Give
-// the plugin's controls there light values for Payload's tokens; overlays
-// (Save Failed, pickers, popovers) render on document.body and keep the admin
-// theme.
-const fields = '[class*="_PuckFields_"]'
-const lightChrome = `${fields}, [class*="_PuckHeader_"]`
-
+// Puck's layout root contains the header and every docked panel. Body portals
+// inherit Payload's theme from outside this root.
 const DARK_MODE_CSS = `
-${lightChrome} {
+.Puck {
   color-scheme: light;
   color: #1f2937;
   --theme-elevation-0: rgb(255, 255, 255);
@@ -53,12 +48,20 @@ ${lightChrome} {
   --theme-warning-700: var(--color-warning-700, #78460d);
 }
 
-${fields} :is(input, textarea, select) {
+.Puck :is(input, textarea, select) {
   color: #1f2937;
 }
 
-${fields} :is(input, textarea)::placeholder {
+:where(.Puck) :is(input, textarea, select) {
+  background-color: var(--theme-input-bg);
+}
+
+.Puck :is(input, textarea)::placeholder {
   color: #656565;
+}
+
+:where(.Puck) :is(h1, h2, h3, h4, h5, h6) {
+  color: inherit;
 }
 `.trim()
 
@@ -84,7 +87,7 @@ export interface DarkModeStylesProps {
  * Still needed with the chrome-free editor view: the editor runs in Payload's
  * admin document, whose `data-theme="dark"` flips the `--theme-*` tokens that
  * the plugin's custom fields use, while Puck's panels stay light. The overrides
- * are scoped to Puck's fields in the host document. The canvas iframe manages
+ * are scoped to Puck's layout root in the host document. The canvas iframe manages
  * its theme independently.
  *
  * @example

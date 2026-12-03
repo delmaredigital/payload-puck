@@ -26,6 +26,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { ActionBar, createUsePuck, setDeep, useGetPuck, type ComponentData, type Overrides } from '@puckeditor/core'
 import { ClipboardPaste, ClipboardPlus, Copy } from 'lucide-react'
 import { useActionBarBlock } from '../visibility/editor.js'
@@ -208,7 +209,7 @@ const toastStyle: CSSProperties = {
   zIndex: 2147483000,
   padding: '8px 12px',
   borderRadius: 8,
-  background: overlayColors.text,
+  backgroundColor: overlayColors.text,
   color: overlayColors.background,
   fontSize: 14,
   lineHeight: 1.4,
@@ -245,7 +246,12 @@ function ClipboardStatusMessage({ status }: { status: ClipboardStatus }) {
       { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-payload-puck-clipboard-status': '', style: visuallyHidden },
       message ? createElement('span', { key: id }, message) : null,
     ),
-    message ? createElement('div', { 'aria-hidden': 'true', 'data-payload-puck-clipboard-toast': '', style: toastStyle }, message) : null,
+    message && typeof document !== 'undefined'
+      ? createPortal(
+          createElement('div', { 'aria-hidden': 'true', 'data-payload-puck-clipboard-toast': '', style: toastStyle }, message),
+          document.body,
+        )
+      : null,
   )
 }
 
@@ -403,8 +409,8 @@ const menuStyle: CSSProperties = {
   maxWidth: 'min(280px, calc(100vw - 32px))',
   padding: 4,
   borderRadius: 8,
-  background: overlayColors.background,
-  color: overlayColors.text,
+  background: 'var(--puck-color-white, #fff)',
+  color: 'var(--puck-color-grey-01, #181818)',
   boxShadow: '0 4px 16px rgba(0, 0, 0, 0.2)',
 }
 

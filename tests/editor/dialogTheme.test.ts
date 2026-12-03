@@ -7,9 +7,18 @@ import { fileURLToPath } from 'node:url'
 import { act, createElement, Fragment, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Puck } from '@puckeditor/core'
+import headingAnalyzer from '@puckeditor/plugin-heading-analyzer'
 import { describe, expect, it, vi } from 'vitest'
+import { composeClipboardOverrides, createEditorClipboard } from '../../src/clipboard/editor.js'
 import { DarkModeStyles } from '../../src/editor/components/DarkModeStyles.js'
 import { HeaderActions } from '../../src/editor/components/HeaderActions.js'
+import { PreviewModal } from '../../src/editor/components/PreviewModal.js'
+import { VersionHistory } from '../../src/editor/components/VersionHistory.js'
+import { overlayColors } from '../../src/editor/overlayColors.js'
+import { createVersionHistoryPlugin } from '../../src/editor/plugins/versionHistoryPlugin.js'
+import { FolderPickerField } from '../../src/fields/FolderPickerField.js'
+import { MediaField } from '../../src/fields/MediaField.js'
+import { Dropdown } from '../../src/fields/richtext/controls/DropdownPortal.js'
 import { memoryStorage } from '../clipboard/memoryStorage.js'
 
 vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }) }))
@@ -37,8 +46,8 @@ function readRule(source: string, selector: string) {
 const light = [readRule(colors, ':root'), readRule(app, ':root')]
 const dark = [readRule(colors, "html[data-theme='dark']"), readRule(app, "&[data-theme='dark']")]
 
-function declarations(rules: string[]) {
-  return new Map(rules.flatMap((rule) => [...rule.matchAll(declaration)].map(([, name, value]) => [name, value] as const)))
+function declarations(rules: string[], pattern = declaration) {
+  return new Map(rules.flatMap((rule) => [...rule.matchAll(pattern)].map(([, name, value]) => [name, value] as const)))
 }
 
 function editorSources(directory: string): string[] {
@@ -74,6 +83,28 @@ function expectAA(text: HTMLElement, surface: HTMLElement, color: (element: HTML
   expect(contrast, text.textContent ?? '').toBeGreaterThanOrEqual(4.5)
 }
 
+function buttonNamed(container: ParentNode, label: string) {
+  const button = [...container.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)
+  if (!button) throw new Error(`Missing button ${label}`)
+  return button
+}
+
+function expectBodyOverlay(element: HTMLElement, container: HTMLElement) {
+  expect(document.body.contains(element)).toBe(true)
+  expect(container.contains(element)).toBe(false)
+  expect(element.style.backgroundColor).toBe(overlayColors.background)
+  expect(resolveColor(element.style.backgroundColor, declarations([...light, ...dark]))).toBe('rgb(20, 20, 20)')
+}
+
+const version = {
+  id: 'version', parent: 'page', version: { title: 'Page' },
+  createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
+}
+
+const previewConfig = {
+  components: { Link: { render: () => createElement('a', { href: '/next' }, 'Next page') } },
+}
+
 describe('editor theme', () => {
   it('uses variables defined by Payload in both themes or by the editor library that owns them', () => {
     const lightTokens = declarations(light)
@@ -97,15 +128,14 @@ describe('editor theme', () => {
     expect(missing).toEqual([])
   })
 
-  it('keeps Save Failed readable as the admin switches themes with the dialog open', async () => {
+  it('keeps the docked chrome light and Save Failed readable as the admin switches themes', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('localStorage', memoryStorage())
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ docs: [version, { ...version, id: 'older' }] })))
     const html = document.documentElement
     const container = document.body.appendChild(document.createElement('div'))
     const root = createRoot(container)
-    const field = document.body.appendChild(document.createElement('div'))
-    field.className = '_PuckFields_test_1'
-    field.style.backgroundColor = 'var(--theme-bg)'
+    const clipboard = createEditorClipboard()
 
     try {
       html.dataset.theme = 'light'
@@ -113,16 +143,21 @@ describe('editor theme', () => {
         root.render(createElement(Fragment, null,
           createElement(DarkModeStyles),
           createElement(Puck, {
-            config: { components: {} },
-            data: { content: [], root: { props: {} } },
+            config: { components: { Example: { render: () => createElement('p', null, 'Example text') } } },
+            data: { content: [{ type: 'Example', props: { id: 'example' } }], root: { props: {} } },
             iframe: { enabled: false },
-            overrides: {
+            plugins: [headingAnalyzer, createVersionHistoryPlugin({ pageId: 'page' })],
+            overrides: composeClipboardOverrides({
               headerActions: ({ children }: { children: ReactNode }) => createElement(HeaderActions, {
                 children, onBack: vi.fn(), onPreview: vi.fn(), onSave: vi.fn(),
+                onOpenPreview: vi.fn(), onPublish: vi.fn(),
                 isSaving: false, hasUnsavedChanges: true, lastSaved: null,
                 saveError: 'The server rejected the save.',
               }),
-            },
+              fields: ({ children }) => createElement('div', {
+                'data-field-probe': '', style: { backgroundColor: 'var(--theme-bg)' },
+              }, children, createElement('input', { placeholder: 'Field placeholder' })),
+            }, clipboard),
           }),
         ))
       })
@@ -136,11 +171,27 @@ describe('editor theme', () => {
       const footer = close.parentElement!
       // The dialog renders on document.body, outside Puck's light header
       const puckHeader = container.querySelector<HTMLElement>('[class*="_PuckHeader_"]')!
+      const chrome = container.querySelector<HTMLElement>('.Puck')!
+      const field = chrome.querySelector<HTMLElement>('[class*="_PuckFields_"] [data-field-probe]')!
+      const fieldInput = field.querySelector('input[placeholder="Field placeholder"]')!
+      const outline = chrome.querySelector<HTMLElement>('[data-puck-layer-tree-id="example"]')!
+      const audit = [...chrome.querySelectorAll('div')].find((element) => element.textContent === 'No headings.')!
+      const historyTitle = [...chrome.querySelectorAll('h3')].find((element) => element.textContent === 'Version History')!
+      const history = historyTitle.parentElement!.parentElement!
+      const restore = buttonNamed(history, 'Restore')
       expect(puckHeader).toBeTruthy()
       expect(puckHeader.contains(title)).toBe(false)
+      expect(chrome.contains(title)).toBe(false)
       // A button in the header
-      const back = [...puckHeader.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Back')!
+      const back = buttonNamed(puckHeader, 'Back')
       expect(back).toBeTruthy()
+      const primaryButtons = ['Preview', 'Publish'].map((label) => buttonNamed(puckHeader, label))
+
+      await act(async () => clipboard.status.show('Block copied'))
+      const toast = document.querySelector<HTMLElement>('[data-payload-puck-clipboard-toast]')!
+      expect(toast.parentElement).toBe(document.body)
+      expect(toast.style.backgroundColor).toBe(overlayColors.text)
+      expect(toast.style.color).toBe(overlayColors.background)
 
       for (const theme of ['light', 'dark'] as const) {
         await act(async () => {
@@ -155,14 +206,39 @@ describe('editor theme', () => {
         // their tokens against Payload's root declarations explicitly.
         const host = declarations(theme === 'dark' ? [...light, ...dark] : light)
         const rules = [...(overrides?.textContent ?? '').matchAll(/([^{}]+)\{([^{}]+)\}/g)]
-          .map(([, selector, body]) => ({ selector: selector.trim(), tokens: declarations([body]) }))
+          .map(([, selector, body]) => ({ selector: selector.trim(), properties: declarations([body], /([\w-]+)\s*:\s*([^;]+);/g) }))
         const color = (element: HTMLElement, property: string) => {
-          const inherited = rules.flatMap(({ selector, tokens }) => element.closest(selector) ? [...tokens] : [])
+          const inherited = rules.flatMap(({ selector, properties }) => element.closest(selector) ? [...properties] : [])
           const tokens = new Map([...host, ...inherited])
           return resolveColor(element.style.getPropertyValue(property), tokens)
         }
         const background = (element: HTMLElement) => color(element, 'background-color')
 
+        if (theme === 'dark') {
+          const chromeRule = rules.find(({ selector }) => chrome.matches(selector))!
+          expect(Object.fromEntries(chromeRule.properties)).toMatchObject({
+            'color-scheme': 'light',
+            color: '#1f2937',
+            '--theme-bg': 'rgb(255, 255, 255)',
+            '--theme-input-bg': 'rgb(255, 255, 255)',
+            '--theme-text': 'rgb(47, 47, 47)',
+            '--theme-elevation-900': 'rgb(20, 20, 20)',
+            '--theme-error-700': 'var(--color-error-700, #902c2b)',
+          })
+          for (const element of [puckHeader, field, outline, audit, history]) {
+            expect(element.closest(chromeRule.selector)).toBe(chrome)
+          }
+          const declared = (element: Element, property: string, pseudo = '') => rules.find(({ selector, properties }) =>
+            selector.endsWith(pseudo) && element.matches(pseudo ? selector.slice(0, -pseudo.length) : selector) && properties.has(property),
+          )?.properties.get(property)
+          expect(declared(fieldInput, 'color')).toBe('#1f2937')
+          expect(declared(fieldInput, 'background-color')).toBe('var(--theme-input-bg)')
+          expect(declared(historyTitle, 'color')).toBe('inherit')
+          expect(declared(fieldInput, 'color', '::placeholder')).toBe('#656565')
+          expectBodyOverlay(dialog, container)
+          expect(color(toast, 'color')).toBe('rgb(20, 20, 20)')
+          expectAA(toast, toast, color)
+        }
         expect(background(field)).toBe('rgb(255, 255, 255)')
         expect(background(header)).toBe(theme === 'light' ? 'rgb(250, 241, 240)' : 'rgb(44, 26, 24)')
         expect(background(dialog)).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 20)')
@@ -175,11 +251,82 @@ describe('editor theme', () => {
         // header: without them its buttons swap to the dark palette
         expect(background(back)).toBe('rgb(255, 255, 255)')
         expectAA(back, back, color)
+        for (const button of primaryButtons) {
+          expect(background(button)).toBe('rgb(20, 20, 20)')
+          expectAA(button, button, color)
+        }
+        expect(history.style.backgroundColor).toBe('var(--puck-color-white)')
+        expect(history.style.color).toBe('var(--puck-color-grey-02)')
+        expect(restore.style.color).toBe('var(--puck-color-grey-04)')
       }
     } finally {
       act(() => root.unmount())
       container.remove()
-      field.remove()
+      delete html.dataset.theme
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    {
+      name: 'preview navigation',
+      render: () => createElement(PreviewModal, {
+        isOpen: true, onClose: vi.fn(), config: previewConfig,
+        data: { content: [{ type: 'Link', props: { id: 'link' } }], root: { props: {} } },
+      }),
+      open: (chrome: HTMLElement) => chrome.querySelector('a')!.click(),
+      overlay: () => [...document.querySelectorAll('h3')]
+        .find((heading) => heading.textContent === 'Navigate away?')!.parentElement!.parentElement!.parentElement!,
+    },
+    {
+      name: 'media picker',
+      render: () => createElement(MediaField, { value: null, onChange: vi.fn() }),
+      open: (chrome: HTMLElement) => buttonNamed(chrome, 'Select Image').click(),
+      overlay: () => [...document.querySelectorAll('h2')]
+        .find((heading) => heading.textContent === 'Select Media')!.parentElement!.parentElement!,
+    },
+    {
+      name: 'header history dropdown',
+      render: () => createElement(VersionHistory, { pageId: 'page' }),
+      open: (chrome: HTMLElement) => buttonNamed(chrome, 'History').click(),
+      overlay: () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Version History"]')!,
+    },
+    {
+      name: 'folder picker dropdown',
+      render: () => createElement(FolderPickerField, { value: null, onChange: vi.fn() }),
+      open: (chrome: HTMLElement) => buttonNamed(chrome, '(Root level)').click(),
+      overlay: () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Select Folder"]')!,
+    },
+    {
+      name: 'rich-text popover',
+      render: () => createElement(Dropdown, {
+        isOpen: true, onOpenChange: vi.fn(),
+        trigger: createElement('button', null, 'Rich-text options'), children: 'Options',
+      }),
+      overlay: () => document.querySelector<HTMLElement>('[data-puck-rte-menu]')!,
+    },
+  ])('uses the dark admin palette in the $name', async ({ render, open, overlay }) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ docs: [] })))
+    const html = document.documentElement
+    const container = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(container)
+
+    try {
+      html.dataset.theme = 'dark'
+      await act(async () => {
+        root.render(createElement(Fragment, null,
+          createElement(DarkModeStyles),
+          createElement('div', { className: 'Puck' }, render()),
+        ))
+      })
+
+      const chrome = container.querySelector<HTMLElement>('.Puck')!
+      if (open) await act(async () => open(chrome))
+      expectBodyOverlay(overlay(), container)
+    } finally {
+      act(() => root.unmount())
+      container.remove()
       delete html.dataset.theme
       vi.unstubAllGlobals()
     }

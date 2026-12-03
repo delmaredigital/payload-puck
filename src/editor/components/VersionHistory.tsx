@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, useCallback, useEffect, useRef, memo, type CSSProperties } from 'react'
+import { useState, useCallback, useEffect, memo, type CSSProperties } from 'react'
+import { Root, Trigger, Portal, Content } from '@radix-ui/react-popover'
 import { useLocale } from '@payloadcms/ui';
+import { overlayColors } from '../overlayColors.js'
 import {
   History,
   Loader2,
@@ -52,9 +54,6 @@ export interface VersionHistoryProps {
 
 // Shared styles
 const styles = {
-  container: {
-    position: 'relative',
-  } as CSSProperties,
   button: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -86,12 +85,9 @@ const styles = {
     flexShrink: 0,
   } as CSSProperties,
   dropdown: {
-    position: 'absolute',
-    top: '100%',
-    right: 0,
-    marginTop: '4px',
-    backgroundColor: 'var(--theme-bg)',
-    border: '1px solid var(--theme-elevation-200)',
+    backgroundColor: overlayColors.background,
+    color: overlayColors.text,
+    border: `1px solid ${overlayColors.border}`,
     borderRadius: '8px',
     boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
     zIndex: 50,
@@ -242,7 +238,6 @@ export const VersionHistory = memo(function VersionHistory({
   const [error, setError] = useState<string | null>(null)
   const [isAvailable, setIsAvailable] = useState<boolean | null>(null)
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
   const { code: currentLocale } = useLocale();
 
   // Check if versions endpoint is available on mount
@@ -259,17 +254,6 @@ export const VersionHistory = memo(function VersionHistory({
     }
     checkAvailability()
   }, [apiEndpoint, pageId])
-
-  // Close on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   // Fetch versions when dropdown opens
   const fetchVersions = useCallback(async () => {
@@ -357,11 +341,10 @@ export const VersionHistory = memo(function VersionHistory({
   }
 
   return (
-    <div ref={dropdownRef} style={styles.container}>
+    <Root open={isOpen} onOpenChange={setIsOpen}>
       {/* Trigger button */}
-      <button
+      <Trigger
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
         disabled={disabled}
         style={{
           ...styles.button,
@@ -371,11 +354,11 @@ export const VersionHistory = memo(function VersionHistory({
         <History style={styles.icon} />
         History
         <ChevronDown style={styles.iconSmall} />
-      </button>
+      </Trigger>
 
       {/* Dropdown panel */}
-      {isOpen && (
-        <div style={styles.dropdown}>
+      <Portal>
+        <Content align="end" sideOffset={4} aria-label="Version History" style={styles.dropdown}>
           {/* Header */}
           <div style={styles.header}>
             <span style={styles.headerTitle}>Version History</span>
@@ -475,8 +458,8 @@ export const VersionHistory = memo(function VersionHistory({
               </div>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        </Content>
+      </Portal>
+    </Root>
   )
 })

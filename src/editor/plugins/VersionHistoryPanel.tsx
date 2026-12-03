@@ -1,6 +1,5 @@
 'use client'
 
-import { overlayColors } from '../overlayColors.js'
 import { useState, useCallback, useEffect, memo, type CSSProperties } from 'react'
 import { createUsePuck, type Data } from '@puckeditor/core'
 import { sanitizeRichTextData } from '../../sanitize/data.js'
@@ -50,28 +49,29 @@ export interface VersionHistoryPanelProps {
   onRestoreSuccess?: (restoredData?: Data) => void
 }
 
+// Panel styles using Puck's CSS variables
 const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
-    backgroundColor: overlayColors.background,
-    color: overlayColors.text,
+    backgroundColor: 'var(--puck-color-white)',
+    color: 'var(--puck-color-grey-02)',
   } as CSSProperties,
   header: {
     padding: '16px',
-    borderBottom: `1px solid ${overlayColors.border}`,
+    borderBottom: '1px solid var(--puck-color-grey-09)',
     flexShrink: 0,
   } as CSSProperties,
   headerTitle: {
     fontSize: '14px',
     fontWeight: 600,
-    color: overlayColors.text,
+    color: 'var(--puck-color-grey-02)',
     margin: 0,
   } as CSSProperties,
   headerSubtitle: {
     fontSize: '12px',
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-05)',
     marginTop: '4px',
   } as CSSProperties,
   content: {
@@ -90,12 +90,12 @@ const styles = {
   loadingIcon: {
     width: '24px',
     height: '24px',
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-05)',
     animation: 'spin 1s linear infinite',
   } as CSSProperties,
   loadingText: {
     fontSize: '14px',
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-05)',
   } as CSSProperties,
   errorContainer: {
     display: 'flex',
@@ -107,11 +107,11 @@ const styles = {
   errorIcon: {
     width: '32px',
     height: '32px',
-    color: 'var(--theme-error-700, #902c2b)',
+    color: 'var(--puck-color-red-06)',
   } as CSSProperties,
   errorText: {
     fontSize: '14px',
-    color: 'var(--theme-error-700, #902c2b)',
+    color: 'var(--puck-color-red-06)',
     textAlign: 'center',
   } as CSSProperties,
   emptyContainer: {
@@ -123,7 +123,7 @@ const styles = {
   } as CSSProperties,
   emptyText: {
     fontSize: '14px',
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-05)',
     textAlign: 'center',
   } as CSSProperties,
   versionItem: {
@@ -149,7 +149,7 @@ const styles = {
   versionDate: {
     fontSize: '14px',
     fontWeight: 500,
-    color: overlayColors.text,
+    color: 'var(--puck-color-grey-02)',
   } as CSSProperties,
   badge: {
     fontSize: '11px',
@@ -158,21 +158,21 @@ const styles = {
     padding: '2px 6px',
   } as CSSProperties,
   badgeCurrent: {
-    backgroundColor: overlayColors.hover,
-    color: overlayColors.text,
+    backgroundColor: 'var(--puck-color-azure-11)',
+    color: 'var(--puck-color-azure-04)',
   } as CSSProperties,
   badgePublished: {
-    backgroundColor: overlayColors.selected,
-    color: overlayColors.accentText,
+    backgroundColor: 'var(--puck-color-green-11)',
+    color: 'var(--puck-color-green-04)',
   } as CSSProperties,
   autosaveText: {
     fontSize: '11px',
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-06)',
     fontStyle: 'italic',
   } as CSSProperties,
   versionDetails: {
     fontSize: '12px',
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-05)',
     marginTop: '4px',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -181,7 +181,7 @@ const styles = {
   restoreButton: {
     fontSize: '12px',
     fontWeight: 500,
-    color: overlayColors.mutedText,
+    color: 'var(--puck-color-grey-04)',
     transition: 'all 0.15s',
     display: 'flex',
     alignItems: 'center',
@@ -189,7 +189,7 @@ const styles = {
     padding: '6px 10px',
     flexShrink: 0,
     background: 'none',
-    border: `1px solid ${overlayColors.border}`,
+    border: '1px solid var(--puck-color-grey-08)',
     borderRadius: '6px',
     cursor: 'pointer',
   } as CSSProperties,
@@ -200,7 +200,7 @@ const styles = {
   checkIcon: {
     width: '16px',
     height: '16px',
-    color: overlayColors.accentText,
+    color: 'var(--puck-color-azure-05)',
     flexShrink: 0,
   } as CSSProperties,
   successMessage: {
@@ -208,13 +208,13 @@ const styles = {
     alignItems: 'center',
     gap: '8px',
     padding: '12px 16px',
-    backgroundColor: overlayColors.selected,
+    backgroundColor: 'var(--puck-color-green-11)',
     borderRadius: '8px',
     marginBottom: '8px',
   } as CSSProperties,
   successText: {
     fontSize: '13px',
-    color: overlayColors.accentText,
+    color: 'var(--puck-color-green-03)',
     fontWeight: 500,
   } as CSSProperties,
 }
@@ -365,7 +365,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
         {/* Success message */}
         {successMessage && (
           <div style={styles.successMessage}>
-            <Check style={{ width: '16px', height: '16px', color: overlayColors.accentText }} />
+            <Check style={{ width: '16px', height: '16px', color: 'var(--puck-color-green-04)' }} />
             <span style={styles.successText}>{successMessage}</span>
           </div>
         )}
@@ -394,7 +394,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
               key={version.id}
               style={{
                 ...styles.versionItem,
-                backgroundColor: hoveredIndex === index ? overlayColors.hover : 'transparent',
+                backgroundColor: hoveredIndex === index ? 'var(--puck-color-grey-11)' : 'transparent',
               }}
               onMouseEnter={() => setHoveredIndex(index)}
               onMouseLeave={() => setHoveredIndex(null)}
@@ -441,13 +441,13 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
                   }}
                   onMouseEnter={(e) => {
                     if (!isRestoring) {
-                      e.currentTarget.style.backgroundColor = overlayColors.hover
-                      e.currentTarget.style.borderColor = 'var(--theme-elevation-400, #9a9a9a)'
+                      e.currentTarget.style.backgroundColor = 'var(--puck-color-grey-10)'
+                      e.currentTarget.style.borderColor = 'var(--puck-color-grey-07)'
                     }
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.backgroundColor = 'transparent'
-                    e.currentTarget.style.borderColor = overlayColors.border
+                    e.currentTarget.style.borderColor = 'var(--puck-color-grey-08)'
                   }}
                 >
                   {isRestoring ? (

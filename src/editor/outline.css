@@ -1,11 +1,8 @@
 /*
- * Outline: make block rows and slot group rows ("Content", "Variant 1", ...) readable.
+ * Outline: make slot group rows ("Content", "Variant 1", ...) readable.
  *
- * Puck 0.24's block color falls back to the undefined --puck-color-text-primary,
- * so blocks can inherit the host's text color against Puck's panel background.
- * Slot labels default to a muted color and smaller text. Set the public
- * Outline variables to Puck's own tokens so both rows follow Puck's palette,
- * including when Payload is in dark mode and Puck stays light.
+ * Slot labels default to a muted color and smaller text. Use Puck's regular
+ * text color and match the block row size.
  *
  * Which host value wins:
  * - unlayered host CSS setting them on :root (or anything more specific)
@@ -17,7 +14,6 @@
  * stylesheet load order, which payload-puck doesn't control.
  */
 :where(:root) {
-  --puck-outline-color-text: var(--puck-color-text);
   --puck-outline-zone-color-text: var(--puck-color-text);
   --puck-outline-zone-font-size: var(--puck-font-size-xxxs);
 }
