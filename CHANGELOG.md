@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-03
+
 ### Fixed
 
 - In 0.12.5 the Outline, Audit and History panels became unreadable or dark when the Payload admin is in dark mode. The editor's panels are light again; dialogs and popovers still follow the admin theme.
+- Outline slot rows ("Content", "Variant 1", …) use the same text color and size as block rows, so they read at full contrast instead of Puck's muted grey.
+- The editor's browser tab shows the page being edited ("<page title> · Edit page", or "Untitled · Edit page") instead of "Payload - Payload".
 
 ## [0.12.5] - 2026-12-02
 
