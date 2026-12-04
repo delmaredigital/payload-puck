@@ -2,6 +2,8 @@
 
 A PayloadCMS plugin for integrating [Puck](https://puckeditor.com) visual page builder. Build pages visually with drag-and-drop components while leveraging Payload's content management capabilities.
 
+![The Puck editor inside the Payload admin, with a Card selected and its Style tab open](https://plugins.delmaredigital.com/images/puck/editor-style-tab.png)
+
 <p align="center">
   <a href="https://github.com/delmaredigital/dd-starter"><img src="https://img.shields.io/badge/Starter_Template-Use_This-blue?style=for-the-badge&logo=github&logoColor=white" alt="Starter Template - Use This"></a>
 </p>
