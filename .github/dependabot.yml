@@ -32,7 +32,6 @@ updates:
           - 'typescript'
           - 'vitest'
           - '@vitest/*'
-          - 'copyfiles'
 
   # Keep the CI/publish actions themselves current.
   - package-ecosystem: github-actions
