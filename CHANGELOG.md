@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-12-09
+
+### Changed
+
+- Raised the minimum versions of the plugin's dependencies to their current releases (TipTap 3.35.2, `html-react-parser` 6.1.12, `lucide-react` 1.89.0, `@radix-ui/react-popover` 1.3.4, Puck AI and cloud client 0.10.1, heading analyzer 0.24.2). Nothing changes in how you use the plugin.
+
+### Security
+
+- The development lockfile now resolves patched versions of `cross-spawn`, `ws`, `dompurify`, `minimatch` and `glob` (CVE-2026-137199, CVE-2026-140009, CVE-2026-140391, CVE-2026-144292, CVE-2026-141514, CVE-2026-144291). None of these is a direct dependency of the plugin. Fresh installs already pick up the patched `ws` through `happy-dom`'s `^8` range.
+- The build no longer uses `copyfiles`, whose pinned `glob` 7 has no fix.
+
 ## [0.12.6] - 2026-12-03
 
 ### Fixed
