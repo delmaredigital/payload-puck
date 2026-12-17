@@ -60,6 +60,12 @@
       "@delmaredigital/payload-puck/visibility": [
         "./src/visibility/index.ts"
       ],
+      "@delmaredigital/payload-puck/loops": [
+        "./src/loops/index.ts"
+      ],
+      "@delmaredigital/payload-puck/loops/editor": [
+        "./src/loops/editor.ts"
+      ],
       "@/*": [
         "./examples/*"
       ]

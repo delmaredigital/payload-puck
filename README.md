@@ -178,6 +178,43 @@ Create the integration array once at module scope: a new array per render rebuil
 
 The editor applies integrations without `exclude`, so to opt out of an integration's component, omit that integration from the provider or define your own component under the same key, which wins.
 
+### Loops (experimental)
+
+A Loop block lists records from a Payload collection. It holds one Template block, the design of a single record, and adds one copy per record to the layout it sits in. Blocks inside the Template use placeholders such as `{show.title}` in text, links and rich text; the Record Image block takes `{show.image}`.
+
+Nothing is offered by default. List each collection and field a Loop may read, once, and share it:
+
+```ts
+// loops.ts
+import { defineLoopSources } from '@delmaredigital/payload-puck/loops'
+
+export const loopSources = defineLoopSources({
+  shows: {
+    token: 'show',                                // {show.title}
+    fields: { title: true, startsAt: true, image: true },
+    link: { field: 'slug', prefix: '/shows/' },   // {show.url}
+    dateField: 'startsAt',                        // enables the upcoming and past presets
+    maxRecords: 24,                               // the server never returns more
+  },
+})
+```
+
+```ts
+// payload.config.ts
+plugins: [createPuckPlugin({ /* ... */ }), loopsPlugin({ sources: loopSources })]
+
+// render config
+extendConfig({ base: baseConfig, integrations: [loopsPuck()] })
+
+// editor provider ('use client', module scope)
+const integrations = [loopsPuckEditor({ sources: loopSources /*, labels: { loop: 'Schleife' } */ })]
+
+// page route, before <PageRenderer>
+const data = await resolveLoops(page.puckData, { payload })   // a visitor: published records, public fields
+```
+
+Every query runs with `overrideAccess: false`, so the collection's and each field's read rules apply. `resolveLoops` reads as a visitor unless you pass `user`; pass the signed-in user, and `draft: true`, only for a preview that is not cached. The editor's endpoint, `GET /api/puck-loops/rows`, answers signed-in users only, never reads drafts and sends `Cache-Control: private, no-store`. See [examples/loops](examples/loops).
+
 ## Showing and hiding blocks
 
 Every block can be hidden from the live page, or only on phone, tablet or desktop, while staying editable (grayed out) in the editor. Nothing to set up. See [Showing and hiding blocks](https://plugins.delmaredigital.com/docs/puck/guides/show-hide).

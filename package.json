@@ -96,6 +96,16 @@
       "import": "./dist/visibility/index.js",
       "types": "./dist/visibility/index.d.ts",
       "default": "./dist/visibility/index.js"
+    },
+    "./loops": {
+      "import": "./dist/loops/index.js",
+      "types": "./dist/loops/index.d.ts",
+      "default": "./dist/loops/index.js"
+    },
+    "./loops/editor": {
+      "import": "./dist/loops/editor.js",
+      "types": "./dist/loops/editor.d.ts",
+      "default": "./dist/loops/editor.js"
     }
   },
   "files": [
@@ -166,6 +176,7 @@
     "lucide-react": "^1.89.0"
   },
   "devDependencies": {
+    "@payloadcms/db-sqlite": "3.96.0",
     "@payloadcms/next": "^3.95.0",
     "@payloadcms/ui": "^3.95.0",
     "@puckeditor/core": "^0.24.3",

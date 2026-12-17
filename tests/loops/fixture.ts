@@ -1,0 +1,153 @@
+/**
+ * A real Payload with an in-memory SQLite database, so the access tests below
+ * run against Payload's own collection and field read rules, not a mock.
+ */
+
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
+import { defineLoopSources, loopsPlugin } from '../../src/loops/index.js'
+
+export const sources = defineLoopSources({
+  shows: {
+    label: 'Shows',
+    token: 'show',
+    fields: { title: { label: 'Title' }, startsAt: true, image: true, notes: true, venue: true },
+    link: { field: 'slug', prefix: '/shows/' },
+    dateField: 'startsAt',
+    sort: 'startsAt',
+    maxRecords: 3,
+  },
+  members: { fields: { name: true } },
+})
+
+export const DAY = 24 * 60 * 60 * 1000
+export const NOW = new Date('2026-06-01T12:00:00.000Z')
+
+export interface Fixture {
+  payload: Payload
+  editor: TypedUser
+}
+
+let counter = 0
+
+export async function createFixture(): Promise<Fixture> {
+  const config = buildConfig({
+    secret: 'loops-test-secret',
+    telemetry: false,
+    db: sqliteAdapter({ client: { url: ':memory:' } }),
+    collections: [
+      { slug: 'users', auth: true, fields: [] },
+      {
+        slug: 'media',
+        upload: { staticDir: mkdtempSync(join(tmpdir(), 'loops-media-')) },
+        access: { read: () => true },
+        fields: [{ name: 'alt', type: 'text' }],
+      },
+      {
+        slug: 'shows',
+        versions: { drafts: true },
+        // Anyone may read: the public filter on drafts must come from the Loop.
+        access: { read: () => true },
+        fields: [
+          { name: 'title', type: 'text' },
+          { name: 'slug', type: 'text' },
+          { name: 'startsAt', type: 'date' },
+          { name: 'image', type: 'upload', relationTo: 'media' },
+          { name: 'venue', type: 'text' },
+          // Editors only.
+          { name: 'notes', type: 'text', access: { read: ({ req }) => Boolean(req.user) } },
+          // Readable, but not opted in.
+          { name: 'internal', type: 'text' },
+        ],
+      },
+      {
+        slug: 'members',
+        access: { read: ({ req }) => Boolean(req.user) },
+        fields: [{ name: 'name', type: 'text' }],
+      },
+    ],
+    plugins: [loopsPlugin({ sources, locale: 'en-US', timeZone: 'UTC' })],
+  })
+  const payload = await getPayload({ config, key: `loops-${++counter}` } as never)
+
+  const editor = (await payload.create({
+    collection: 'users',
+    data: { email: 'editor@example.com', password: 'editor-password' },
+  })) as unknown as TypedUser
+  editor.collection = 'users'
+
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64',
+  )
+  const image = await payload.create({
+    collection: 'media',
+    data: { alt: 'Stage photo' },
+    file: { data: png, mimetype: 'image/png', name: 'stage.png', size: png.length },
+  })
+
+  const show = (data: Record<string, unknown>, draft = false) =>
+    payload.create({ collection: 'shows', data: { ...data, _status: draft ? 'draft' : 'published' }, draft })
+
+  await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', notes: 'Editor note', internal: 'Internal value' })
+  await show({ title: 'Macbeth', slug: 'macbeth', startsAt: new Date(NOW.getTime() + 5 * DAY).toISOString() })
+  await show({ title: 'Othello', slug: 'othello', startsAt: new Date(NOW.getTime() - 3 * DAY).toISOString() })
+  await show({ title: 'Lear', slug: 'lear', startsAt: new Date(NOW.getTime() + 9 * DAY).toISOString() })
+  await show({ title: 'Tempest', slug: 'tempest', startsAt: new Date(NOW.getTime() + 12 * DAY).toISOString() })
+  // Never published.
+  await show({ title: 'Unpublished Draft', slug: 'draft', startsAt: new Date(NOW.getTime() + 1 * DAY).toISOString() }, true)
+  // Published, with a newer draft that must not leak.
+  const published = await show({ title: 'Published Title', slug: 'pending', startsAt: new Date(NOW.getTime() + 3 * DAY).toISOString() })
+  await payload.update({ collection: 'shows', id: published.id, data: { title: 'Draft Title' }, draft: true })
+
+  await payload.create({ collection: 'members', data: { name: 'Members Only' } })
+
+  return { payload, editor }
+}
+
+/** A page whose Grid holds a Loop over the given settings, with a card Template. */
+export function pageWithLoop(loop: Record<string, unknown>) {
+  return {
+    root: { props: {} },
+    content: [
+      {
+        type: 'Flex',
+        props: {
+          id: 'grid',
+          content: [
+            {
+              type: 'Loop',
+              props: {
+                id: 'loop',
+                source: 'shows',
+                preset: 'upcoming',
+                limit: 6,
+                emptyText: '',
+                ...loop,
+                template: [
+                  {
+                    type: 'Template',
+                    props: {
+                      id: 'card',
+                      content: [
+                        { type: 'Heading', props: { id: 'title', text: '{show.title}', level: 'h3' } },
+                        { type: 'Text', props: { id: 'meta', content: '{show.startsAt} · {show.venue} · {show.notes} · {show.internal}' } },
+                        { type: 'RichText', props: { id: 'rich', content: '<p>At {show.venue}</p>' } },
+                        { type: 'LoopImage', props: { id: 'img', src: '{show.image}', alt: '{show.image.alt}', aspectRatio: '16/9', fit: 'cover' } },
+                        { type: 'Button', props: { id: 'more', text: 'Details', link: '{show.url}' } },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+    zones: {},
+  }
+}

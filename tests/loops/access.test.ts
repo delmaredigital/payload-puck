@@ -1,0 +1,169 @@
+/**
+ * What a Loop may show, against a real Payload.
+ *
+ * The public page must show only what a visitor may read: published records,
+ * fields whose read rule lets a visitor in, and only the fields the site
+ * developer opted in. A preview reads with the editor's own access and only
+ * then sees drafts. The editor's endpoint answers signed-in users only and is
+ * never cached.
+ */
+
+import type { Data } from '@puckeditor/core'
+import type { Endpoint, PayloadRequest } from 'payload'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { resolveLoops } from '../../src/loops/index.js'
+import { createFixture, NOW, pageWithLoop, type Fixture } from './fixture.js'
+
+let fixture: Fixture
+
+beforeAll(async () => {
+  fixture = await createFixture()
+}, 60_000)
+
+afterAll(async () => {
+  await fixture?.payload.destroy()
+})
+
+type Row = { content: { type: string; props: Record<string, unknown> }[] }
+
+const loopIn = (data: Data) => {
+  const grid = data.content[0] as unknown as { props: { content: { props: Record<string, unknown> }[] } }
+  return grid.props.content[0].props
+}
+
+const titles = (data: Data) =>
+  (loopIn(data).rows as Row[]).map((row) => {
+    const card = row.content[0].props.content as { props: Record<string, unknown> }[]
+    return card[0].props.text
+  })
+
+const resolve = (loop: Record<string, unknown>, options: Partial<Parameters<typeof resolveLoops>[1]> = {}) =>
+  resolveLoops(pageWithLoop(loop) as unknown as Data, { payload: fixture.payload, now: NOW, ...options })
+
+describe('public page', () => {
+  it('shows published records only, never a draft or a newer draft of a published one', async () => {
+    const data = await resolve({})
+    expect(titles(data)).toEqual(['Hamlet', 'Published Title', 'Macbeth'])
+    const html = JSON.stringify(data)
+    expect(html).not.toContain('Unpublished Draft')
+    expect(html).not.toContain('Draft Title')
+  })
+
+  it('leaves out a field a visitor may not read, and every field that is not opted in', async () => {
+    const data = await resolve({})
+    const card = (loopIn(data).rows as Row[])[0].content[0].props.content as { props: Record<string, unknown> }[]
+    expect(card[1].props.content).toBe('Jun 3, 2026 · Main <Stage> & Bar ·  · ')
+    const html = JSON.stringify(data)
+    expect(html).not.toContain('Editor note')
+    expect(html).not.toContain('Internal value')
+  })
+
+  it('shows nothing of a collection a visitor may not read', async () => {
+    const data = await resolve({ source: 'members', preset: 'all' })
+    expect(loopIn(data).rows).toEqual([])
+    expect(JSON.stringify(data)).not.toContain('Members Only')
+  })
+
+  it('shows nothing of a collection that is not opted in', async () => {
+    const data = await resolve({ source: 'users', preset: 'all' })
+    expect(loopIn(data).rows).toEqual([])
+    expect(JSON.stringify(data)).not.toContain('editor@example.com')
+  })
+
+  it('fills text, escapes values inside HTML, and fills links and images', async () => {
+    const data = await resolve({})
+    const card = (loopIn(data).rows as Row[])[0].content[0].props.content as { props: Record<string, unknown> }[]
+    expect(card[2].props.content).toBe('<p>At Main &lt;Stage&gt; &amp; Bar</p>')
+    expect(card[3].props.src).toMatch(/stage\.png$/)
+    expect(card[3].props.alt).toBe('Stage photo')
+    expect(card[4].props.link).toBe('/shows/hamlet')
+  })
+
+  it('caps the number of records on the server, whatever the block asks for', async () => {
+    const data = await resolve({ preset: 'all', limit: 1000 })
+    expect(loopIn(data).rows).toHaveLength(3)
+  })
+
+  it('applies the past preset newest first', async () => {
+    const data = await resolve({ preset: 'past' })
+    expect(titles(data)).toEqual(['Othello'])
+  })
+
+  it('gives every copied block its own id and empties the template', async () => {
+    const data = await resolve({})
+    const rows = loopIn(data).rows as Row[]
+    const ids = rows.map((row) => row.content[0].props.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(loopIn(data).template).toEqual([])
+  })
+
+  it('rebuilds rows stored with the page instead of rendering them', async () => {
+    const stored = [{ content: [{ type: 'Heading', props: { id: 'x', text: 'Stored row' } }] }]
+    const data = await resolve({ source: 'members', preset: 'all', rows: stored })
+    expect(loopIn(data).rows).toEqual([])
+  })
+})
+
+describe('preview', () => {
+  it('reads with the editor’s access: restricted fields, and drafts when asked', async () => {
+    const data = await resolve({}, { user: fixture.editor, draft: true })
+    expect(titles(data)).toEqual(['Unpublished Draft', 'Hamlet', 'Draft Title'])
+    expect(JSON.stringify(data)).toContain('Editor note')
+    expect(JSON.stringify(data)).not.toContain('Internal value')
+  })
+
+  it('reads no drafts unless asked', async () => {
+    const data = await resolve({}, { user: fixture.editor })
+    expect(titles(data)).toEqual(['Hamlet', 'Published Title', 'Macbeth'])
+  })
+})
+
+describe('editor endpoint', () => {
+  const endpoint = () => {
+    const found = (fixture.payload.config.endpoints as Endpoint[]).find((item) => item.path === '/puck-loops/rows')
+    if (!found) throw new Error('endpoint missing')
+    return found
+  }
+  const call = (user: unknown, query: string) =>
+    endpoint().handler({ payload: fixture.payload, user, searchParams: new URLSearchParams(query) } as unknown as PayloadRequest)
+
+  it('refuses visitors', async () => {
+    const response = await call(null, 'source=shows&preset=all')
+    expect(response.status).toBe(401)
+  })
+
+  it('reads with the editor’s access, without drafts, and is never cached', async () => {
+    const response = await call(fixture.editor, 'source=shows&preset=all&limit=50')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    const { rows } = (await response.json()) as { rows: { values: Record<string, string> }[] }
+    expect(rows).toHaveLength(3)
+    const text = JSON.stringify(rows)
+    expect(text).not.toContain('Unpublished Draft')
+    expect(text).toContain('Editor note')
+    expect(text).not.toContain('Internal value')
+  })
+})
+
+describe('start-up', () => {
+  const start = (fields: Record<string, true>) =>
+    import('payload').then(async ({ buildConfig, getPayload }) => {
+      const { sqliteAdapter } = await import('@payloadcms/db-sqlite')
+      const { loopsPlugin } = await import('../../src/loops/index.js')
+      const config = buildConfig({
+        secret: 'x',
+        telemetry: false,
+        db: sqliteAdapter({ client: { url: ':memory:' } }),
+        collections: [{ slug: 'things', fields: [{ name: 'title', type: 'text' }, { name: 'data', type: 'json' }] }],
+        plugins: [loopsPlugin({ sources: { things: { fields } } })],
+      })
+      return getPayload({ config, key: `start-${Object.keys(fields).join()}` } as never)
+    })
+
+  it('fails on a field that does not exist', async () => {
+    await expect(start({ missing: true })).rejects.toThrow(/field "missing" does not exist/)
+  })
+
+  it('fails on a field a Loop cannot show', async () => {
+    await expect(start({ data: true })).rejects.toThrow(/json field/)
+  })
+})

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Loops (experimental): list records from Payload collections on a page.** A new optional integration, `@delmaredigital/payload-puck/loops` with `/loops/editor`. A Loop block holds one Template block, the design of a single record, and repeats it once per record of a collection, straight into the layout around it: in a Grid every record is a cell. Blocks inside the Template use placeholders such as `{show.title}` in any text, link or rich text, and a new Record Image block takes `{show.image}`. Filters are presets (all, upcoming, past) and the server caps the number of records. Nothing is offered by default: `defineLoopSources` lists every collection and field a Loop may read, and `loopsPlugin` enforces that list. Every query applies Payload's collection and field read rules: the public page reads as a visitor and shows published records only; a preview reads as the signed-in user and sees drafts only when asked. `resolveLoops` fills the page data on the server, so the records are in the initial HTML. The editor's words are English and can be overridden. See `examples/loops`.
+
 ## [0.12.8] - 2026-12-17
 
 ### Security
