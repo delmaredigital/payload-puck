@@ -14,7 +14,7 @@ A PayloadCMS plugin for integrating [Puck](https://puckeditor.com) visual page b
 
 **Documentation:** [plugins.delmaredigital.com/docs/puck](https://plugins.delmaredigital.com/docs/puck) · [Overview](https://plugins.delmaredigital.com/puck)
 
-> ⚠️ **Upgrading to 0.10.x from 0.9? Breaking — requires `@puckeditor/core` 0.24.** Run `pnpm add @puckeditor/core@^0.24.0`. The built-in components now arrange their sidebar fields in General / Style / Layout tabs, and the action bar shows a drag handle (`dnd={{ enableDragHandle: false }}` on `PuckEditor` hides it). Saved page data is unchanged. 0.10.1 only raises dependency floors. **0.10.2 is a security fix — upgrade recommended:** the admin editor view now applies the collection's read access. It also makes the admin editor full-screen, and the canvas no longer inherits the admin page's CSS; list any stylesheet your preview needs in `editorStylesheets`. **0.10.3 adds `integrations`** (bundles of components, categories and editor plugins from other packages); nothing changes if you don't use them. **0.11.0 is a security fix and breaking:** anonymous callers can read published pages only (collections with drafts turned off are unaffected), so a preview that reads drafts without a signed-in user must pass one or set `access.read`; see [upgrading](https://plugins.delmaredigital.com/docs/puck/upgrading). See the [CHANGELOG](./CHANGELOG.md).
+> ⚠️ **Upgrading to 0.10.x from 0.9? Breaking — requires `@puckeditor/core` 0.24.** Run `pnpm add @puckeditor/core@^0.24.3`. The built-in components now arrange their sidebar fields in General / Style / Layout tabs, and the action bar shows a drag handle (`dnd={{ enableDragHandle: false }}` on `PuckEditor` hides it). Saved page data is unchanged. 0.10.1 only raises dependency floors. **0.10.2 is a security fix — upgrade recommended:** the admin editor view now applies the collection's read access. It also makes the admin editor full-screen, and the canvas no longer inherits the admin page's CSS; list any stylesheet your preview needs in `editorStylesheets`. **0.10.3 adds `integrations`** (bundles of components, categories and editor plugins from other packages); nothing changes if you don't use them. **0.11.0 is a security fix and breaking:** anonymous callers can read published pages only (collections with drafts turned off are unaffected), so a preview that reads drafts without a signed-in user must pass one or set `access.read`; see [upgrading](https://plugins.delmaredigital.com/docs/puck/upgrading). See the [CHANGELOG](./CHANGELOG.md).
 >
 > Coming from an older version? The [Upgrade Guide](https://plugins.delmaredigital.com/docs/puck/upgrading) lists what each breaking or security release needs.
 
@@ -39,7 +39,7 @@ pnpm add @delmaredigital/payload-puck @puckeditor/core
 | Dependency | Version |
 |------------|---------|
 | `node` | >= 20.9.0 |
-| `@puckeditor/core` | >= 0.24.0 |
+| `@puckeditor/core` | >= 0.24.3 |
 | `payload` | >= 3.69.0 |
 | `@payloadcms/next` | >= 3.69.0 |
 | `next` | >= 15.4.8 (see security note below) |

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Requires `@puckeditor/core` 0.24.3 or later. Upgrade with `pnpm add @puckeditor/core@^0.24.3`. Puck now sanitizes the HTML it shows while a rich text field loads ([GHSA-39mc-c4jc-8q4q](https://github.com/puckeditor/puck/security/advisories/GHSA-39mc-c4jc-8q4q)). The plugin still sanitizes stored rich text before passing it to Puck. No page migration is needed.
+
 ## [0.12.7] - 2026-12-09
 
 ### Changed

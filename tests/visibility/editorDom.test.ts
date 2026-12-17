@@ -154,23 +154,30 @@ describe('block visibility in the Puck editor', () => {
     expect(copy.props._visibility).toEqual({ hidden: true })
   })
 
-  it("acts on the block whose bar it is in, not the selected one", () => {
+  it('keeps the toggle on the selected block when hovering a sibling, then follows selection', () => {
     mount()
     select('shown')
-    // Hovering another block gives it an overlay and action bar too
     act(() => {
       document.querySelector('[data-puck-component="hidden"]')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
     })
-    const bars = [...document.querySelectorAll('[data-puck-overlay]')]
-    const hoveredBar = bars.find((bar) => bar.querySelector('[data-payload-puck-visibility-owner="hidden"]'))
-    const selectedBar = bars.find((bar) => bar.querySelector('[data-payload-puck-visibility-owner="shown"]'))
-    expect(hoveredBar && selectedBar).toBeTruthy()
-    expect(hoveredBar!.querySelector('button[title="Show block"]')).not.toBeNull()
-    expect(selectedBar!.querySelector('button[title="Hide block"]')).not.toBeNull()
 
-    act(() => hoveredBar!.querySelector<HTMLButtonElement>('button[title="Show block"]')!.click())
+    const overlayFor = (id: string) =>
+      document.querySelector(`[data-payload-puck-visibility-owner="${id}"]`)?.closest('[data-puck-overlay]')
+    // Puck 0.24.3 mounts the overlay on hover and the action bar on selection.
+    expect(overlayFor('hidden')).toBeTruthy()
+    expect(getPuck().selectedItem?.props.id).toBe('shown')
+    const hide = overlayFor('shown')?.querySelector<HTMLButtonElement>('button[title="Hide block"]')
+    expect(hide).toBeTruthy()
+    act(() => hide!.click())
+    expect(leaf('shown')?.props._visibility).toEqual({ hidden: true })
+    expect(leaf('hidden')?.props._visibility).toEqual({ hidden: true })
+
+    select('hidden')
+    const show = overlayFor('hidden')?.querySelector<HTMLButtonElement>('button[title="Show block"]')
+    expect(show).toBeTruthy()
+    act(() => show!.click())
     expect(leaf('hidden')?.props).not.toHaveProperty('_visibility')
-    expect(leaf('shown')?.props).not.toHaveProperty('_visibility')
+    expect(leaf('shown')?.props._visibility).toEqual({ hidden: true })
   })
 
   it('offers no toggle on a block that may not be edited', () => {
