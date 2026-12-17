@@ -180,7 +180,7 @@ The editor applies integrations without `exclude`, so to opt out of an integrati
 
 ### Loops (experimental)
 
-A Loop block lists records from a Payload collection. It holds one Template block, the design of a single record, and adds one copy per record to the layout it sits in. Blocks inside the Template use placeholders such as `{show.title}` in text, links and rich text; the Record Image block takes `{show.image}`.
+A Loop block lists records from a Payload collection. It holds the blocks that show one record and adds one copy of them per record to the layout it sits in, with no element of its own: put a Flex inside the Loop, and in a Grid every record is one cell. Blocks inside a Loop use placeholders such as `{show.title}` in text, links and rich text; an **Insert field** button under each of their text fields lists the fields. The Record Image block takes `{show.image}`.
 
 Nothing is offered by default. List each collection and field a Loop may read, once, and share it:
 
@@ -207,13 +207,14 @@ plugins: [createPuckPlugin({ /* ... */ }), loopsPlugin({ sources: loopSources })
 extendConfig({ base: baseConfig, integrations: [loopsPuck()] })
 
 // editor provider ('use client', module scope)
+const config = withLoopPreview(editorConfig)   // the canvas fills the Loop's blocks with the first record
 const integrations = [loopsPuckEditor({ sources: loopSources /*, labels: { loop: 'Schleife' } */ })]
 
 // page route, before <PageRenderer>
 const data = await resolveLoops(page.puckData, { payload })   // a visitor: published records, public fields
 ```
 
-Every query runs with `overrideAccess: false`, so the collection's and each field's read rules apply. `resolveLoops` reads as a visitor unless you pass `user`; pass the signed-in user, and `draft: true`, only for a preview that is not cached. The editor's endpoint, `GET /api/puck-loops/rows`, answers signed-in users only, never reads drafts and sends `Cache-Control: private, no-store`. See [examples/loops](examples/loops).
+Every query runs with `overrideAccess: false`, so the collection's and each field's read rules apply. `resolveLoops` reads as a visitor unless you pass `user`; pass the signed-in user, and `draft: true`, only for a preview that is not cached. In the editor a Loop is one element: its blocks, editable, filled with the first record it would show; the sidebar keeps the placeholders. Rich text is shown filled until you select its block, then Puck's inline editor shows the placeholders; its Insert field button adds to the end of the last paragraph. The editor's endpoint, `GET /api/puck-loops/rows`, sends only the record count and that first record, answers signed-in users only, never reads drafts and sends `Cache-Control: private, no-store`. See [examples/loops](examples/loops).
 
 ## Showing and hiding blocks
 

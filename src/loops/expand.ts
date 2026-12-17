@@ -1,9 +1,9 @@
 /**
- * Filling a Loop's template with one record.
+ * Filling a Loop's blocks with one record.
  *
  * A placeholder is `{token.field}` inside any string prop of the blocks in the
- * template: a heading's text, a button's link, a rich text's HTML. Each row
- * gets a copy of the template with the placeholders replaced, so blocks need
+ * Loop: a heading's text, a button's link, a rich text's HTML. Each row
+ * gets a copy of the blocks with the placeholders replaced, so blocks need
  * no knowledge of Loops and render the same on the server and in the editor.
  *
  * Plain module, no React or Payload: used by the server and the editor preview.

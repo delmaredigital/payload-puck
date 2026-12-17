@@ -3,9 +3,9 @@
  *
  * Puck renders synchronously, so a block cannot fetch its own records. Instead
  * the page route calls `resolveLoops` on the page's data: every Loop gets a
- * `rows` prop with one filled copy of its template per record, and the page
+ * `rows` prop with one filled copy of its blocks per record, and the page
  * renders as usual. The records are in the initial HTML, and only the values
- * placed in a template are in the output, not whole records.
+ * placed in a Loop's blocks are in the output, not whole records.
  */
 
 import type { Data } from '@puckeditor/core'
@@ -40,11 +40,11 @@ const isNode = (value: unknown): value is Node =>
   isRecord(value) && typeof value.type === 'string' && isRecord(value.props)
 
 /**
- * A copy of `data` in which every Loop carries its rows. Loops inside a Loop's
- * template are filled too; an outer Loop's placeholders work inside them.
+ * A copy of `data` in which every Loop carries its rows. Loops inside a Loop
+ * are filled too; an outer Loop's placeholders work inside them.
  *
- * The result is for rendering only: each Loop's template is emptied, as the
- * rows replace it. Do not save it.
+ * The result is for rendering only: each Loop's own blocks are emptied, as the
+ * rows replace them. Do not save it.
  */
 export async function resolveLoops<T extends Data>(data: T, options: ResolveLoopsOptions): Promise<T> {
   const { payload, user = null, draft = false, componentName = 'Loop', now = new Date() } = options
@@ -80,7 +80,7 @@ export async function resolveLoops<T extends Data>(data: T, options: ResolveLoop
 
     const slug = typeof props.source === 'string' ? props.source : ''
     const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
-    const template = Array.isArray(props.template) ? props.template : []
+    const template = Array.isArray(props.content) ? props.content : []
     const rows = source ? await rowsFor(props) : []
     const token = source ? sourceToken(slug, source) : ''
 
@@ -88,7 +88,7 @@ export async function resolveLoops<T extends Data>(data: T, options: ResolveLoop
       ...value,
       props: {
         ...props,
-        template: [],
+        content: [],
         rows: rows.map((row) => ({ content: expandTemplate(template, token, row) })),
       },
     }

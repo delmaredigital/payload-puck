@@ -108,7 +108,7 @@ export async function createFixture(): Promise<Fixture> {
   return { payload, editor }
 }
 
-/** A page whose Grid holds a Loop over the given settings, with a card Template. */
+/** A page whose Flex holds a Loop over the given settings; the Loop holds a card Flex. */
 export function pageWithLoop(loop: Record<string, unknown>) {
   return {
     root: { props: {} },
@@ -127,9 +127,9 @@ export function pageWithLoop(loop: Record<string, unknown>) {
                 limit: 6,
                 emptyText: '',
                 ...loop,
-                template: [
+                content: [
                   {
-                    type: 'Template',
+                    type: 'Flex',
                     props: {
                       id: 'card',
                       content: [

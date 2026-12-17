@@ -89,12 +89,12 @@ describe('public page', () => {
     expect(titles(data)).toEqual(['Othello'])
   })
 
-  it('gives every copied block its own id and empties the template', async () => {
+  it('gives every copied block its own id and empties the Loop’s own blocks', async () => {
     const data = await resolve({})
     const rows = loopIn(data).rows as Row[]
     const ids = rows.map((row) => row.content[0].props.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(loopIn(data).template).toEqual([])
+    expect(loopIn(data).content).toEqual([])
   })
 
   it('rebuilds rows stored with the page instead of rendering them', async () => {
@@ -135,12 +135,18 @@ describe('editor endpoint', () => {
   it('reads with the editor’s access, without drafts, and is never cached', async () => {
     const response = await call(fixture.editor, 'source=shows&preset=all&limit=50')
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    const { rows } = (await response.json()) as { rows: { values: Record<string, string> }[] }
-    expect(rows).toHaveLength(3)
-    const text = JSON.stringify(rows)
+    const body = (await response.json()) as { count: number; sample: { values: Record<string, string> } }
+    expect(body.count).toBe(3)
+    const text = JSON.stringify(body)
     expect(text).not.toContain('Unpublished Draft')
-    expect(text).toContain('Editor note')
     expect(text).not.toContain('Internal value')
+  })
+
+  it('sends the count and one record, not every record', async () => {
+    const response = await call(fixture.editor, 'source=shows&preset=all&limit=50')
+    const body = (await response.json()) as Record<string, unknown>
+    expect(Object.keys(body).sort()).toEqual(['count', 'sample'])
+    expect((body.sample as { values: Record<string, string> }).values['show.title']).toBe('Othello')
   })
 })
 

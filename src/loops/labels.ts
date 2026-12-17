@@ -11,10 +11,8 @@ export interface LoopLabels {
   presets: Record<LoopPreset, string>
   limit: string
   emptyText: string
-  placeholders: string
-  placeholdersHelp: string
-  noPlaceholders: string
-  copied: string
+  /** The button under a text field of a block inside a Loop. */
+  insertField: string
   /** `{count}` is replaced by the number. */
   records: string
   loading: string
@@ -37,10 +35,7 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   presets: { all: 'All', upcoming: 'Upcoming', past: 'Past' },
   limit: 'Maximum',
   emptyText: 'Text when there are none',
-  placeholders: 'Placeholders',
-  placeholdersHelp: 'Type these into any text, link or image URL inside the template. Click one to copy it.',
-  noPlaceholders: 'Choose a source to see its placeholders.',
-  copied: 'Copied',
+  insertField: '+ Insert field',
   records: '{count} records',
   loading: 'Loading…',
   loadFailed: 'Could not load the records',

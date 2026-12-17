@@ -1,10 +1,10 @@
 /**
  * The Loop and Record Image blocks as the page renders them. Server-safe.
  *
- * A Loop holds one Template block: the design of a single record. On the page
- * it renders no element of its own. Each record's copy of the Template goes
- * straight into whatever layout the Loop sits in, so in a Grid every record is
- * a grid cell and in a Flex row every record is a flex item.
+ * A Loop holds the blocks that show one record. On the page it renders no
+ * element of its own: each record's copy of those blocks goes straight into
+ * whatever layout the Loop sits in. Put a single Flex or Container inside the
+ * Loop, and in a Grid every record is one grid cell.
  *
  * The copies come from `resolveLoops`, which the page route runs first.
  */
@@ -22,9 +22,9 @@ export interface LoopProps {
   limit: number
   /** Shown in place of the records when there are none. Empty shows nothing. */
   emptyText: string
-  /** One Template block, the design of a single record. */
-  template: unknown
-  /** Set by `resolveLoops`: one filled copy of the template per record. */
+  /** The blocks that show one record. */
+  content: unknown
+  /** Set by `resolveLoops`: one filled copy of `content` per record. */
   rows?: { content: unknown }[]
 }
 
@@ -33,7 +33,7 @@ export const loopDefaultProps: LoopProps = {
   preset: 'all',
   limit: 6,
   emptyText: '',
-  template: [],
+  content: [],
 }
 
 /** A slot rendered without an element of its own, so its blocks join the parent layout. */
@@ -44,7 +44,7 @@ type SlotComponent = (props: { as?: unknown }) => ReactNode
 export const LoopServerConfig: ComponentConfig<LoopProps> = {
   label: 'Loop',
   fields: {
-    template: { type: 'slot' },
+    content: { type: 'slot' },
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
   } as never,
   defaultProps: loopDefaultProps,

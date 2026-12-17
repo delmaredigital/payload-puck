@@ -3,7 +3,8 @@
  *
  * `loopsPlugin` records which collections and fields Loops may read, checks
  * that definition against the collections when Payload starts, and adds one
- * endpoint the editor uses for its record count:
+ * endpoint the editor uses for its preview: how many records a Loop shows, and
+ * the first of them, which the canvas fills the Loop's blocks with:
  *
  *   GET /api/puck-loops/rows?source=shows&preset=upcoming&limit=6
  *
@@ -56,7 +57,8 @@ function rowsEndpoint(): Endpoint {
         draft: false,
         ...format,
       })
-      return Response.json({ rows }, { headers: NO_STORE })
+      // Only what the canvas shows: the count and one record.
+      return Response.json({ count: rows.length, sample: rows[0] ?? null }, { headers: NO_STORE })
     },
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { expandTemplate, fillPlaceholders } from '../../src/loops/expand.js'
-import { withSingleTemplate } from '../../src/loops/Loop.editor.js'
+import { enclosingLoopSources } from '../../src/loops/enclosing.js'
+import { appendToRichText } from '../../src/loops/Loop.editor.js'
 import { mergeLoopLabels } from '../../src/loops/labels.js'
 import { loopsPlugin } from '../../src/loops/plugin.js'
 import { clampLimit, sourcePlaceholders } from '../../src/loops/sources.js'
@@ -33,24 +34,38 @@ describe('expandTemplate', () => {
   })
 })
 
-describe('withSingleTemplate', () => {
-  const heading = { type: 'Heading', props: { id: 'h' } }
-  it('gives an empty Loop a Template', () => {
-    const [item] = withSingleTemplate([], 'Template')
-    expect(item.type).toBe('Template')
-    expect(item.props.content).toEqual([])
+describe('enclosingLoopSources', () => {
+  const heading = { type: 'Heading', props: { id: 'h', text: '{show.title}' } }
+  const data = {
+    root: { props: {} },
+    content: [
+      { type: 'Heading', props: { id: 'outside' } },
+      {
+        type: 'Loop',
+        props: {
+          id: 'courses',
+          source: 'courses',
+          content: [{ type: 'Flex', props: { id: 'card', content: [{ type: 'Loop', props: { id: 'shows', source: 'shows', content: [heading] } }] } }],
+        },
+      },
+      { type: 'Columns', props: { id: 'cols' } },
+    ],
+    zones: { 'cols:left': [{ type: 'Loop', props: { id: 'zoned', source: 'members', content: [{ type: 'Text', props: { id: 'z' } }] } }] },
+  }
+
+  it('lists the Loops around a block, outermost first', () => {
+    expect(enclosingLoopSources(data, 'h')).toEqual(['courses', 'shows'])
+    expect(enclosingLoopSources(data, 'card')).toEqual(['courses'])
   })
-  it('keeps a single Template as it is', () => {
-    const list = [{ type: 'Template', props: { id: 't', content: [heading] } }]
-    expect(withSingleTemplate(list, 'Template')).toBe(list)
+
+  it('finds Loops in legacy zones', () => {
+    expect(enclosingLoopSources(data, 'z')).toEqual(['members'])
   })
-  it('moves stray blocks and further Templates into the first Template', () => {
-    const other = { type: 'Text', props: { id: 'x' } }
-    const list = [heading, { type: 'Template', props: { id: 't', content: [] } }, { type: 'Template', props: { id: 'u', content: [other] } }]
-    const result = withSingleTemplate(list, 'Template')
-    expect(result).toHaveLength(1)
-    expect(result[0].props.id).toBe('t')
-    expect(result[0].props.content).toEqual([heading, other])
+
+  it('is empty outside a Loop, for the Loop itself and for unknown ids', () => {
+    expect(enclosingLoopSources(data, 'outside')).toEqual([])
+    expect(enclosingLoopSources(data, 'courses')).toEqual([])
+    expect(enclosingLoopSources(data, 'nope')).toEqual([])
   })
 })
 
@@ -77,5 +92,14 @@ describe('sources', () => {
     const labels = mergeLoopLabels({ loop: 'Wiederholung', presets: { upcoming: 'Kommende' } })
     expect(labels.loop).toBe('Wiederholung')
     expect(labels.presets).toEqual({ all: 'All', upcoming: 'Kommende', past: 'Past' })
+  })
+})
+
+describe('appendToRichText', () => {
+  it('puts the placeholder at the end of the last paragraph', () => {
+    expect(appendToRichText('<p>One</p><h2>Two</h2><p>Three </p>', '{show.title}')).toBe('<p>One</p><h2>Two</h2><p>Three {show.title}</p>')
+  })
+  it('starts a paragraph when there is none', () => {
+    expect(appendToRichText('', '{show.title}')).toBe('<p>{show.title}</p>')
   })
 })
