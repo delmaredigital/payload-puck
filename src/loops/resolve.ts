@@ -53,10 +53,10 @@ export async function resolveLoops<T extends Data>(data: T, options: ResolveLoop
   const queries = new Map<string, ReturnType<typeof loadRows>>()
 
   const rowsFor = (props: Record<string, unknown>) => {
-    const key = JSON.stringify([props.source, props.preset, props.limit])
+    const key = JSON.stringify([props.source, props.preset, props.limit, props.order])
     let rows = queries.get(key)
     if (!rows) {
-      rows = loadRows({ payload, sources, source: props.source as string, preset: props.preset, limit: props.limit, user, draft, now, ...format })
+      rows = loadRows({ payload, sources, source: props.source as string, preset: props.preset, limit: props.limit, order: props.order, user, draft, now, ...format })
       queries.set(key, rows)
     }
     return rows

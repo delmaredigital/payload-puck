@@ -32,6 +32,10 @@ export interface LoopSourceDefinition {
    * text, textarea, email, number, checkbox, select, radio, date, upload
    * (gives the file's URL, and `.alt` its alt text) and a single
    * relationship (gives the related record's `useAsTitle` value).
+   *
+   * A date gives `{show.startsAt}` (with weekday and time when its picker sets
+   * a time, otherwise the day), `.weekday` (with weekday, no time), and for a
+   * date with a time `.day` (neither) and `.time` (the time alone).
    */
   fields: Record<string, LoopFieldDefinition | true>
   /**

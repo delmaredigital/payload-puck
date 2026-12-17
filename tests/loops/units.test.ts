@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { expandTemplate, fillPlaceholders } from '../../src/loops/expand.js'
 import { enclosingLoopSources } from '../../src/loops/enclosing.js'
 import { appendToRichText } from '../../src/loops/Loop.editor.js'
+import { shuffled } from '../../src/loops/LoopShuffle.js'
 import { mergeLoopLabels } from '../../src/loops/labels.js'
 import { loopsPlugin } from '../../src/loops/plugin.js'
 import { clampLimit, sourcePlaceholders } from '../../src/loops/sources.js'
@@ -101,5 +102,15 @@ describe('appendToRichText', () => {
   })
   it('starts a paragraph when there is none', () => {
     expect(appendToRichText('', '{show.title}')).toBe('<p>{show.title}</p>')
+  })
+})
+
+describe('shuffled', () => {
+  it('keeps every item and does not change the input', () => {
+    const items = [1, 2, 3, 4]
+    const result = shuffled(items, () => 0)
+    expect([...result].sort()).toEqual(items)
+    expect(result).not.toEqual(items)
+    expect(items).toEqual([1, 2, 3, 4])
   })
 })

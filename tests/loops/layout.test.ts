@@ -64,3 +64,32 @@ describe.each([
     expect(children.map((child) => child.querySelector('h3')?.textContent)).toEqual(titles)
   })
 })
+
+describe('random order', () => {
+  const data = page([heading])
+  const loop = (data.content[0].props as { content: { props: Record<string, unknown> }[] }).content[0]
+  loop.props.order = 'random'
+
+  it('writes the natural order into the HTML', () => {
+    const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data }))
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect([...doc.querySelectorAll('h3')].map((element) => element.textContent)).toEqual(titles)
+  })
+
+  it('shuffles in the browser once it has taken over, keeping every record', async () => {
+    const { createRoot } = await import('react-dom/client')
+    const { act } = await import('react')
+    const random = Math.random
+    Math.random = () => 0
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    await act(async () => root.render(createElement(ClientRender as never, { config, data })))
+    const shown = [...container.querySelectorAll('h3')].map((element) => element.textContent)
+    Math.random = random
+    expect([...shown].sort()).toEqual([...titles].sort())
+    expect(shown).not.toEqual(titles)
+    await act(async () => root.unmount())
+  })
+})

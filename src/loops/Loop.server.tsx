@@ -10,8 +10,9 @@
  */
 
 import type { ComponentConfig } from '@puckeditor/core'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { isUnsafeUrl } from './expand.js'
+import { LoopShuffle } from './LoopShuffle.js'
 import { warnOnce } from '../config/merge.js'
 import type { PuckIntegration } from '../config/merge.js'
 
@@ -20,6 +21,8 @@ export interface LoopProps {
   source: string
   preset: string
   limit: number
+  /** `default`, `random`, or `asc:<field>` / `desc:<field>`. Sorting happens on the server, before the cap. */
+  order: string
   /** Shown in place of the records when there are none. Empty shows nothing. */
   emptyText: string
   /** The blocks that show one record. */
@@ -32,6 +35,7 @@ export const loopDefaultProps: LoopProps = {
   source: '',
   preset: 'all',
   limit: 6,
+  order: 'default',
   emptyText: '',
   content: [],
 }
@@ -48,20 +52,22 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
   } as never,
   defaultProps: loopDefaultProps,
-  render: ({ rows, emptyText }) => {
+  render: ({ rows, emptyText, order }) => {
     if (!Array.isArray(rows)) {
       warnOnce('[payload-puck] loops: a Loop rendered without rows. Run resolveLoops() on the page data before rendering it.')
       return <></>
     }
     if (!rows.length) return emptyText ? <p className="puck-loop-empty">{emptyText}</p> : <></>
-    return (
-      <>
-        {rows.map((row, index) => {
-          const Row = row.content as SlotComponent
-          return <Row key={index} as={Bare} />
-        })}
-      </>
-    )
+    const copies = rows.map((row, index) => {
+      const Row = row.content as SlotComponent
+      return (
+        <Fragment key={index}>
+          <Row as={Bare} />
+        </Fragment>
+      )
+    })
+    // Random: the server writes the natural order, the browser shuffles it.
+    return order === 'random' ? <LoopShuffle>{copies}</LoopShuffle> : <>{copies}</>
   },
 }
 

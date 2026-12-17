@@ -8,19 +8,24 @@
  *
  *   GET /api/puck-loops/rows?source=shows&preset=upcoming&limit=6
  *
- * The endpoint answers signed-in users only, reads with their access, never
- * reads drafts and is never cached. The public page does not use it: it gets
+ * and one that lists each source's placeholders and sort fields, read from the
+ * Payload config, as only the server knows which fields are dates:
+ *
+ *   GET /api/puck-loops/fields
+ *
+ * Both answer signed-in users only and are never cached; the first reads with
+ * the user's access and never reads drafts. The public page does not use it: it gets
  * its records from `resolveLoops` while it renders on the server.
  */
 
 import type { Config, Endpoint, Payload, Plugin } from 'payload'
 import { definitionProblems, type LoopSources } from './sources.js'
-import { loadRows, sourceFields, type LoopFormatOptions } from './query.js'
+import { describeLoopSources, loadRows, sourceFields, type LoopFormatOptions } from './query.js'
 
 export interface LoopsPluginOptions extends LoopFormatOptions {
   /** What Loops may read. Nothing else is offered. */
   sources: LoopSources
-  /** Mount the editor's endpoint. Default `true`. */
+  /** Mount the editor's endpoints. Default `true`. */
   endpoint?: boolean
 }
 
@@ -39,6 +44,18 @@ export function readLoopsConfig(payload: Payload): StoredLoopsConfig {
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
+function fieldsEndpoint(): Endpoint {
+  return {
+    path: '/puck-loops/fields',
+    method: 'get',
+    handler: async (req) => {
+      if (!req.user) return Response.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
+      const { sources } = readLoopsConfig(req.payload)
+      return Response.json({ sources: describeLoopSources(req.payload, sources) }, { headers: NO_STORE })
+    },
+  }
+}
+
 function rowsEndpoint(): Endpoint {
   return {
     path: '/puck-loops/rows',
@@ -53,6 +70,7 @@ function rowsEndpoint(): Endpoint {
         source: params.get('source') ?? '',
         preset: params.get('preset'),
         limit: params.get('limit'),
+        order: params.get('order'),
         user: req.user,
         draft: false,
         ...format,
@@ -75,7 +93,7 @@ export function loopsPlugin(options: LoopsPluginOptions): Plugin {
     return {
       ...incoming,
       custom: { ...incoming.custom, [CUSTOM_KEY]: stored },
-      endpoints: [...(incoming.endpoints ?? []), ...(endpoint ? [rowsEndpoint()] : [])],
+      endpoints: [...(incoming.endpoints ?? []), ...(endpoint ? [rowsEndpoint(), fieldsEndpoint()] : [])],
       onInit: async (payload) => {
         // Fields are only flattened once Payload has started: check them here,
         // so a typo fails at start-up rather than on the first page view.

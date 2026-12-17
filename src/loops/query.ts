@@ -33,6 +33,8 @@ export interface LoadRowsOptions extends LoopFormatOptions {
   source: string
   preset?: unknown
   limit?: unknown
+  /** `default`, `random` (shuffled in the browser), or `asc:<field>` / `desc:<field>`. */
+  order?: unknown
   /** `null` for a visitor. Pass the signed-in user only for an editor or a preview. */
   user: TypedUser | null
   /**
@@ -71,6 +73,31 @@ const labelText = (label: unknown, fallback: string): string => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
+/**
+ * How a date is written: `full` with weekday and time, `weekday` without the
+ * time, `day` with neither, `time` alone.
+ */
+export type DateShape = 'full' | 'weekday' | 'day' | 'time'
+
+const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }
+const TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+const SHAPES: Record<DateShape, Intl.DateTimeFormatOptions> = {
+  full: { weekday: 'long', ...DAY, ...TIME },
+  weekday: { weekday: 'long', ...DAY },
+  day: DAY,
+  time: TIME,
+}
+
+export function formatDate(date: Date, shape: DateShape, { locale = 'en-US', timeZone }: LoopFormatOptions = {}): string {
+  return new Intl.DateTimeFormat(locale, { ...SHAPES[shape], ...(timeZone ? { timeZone } : {}) }).format(date)
+}
+
+/** A date field whose picker sets the time as well as the day. */
+function hasTime(field: FlattenedField): boolean {
+  const appearance = String((field.admin as { date?: { pickerAppearance?: string } } | undefined)?.date?.pickerAppearance ?? 'dayOnly')
+  return appearance === 'dayAndTime' || appearance === 'timeOnly'
+}
+
 /** A field's value as text, plus extra values such as an upload's alt text. */
 function formatField(
   payload: Payload,
@@ -96,14 +123,9 @@ function formatField(
     case 'date': {
       const date = new Date(String(value))
       if (Number.isNaN(date.getTime())) return { text: '' }
-      const appearance = String((field.admin as { date?: { pickerAppearance?: string } } | undefined)?.date?.pickerAppearance ?? 'dayOnly')
-      const withTime = /time/i.test(appearance) && appearance !== 'dayOnly'
-      const format = new Intl.DateTimeFormat(locale, {
-        dateStyle: 'medium',
-        ...(withTime ? { timeStyle: 'short' } : {}),
-        ...(timeZone ? { timeZone } : {}),
-      })
-      return { text: format.format(date) }
+      const write = (shape: DateShape) => formatDate(date, shape, { locale, timeZone })
+      if (!hasTime(field)) return { text: write('day'), extra: { weekday: write('weekday') } }
+      return { text: write('full'), extra: { weekday: write('weekday'), day: write('day'), time: write('time') } }
     }
     case 'upload': {
       // Not populated means the reader may not read the file's record.
@@ -137,6 +159,77 @@ function presetQuery(
   return { where: { [dateField]: { less_than: now.toISOString() } }, sort: `-${dateField}` }
 }
 
+const SORTABLE = new Set(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio'])
+
+/**
+ * The fields a Loop may sort a source by: opted-in fields and the date field,
+ * of a type with an order, and without a read rule of their own. Sorting by a
+ * field a visitor may not read would give its values away through the order.
+ */
+export function sortableFields(payload: Payload, slug: string, source: LoopSourceDefinition): Map<string, FlattenedField> {
+  const collection = payload.collections[slug as CollectionSlug]?.config
+  const byName = new Map((collection?.flattenedFields ?? []).map((field) => [field.name, field]))
+  const result = new Map<string, FlattenedField>()
+  for (const name of [...Object.keys(source.fields), ...(source.dateField ? [source.dateField] : [])]) {
+    const field = byName.get(name)
+    if (field && SORTABLE.has(field.type) && !(field as { access?: { read?: unknown } }).access?.read) result.set(name, field)
+  }
+  return result
+}
+
+/** The Payload sort for a Loop's `order`, or `undefined` to keep the preset's. */
+function orderSort(payload: Payload, slug: string, source: LoopSourceDefinition, order: unknown): string | undefined {
+  if (typeof order !== 'string') return undefined
+  const [direction, name] = order.split(':')
+  if ((direction !== 'asc' && direction !== 'desc') || !name) return undefined
+  if (!sortableFields(payload, slug, source).has(name)) return undefined
+  return direction === 'desc' ? `-${name}` : name
+}
+
+/** A placeholder as the editor lists it. `variant` names a date spelling or an upload's alt text. */
+export interface LoopFieldDescription {
+  key: string
+  label: string
+  variant?: 'weekday' | 'day' | 'time' | 'alt' | 'url'
+}
+
+/** A source as the editor needs it: its placeholders and the fields it may be sorted by. */
+export interface LoopSourceDescription {
+  placeholders: LoopFieldDescription[]
+  sortable: { value: string; label: string }[]
+}
+
+const fieldLabel = (source: LoopSourceDefinition, name: string, field: FlattenedField | undefined): string => {
+  const own = source.fields[name]
+  if (own && own !== true && own.label) return own.label
+  return labelText((field as { label?: unknown } | undefined)?.label, name)
+}
+
+/** Every source with its placeholders, date spellings included, read from the Payload config. */
+export function describeLoopSources(payload: Payload, sources: LoopSources): Record<string, LoopSourceDescription> {
+  return Object.fromEntries(
+    Object.entries(sources).map(([slug, source]) => {
+      const token = sourceToken(slug, source)
+      const placeholders: LoopFieldDescription[] = []
+      for (const [name, field] of sourceFields(payload, slug, source)) {
+        const key = `${token}.${name}`
+        const label = fieldLabel(source, name, field)
+        placeholders.push({ key, label })
+        if (field.type === 'upload') placeholders.push({ key: `${key}.alt`, label, variant: 'alt' })
+        if (field.type === 'date') {
+          placeholders.push({ key: `${key}.weekday`, label, variant: 'weekday' })
+          if (hasTime(field)) {
+            placeholders.push({ key: `${key}.day`, label, variant: 'day' }, { key: `${key}.time`, label, variant: 'time' })
+          }
+        }
+      }
+      if (source.link) placeholders.push({ key: `${token}.url`, label: 'URL', variant: 'url' })
+      const sortable = [...sortableFields(payload, slug, source)].map(([name, field]) => ({ value: name, label: fieldLabel(source, name, field) }))
+      return [slug, { placeholders, sortable }]
+    }),
+  )
+}
+
 /** The fields a Loop reads from a source, by name, resolved against the Payload config. */
 export function sourceFields(payload: Payload, slug: string, source: LoopSourceDefinition): Map<string, FlattenedField> {
   const collection = payload.collections[slug as CollectionSlug]?.config
@@ -166,7 +259,8 @@ export async function loadRows(options: LoadRowsOptions): Promise<LoopRow[]> {
   const fields = sourceFields(payload, slug, source)
   const token = sourceToken(slug, source)
   const preset = sourcePresets(source).includes(options.preset as LoopPreset) ? (options.preset as LoopPreset) : 'all'
-  const { where, sort } = presetQuery(source, preset, now)
+  const { where, sort: presetSort } = presetQuery(source, preset, now)
+  const sort = orderSort(payload, slug, source, options.order) ?? presetSort
 
   const collection = payload.collections[slug as CollectionSlug].config
   const hasDrafts = Boolean(collection.versions && typeof collection.versions === 'object' && collection.versions.drafts)

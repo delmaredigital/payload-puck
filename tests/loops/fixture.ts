@@ -14,7 +14,7 @@ export const sources = defineLoopSources({
   shows: {
     label: 'Shows',
     token: 'show',
-    fields: { title: { label: 'Title' }, startsAt: true, image: true, notes: true, venue: true },
+    fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: true, image: true, notes: true, venue: true },
     link: { field: 'slug', prefix: '/shows/' },
     dateField: 'startsAt',
     sort: 'startsAt',
@@ -55,6 +55,7 @@ export async function createFixture(): Promise<Fixture> {
           { name: 'title', type: 'text' },
           { name: 'slug', type: 'text' },
           { name: 'startsAt', type: 'date' },
+          { name: 'doorsOpen', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'image', type: 'upload', relationTo: 'media' },
           { name: 'venue', type: 'text' },
           // Editors only.
@@ -92,7 +93,7 @@ export async function createFixture(): Promise<Fixture> {
   const show = (data: Record<string, unknown>, draft = false) =>
     payload.create({ collection: 'shows', data: { ...data, _status: draft ? 'draft' : 'published' }, draft })
 
-  await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', notes: 'Editor note', internal: 'Internal value' })
+  await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', notes: 'Editor note', internal: 'Internal value', doorsOpen: '2026-06-03T19:30:00.000Z' })
   await show({ title: 'Macbeth', slug: 'macbeth', startsAt: new Date(NOW.getTime() + 5 * DAY).toISOString() })
   await show({ title: 'Othello', slug: 'othello', startsAt: new Date(NOW.getTime() - 3 * DAY).toISOString() })
   await show({ title: 'Lear', slug: 'lear', startsAt: new Date(NOW.getTime() + 9 * DAY).toISOString() })

@@ -52,7 +52,7 @@ describe('public page', () => {
   it('leaves out a field a visitor may not read, and every field that is not opted in', async () => {
     const data = await resolve({})
     const card = (loopIn(data).rows as Row[])[0].content[0].props.content as { props: Record<string, unknown> }[]
-    expect(card[1].props.content).toBe('Jun 3, 2026 · Main <Stage> & Bar ·  · ')
+    expect(card[1].props.content).toBe('June 3, 2026 · Main <Stage> & Bar ·  · ')
     const html = JSON.stringify(data)
     expect(html).not.toContain('Editor note')
     expect(html).not.toContain('Internal value')
@@ -104,6 +104,46 @@ describe('public page', () => {
   })
 })
 
+describe('order', () => {
+  it('sorts on the server, before the cap', async () => {
+    expect(titles(await resolve({ preset: 'all', order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
+    expect(titles(await resolve({ preset: 'all', order: 'desc:title' }))).toEqual(['Tempest', 'Published Title', 'Othello'])
+    expect(titles(await resolve({ preset: 'upcoming', order: 'desc:startsAt' }))).toEqual(['Tempest', 'Lear', 'Macbeth'])
+  })
+
+  it('ignores a field with its own read rule, and one that is not opted in', async () => {
+    const natural = titles(await resolve({ preset: 'all' }))
+    expect(titles(await resolve({ preset: 'all', order: 'desc:notes' }))).toEqual(natural)
+    expect(titles(await resolve({ preset: 'all', order: 'asc:internal' }))).toEqual(natural)
+    expect(titles(await resolve({ preset: 'all', order: 'sideways:title' }))).toEqual(natural)
+  })
+
+  it('leaves random to the browser: the server keeps the natural order', async () => {
+    expect(titles(await resolve({ preset: 'all', order: 'random' }))).toEqual(titles(await resolve({ preset: 'all' })))
+  })
+})
+
+describe('dates', () => {
+  it('writes a day-only date without time, and offers it with a weekday', async () => {
+    const { loadRows } = await import('../../src/loops/query.js')
+    const { sources } = await import('./fixture.js')
+    const [hamlet] = await loadRows({ payload: fixture.payload, sources, source: 'shows', preset: 'upcoming', user: null, now: NOW, locale: 'en-US', timeZone: 'UTC' })
+    expect(hamlet.values['show.startsAt']).toBe('June 3, 2026')
+    expect(hamlet.values['show.startsAt.weekday']).toBe('Wednesday, June 3, 2026')
+    expect(hamlet.values['show.startsAt.time']).toBeUndefined()
+  })
+
+  it('writes a date with a time in all four spellings', async () => {
+    const { loadRows } = await import('../../src/loops/query.js')
+    const { sources } = await import('./fixture.js')
+    const [hamlet] = await loadRows({ payload: fixture.payload, sources, source: 'shows', preset: 'upcoming', user: null, now: NOW, locale: 'en-US', timeZone: 'UTC' })
+    expect(hamlet.values['show.doorsOpen']).toBe('Wednesday, June 3, 2026 at 7:30 PM')
+    expect(hamlet.values['show.doorsOpen.weekday']).toBe('Wednesday, June 3, 2026')
+    expect(hamlet.values['show.doorsOpen.day']).toBe('June 3, 2026')
+    expect(hamlet.values['show.doorsOpen.time']).toBe('7:30 PM')
+  })
+})
+
 describe('preview', () => {
   it('reads with the editor’s access: restricted fields, and drafts when asked', async () => {
     const data = await resolve({}, { user: fixture.editor, draft: true })
@@ -147,6 +187,27 @@ describe('editor endpoint', () => {
     const body = (await response.json()) as Record<string, unknown>
     expect(Object.keys(body).sort()).toEqual(['count', 'sample'])
     expect((body.sample as { values: Record<string, string> }).values['show.title']).toBe('Othello')
+  })
+})
+
+describe('fields endpoint', () => {
+  const call = (user: unknown) => {
+    const found = (fixture.payload.config.endpoints as Endpoint[]).find((item) => item.path === '/puck-loops/fields')!
+    return found.handler({ payload: fixture.payload, user } as unknown as PayloadRequest)
+  }
+
+  it('refuses visitors', async () => {
+    expect((await call(null)).status).toBe(401)
+  })
+
+  it('lists placeholders with their date spellings, and the fields a Loop may sort by', async () => {
+    const response = await call(fixture.editor)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    const { sources } = (await response.json()) as { sources: Record<string, { placeholders: { key: string; variant?: string }[]; sortable: { value: string }[] }> }
+    const keys = sources.shows.placeholders.map(({ key }) => key)
+    expect(keys).toEqual(expect.arrayContaining(['show.title', 'show.startsAt', 'show.startsAt.weekday', 'show.doorsOpen.time', 'show.image.alt', 'show.url']))
+    expect(keys).not.toContain('show.startsAt.time')
+    expect(sources.shows.sortable.map(({ value }) => value)).toEqual(['title', 'startsAt', 'doorsOpen', 'venue'])
   })
 })
 

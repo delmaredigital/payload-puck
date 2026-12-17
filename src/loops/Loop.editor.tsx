@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PuckIntegration } from '../config/merge.js'
 import { enclosingLoopSources } from './enclosing.js'
 import type { LoopRow } from './expand.js'
+import type { LoopSourceDescription } from './query.js'
 import { mergeLoopLabels, type LoopLabelOverrides, type LoopLabels } from './labels.js'
 import { LoopPreviewProvider, useLoopPreviewProps } from './preview.js'
 import {
@@ -56,21 +57,68 @@ const usePuck = createUsePuck()
 
 const muted = { fontSize: 12, color: '#64748b', margin: 0 } as const
 
+/* ------------------------------------------------------- source descriptions */
+
+type Descriptions = Record<string, LoopSourceDescription>
+
+const descriptionRequests = new Map<string, Promise<Descriptions>>()
+
+/**
+ * Each source's placeholders and sort fields, from the server: only the
+ * Payload config knows which fields are dates. Asked once per editor.
+ */
+function loadDescriptions(apiPath: string): Promise<Descriptions> {
+  let request = descriptionRequests.get(apiPath)
+  if (!request) {
+    request = fetch(`${apiPath}/puck-loops/fields`, { credentials: 'include' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(String(response.status))
+        return ((await response.json()) as { sources: Descriptions }).sources
+      })
+      .catch((error: unknown) => {
+        descriptionRequests.delete(apiPath)
+        throw error
+      })
+    descriptionRequests.set(apiPath, request)
+  }
+  return request
+}
+
+function useDescriptions(apiPath: string): Descriptions | null {
+  const [descriptions, setDescriptions] = useState<Descriptions | null>(null)
+  useEffect(() => {
+    let live = true
+    loadDescriptions(apiPath).then((value) => live && setDescriptions(value), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [apiPath])
+  return descriptions
+}
+
 /* ------------------------------------------------------------- insert field */
 
 type Group = { label: string; placeholders: LoopPlaceholder[] }
 
 /** The fields the selected block may use: those of every Loop around it, innermost first. */
-function useAvailableFields(sources: LoopSources): Group[] {
+function useAvailableFields(sources: LoopSources, labels: LoopLabels, apiPath: string): Group[] {
   const id = usePuck((state) => state.selectedItem?.props.id as string | undefined)
   const data = usePuck((state) => state.appState.data)
+  const descriptions = useDescriptions(apiPath)
   return useMemo(() => {
     const around = id ? enclosingLoopSources(data, id) : []
     return around
       .filter((slug) => Object.hasOwn(sources, slug))
       .reverse()
-      .map((slug) => ({ label: sources[slug].label ?? slug, placeholders: sourcePlaceholders(slug, sources[slug]) }))
-  }, [id, data, sources])
+      .map((slug) => {
+        const described = descriptions?.[slug]?.placeholders.map(({ key, label, variant }) => ({
+          key,
+          label: variant && variant !== 'url' ? `${label} – ${labels.variants[variant]}` : variant === 'url' ? labels.variants.url : label,
+        }))
+        // Until the server has answered: the fields as the definition lists them.
+        return { label: sources[slug].label ?? slug, placeholders: described ?? sourcePlaceholders(slug, sources[slug]) }
+      })
+  }, [id, data, sources, descriptions, labels])
 }
 
 type FieldTypeProps = {
@@ -120,9 +168,9 @@ function InsertFieldButton({ groups, labels, onInsert }: { groups: Group[]; labe
 }
 
 /** Puck's own text input, plus the button when the block sits inside a Loop. */
-function makeFieldWithInsert(sources: LoopSources, labels: LoopLabels) {
+function makeFieldWithInsert(sources: LoopSources, labels: LoopLabels, apiPath: string) {
   return function FieldWithInsert({ children, value, onChange, readOnly }: FieldTypeProps) {
-    const groups = useAvailableFields(sources)
+    const groups = useAvailableFields(sources, labels, apiPath)
     const box = useRef<HTMLDivElement>(null)
     if (!groups.length || readOnly) return <>{children}</>
 
@@ -157,9 +205,9 @@ export function appendToRichText(html: string, text: string): string {
 }
 
 /** Puck's own rich text editor, plus the button when the block sits inside a Loop. */
-function makeRichTextWithInsert(sources: LoopSources, labels: LoopLabels) {
+function makeRichTextWithInsert(sources: LoopSources, labels: LoopLabels, apiPath: string) {
   return function RichTextWithInsert({ children, value, onChange, readOnly }: FieldTypeProps) {
-    const groups = useAvailableFields(sources)
+    const groups = useAvailableFields(sources, labels, apiPath)
     // Only HTML can take a placeholder; a field stored as JSON is left alone.
     if (!groups.length || readOnly || (value !== undefined && value !== null && typeof value !== 'string')) return <>{children}</>
     return (
@@ -176,13 +224,13 @@ function makeRichTextWithInsert(sources: LoopSources, labels: LoopLabels) {
 type Preview = { state: 'idle' | 'loading' | 'failed' } | { state: 'done'; count: number; sample: LoopRow | null }
 
 /** How many records the page will show and the first of them, read with the editor's own access. */
-function useLoopPreview(apiPath: string, source: string, preset: string, limit: number): Preview {
+function useLoopPreview(apiPath: string, source: string, preset: string, limit: number, order: string): Preview {
   const [preview, setPreview] = useState<Preview>({ state: 'idle' })
   useEffect(() => {
     if (!source) return setPreview({ state: 'idle' })
     const controller = new AbortController()
     setPreview({ state: 'loading' })
-    const query = new URLSearchParams({ source, preset, limit: String(limit) })
+    const query = new URLSearchParams({ source, preset, limit: String(limit), order })
     fetch(`${apiPath}/puck-loops/rows?${query}`, { credentials: 'include', signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status))
@@ -193,14 +241,15 @@ function useLoopPreview(apiPath: string, source: string, preset: string, limit: 
         if (!controller.signal.aborted) setPreview({ state: 'failed' })
       })
     return () => controller.abort()
-  }, [apiPath, source, preset, limit])
+  }, [apiPath, source, preset, limit, order])
   return preview
 }
 
 function LoopCanvas({ props, sources, labels, apiPath }: { props: LoopProps; sources: LoopSources; labels: LoopLabels; apiPath: string }) {
   const Content = props.content as Slot
   const source = Object.hasOwn(sources, props.source) ? sources[props.source] : undefined
-  const preview = useLoopPreview(apiPath, source ? props.source : '', props.preset, props.limit)
+  // Random shows the first record; the page shuffles in the visitor's browser.
+  const preview = useLoopPreview(apiPath, source ? props.source : '', props.preset, props.limit, props.order ?? 'default')
   const sample = preview.state === 'done' ? preview.sample : null
   const selectedId = usePuck((state) => state.selectedItem?.props.id)
   const frame = useMemo(
@@ -258,6 +307,14 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       options: (['all', 'upcoming', 'past'] as const).map((value) => ({ label: labels.presets[value], value })),
     },
     limit: { type: 'number', label: labels.limit, min: 1 },
+    order: {
+      type: 'select',
+      label: labels.order,
+      options: [
+        { label: labels.orderDefault, value: 'default' },
+        { label: labels.orderRandom, value: 'random' },
+      ],
+    },
     emptyText: { type: 'text', label: labels.emptyText },
     content: { type: 'slot' },
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
@@ -267,12 +324,20 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
     label: labels.loop,
     fields: baseFields,
     defaultProps: { ...loopDefaultProps, source: slugs[0] ?? '', limit: DEFAULT_LIMIT },
-    resolveFields: (data) => {
+    resolveFields: async (data) => {
       const slug = data.props.source
       const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
       const presets = source ? sourcePresets(source) : ['all']
+      const sortable = source ? ((await loadDescriptions(apiPath).catch(() => null))?.[slug]?.sortable ?? []) : []
+      const orderOptions = [
+        { label: labels.orderDefault, value: 'default' },
+        { label: labels.orderRandom, value: 'random' },
+        ...sortable.map(({ value, label }) => ({ label: labels.orderAsc.replace('{field}', label), value: `asc:${value}` })),
+        ...sortable.map(({ value, label }) => ({ label: labels.orderDesc.replace('{field}', label), value: `desc:${value}` })),
+      ]
       return {
         ...baseFields,
+        order: { ...(baseFields.order as object), options: orderOptions },
         preset: { ...(baseFields.preset as object), options: presets.map((value) => ({ label: labels.presets[value as 'all'], value })) },
         limit: { ...(baseFields.limit as object), max: source ? sourceCap(source) : undefined },
       } as unknown as Fields<LoopProps>
@@ -306,8 +371,8 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
     render: (props) => <LoopImageCanvas {...props} />,
   }
 
-  const FieldWithInsert = makeFieldWithInsert(sources, labels)
-  const RichTextWithInsert = makeRichTextWithInsert(sources, labels)
+  const FieldWithInsert = makeFieldWithInsert(sources, labels, apiPath)
+  const RichTextWithInsert = makeRichTextWithInsert(sources, labels, apiPath)
   const insertFieldPlugin: Plugin = {
     name: 'payload-puck-loops-insert-field',
     overrides: {
