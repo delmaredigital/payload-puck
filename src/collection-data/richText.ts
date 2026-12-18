@@ -30,7 +30,8 @@ export const hasRecordNodes = (html: string) => html.includes('data-collection-'
  */
 export const MAX_FILLED = 1_000_000
 
-const rooms = new WeakMap<object, { room: number }>()
+// Per row: what it may still add, and each whole field sanitized once.
+const rooms = new WeakMap<object, { room: number; sanitized: Map<string, string> }>()
 
 /**
  * Stored rich text with its record nodes filled from one row. Unknown or
@@ -39,9 +40,9 @@ const rooms = new WeakMap<object, { room: number }>()
  */
 export function fillRichText(html: string, values: Readonly<Record<string, string>>): string {
   let budget = rooms.get(values)
-  if (!budget) rooms.set(values, budget = { room: MAX_FILLED })
+  if (!budget) rooms.set(values, budget = { room: MAX_FILLED, sanitized: new Map() })
   const left = budget
-  const sanitized = new Map<string, string>()
+  const { sanitized } = budget
   const spend = (text: string) => {
     if (text.length > left.room) {
       left.room = 0
@@ -51,6 +52,7 @@ export function fillRichText(html: string, values: Readonly<Record<string, strin
     return text
   }
   const text = (key: string) => {
+    if (!left.room) return ''
     const raw = value(values, key)
     // Escaping only lengthens it: skip the work when it cannot fit.
     return spend(raw.length > left.room ? raw : escapeHtmlText(raw))
@@ -64,7 +66,7 @@ export function fillRichText(html: string, values: Readonly<Record<string, strin
       }
       const block = tag === 'div' ? attribute(attributes, 'data-collection-html') : undefined
       if (block !== undefined) {
-        if (!COLLECTION_FIELD_KEY.test(block)) return ''
+        if (!COLLECTION_FIELD_KEY.test(block) || !left.room) return ''
         let html = sanitized.get(block)
         if (html === undefined) sanitized.set(block, html = sanitizeRichTextHtml(value(values, htmlKey(block))))
         return spend(html)
