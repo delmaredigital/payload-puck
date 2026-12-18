@@ -176,6 +176,44 @@ describe('presets of the source', () => {
   })
 })
 
+describe('limits', () => {
+  type LoopNode = { type: string; props: Record<string, unknown> }
+
+  const heading = (id: string) => ({ type: 'Heading', props: { id, text: '{show.title}', level: 'h3' } })
+  const loop = (id: string, content: unknown[]) => ({ type: 'Loop', props: { id, source: 'shows', preset: 'all', limit: 6, emptyText: '', content } })
+  /** `levels` Loops inside each other, the innermost holding a heading. */
+  const nested = (levels: number): LoopNode => (levels === 1 ? loop('l1', [heading('h')]) : loop(`l${levels}`, [nested(levels - 1)]))
+  const page = (...content: unknown[]) => ({ root: { props: {} }, content, zones: {} }) as unknown as Data
+  const run = (data: Data) => resolveLoops(data, { payload: fixture.payload, now: NOW })
+  const rowsOf = (node: LoopNode) => node.props.rows as Row[]
+
+  it('fills a Loop inside a Loop once per outer record', async () => {
+    const data = await run(page(nested(2)))
+    const outer = data.content[0] as unknown as LoopNode
+    expect(rowsOf(outer)).toHaveLength(3)
+    for (const row of rowsOf(outer)) expect(rowsOf(row.content[0] as LoopNode)).toHaveLength(3)
+  })
+
+  it('shows no records in a Loop nested deeper than the limit', async () => {
+    const data = await run(page(nested(4)))
+    let node = data.content[0] as unknown as LoopNode
+    for (let depth = 0; depth < 3; depth += 1) {
+      expect(rowsOf(node)).toHaveLength(3)
+      node = rowsOf(node)[0].content[0] as LoopNode
+    }
+    expect(rowsOf(node)).toEqual([])
+  })
+
+  it('adds at most MAX_LOOP_BLOCKS blocks to a page, keeping the first Loops’ records', async () => {
+    // 3 records × 4000 blocks is more than 10 000: the first Loop gets two, the second none.
+    const big = (id: string) => loop(id, Array.from({ length: 4000 }, (_, index) => heading(`${id}-${index}`)))
+    const data = await run(page(big('a'), big('b')))
+    const [first, second] = data.content as unknown as LoopNode[]
+    expect(rowsOf(first)).toHaveLength(2)
+    expect(rowsOf(second)).toEqual([])
+  })
+})
+
 describe('related records', () => {
   const stages = async (options: { user?: typeof fixture.editor | null; draft?: boolean; preset?: string } = {}) => {
     const { loadRows } = await import('../../src/loops/query.js')

@@ -188,6 +188,8 @@ Editors pick a filter from presets: "All", the only built-in one, plus those the
 
 With **Show more** on, the page holds every record up to the source's `maxRecords` and shows the Loop's maximum of them, plus a button (its text set in the editor, `Show more` by default) that shows that many more per click. The button is one more item after the records, either **as text**, at its own size, or **as a card**, a cell as large as a record's (it holds an invisible copy of the next one) with the button in its middle. The editor shows it the same way next to the Loop. Like the random order this happens in the visitor's browser, so the page stays one cached HTML; the button has the classes of a Button block of the variant chosen under **Button style** (Default, Outline, Link, ...), so it looks like the page's other buttons; a site with buttons of its own can style `.puck-loop-more` and its cell `.puck-loop-more-cell`.
 
+Loops may sit inside each other, three deep at most (`MAX_LOOP_DEPTH`): a Loop inside three others shows no records. As every Loop multiplies the blocks inside it, all Loops of a page together add at most 10 000 blocks (`MAX_LOOP_BLOCKS`); a Loop that would add more shows only the records that fit, the first Loops of the page first.
+
 Nothing is offered by default. List each collection and field a Loop may read, once, and share it:
 
 ```ts
