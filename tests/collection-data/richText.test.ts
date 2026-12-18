@@ -14,7 +14,7 @@ import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { planCollectionData } from '../../src/collection-data/expand.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
 import { describeCollectionSources, loadRows, sourceFields } from '../../src/collection-data/query.js'
-import { fillRichText, htmlToText } from '../../src/collection-data/richText.js'
+import { fillRichText, htmlToText, MAX_FILLED } from '../../src/collection-data/richText.js'
 import { baseConfig, extendConfig } from '../../src/config/index.js'
 import { PageRenderer } from '../../src/render/index.js'
 
@@ -51,6 +51,14 @@ describe('filling rich text', () => {
 
   it('sanitizes the rest of the stored markup', () => {
     expect(fillRichText(`<p onmouseover="x()">${inline('show.body')}</p><iframe src="//evil"></iframe>`, values)).toBe('<p>Long story</p>')
+  })
+
+  it('stops filling once a row has filled its share, across blocks', () => {
+    const big = { 'show.title': 'x'.repeat(MAX_FILLED / 4), 'html:show.body': '<p>' + 'y'.repeat(MAX_FILLED / 4) + '</p>' }
+    const template = inline('show.title') + inline('show.title') + block('show.body') + block('show.body')
+    // Four fit; the fifth and later do not, in this block or the next.
+    expect(fillRichText(template + inline('show.title'), big).length).toBeLessThanOrEqual(MAX_FILLED + 100)
+    expect(fillRichText(template, big)).toBe('')
   })
 
   it('reads rich text as plain text with entities decoded', () => {
@@ -107,6 +115,14 @@ const sources = defineCollectionSources({
   },
 })
 
+const linkedSources = defineCollectionSources({
+  posts: {
+    token: 'post',
+    fields: { cover: true, body: { html: toHtml } },
+    presets: { opening: { where: { title: { equals: 'Opening night' } } } },
+  },
+})
+
 let payload: Payload
 let user: TypedUser
 
@@ -129,6 +145,7 @@ beforeAll(async () => {
             // Editors only: a visitor's converter must never see it.
             { name: 'secret', type: 'richText', editor, access: { read: ({ req }) => Boolean(req.user) } },
             { name: 'plain', type: 'richText', editor },
+            { name: 'cover', type: 'relationship', relationTo: 'users' },
           ],
         },
       ],
@@ -167,6 +184,26 @@ describe('Payload richText fields', () => {
 
     const [editorRow] = await loadRows({ payload, sources, source: 'posts', user })
     expect(editorRow.values['html:post.secret']).toBe('<p>Cast list</p>')
+  })
+
+  it('reads rich text again unpopulated, with the reader\'s access', async () => {
+    const find = vi.spyOn(payload, 'find')
+    try {
+      await loadRows({ payload, sources, source: 'posts', user: null })
+      // No upload or relationship field: one read, at depth 0.
+      expect(find).toHaveBeenCalledOnce()
+      expect(find.mock.calls[0][0]).toMatchObject({ depth: 0, overrideAccess: false, select: { title: true, body: true } })
+      find.mockClear()
+      await loadRows({ payload, sources: linkedSources, source: 'posts', preset: 'opening', user: null })
+      const [main, rich] = find.mock.calls.map(([options]) => options as Record<string, unknown>)
+      expect(main).toMatchObject({ depth: 1 })
+      expect(main.select).not.toHaveProperty('body')
+      // The same conditions again, so a record unpublished in between is not converted.
+      expect(rich).toMatchObject({ depth: 0, overrideAccess: false, user: null, draft: false, select: { body: true } })
+      expect(JSON.stringify(rich.where)).toContain('"title":{"equals":"Opening night"}')
+    } finally {
+      find.mockRestore()
+    }
   })
 
   it('leaves a field empty when the converter fails, and logs it', async () => {

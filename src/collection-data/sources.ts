@@ -41,8 +41,10 @@ export interface CollectionField {
   /**
    * Required for a `richText` field: turns its stored value into HTML, such
    * as Lexical's `convertLexicalToHTML({ data: value })`. Called on the server
-   * only for a value the reader may read, with the reader's `user`: anything
-   * it loads itself (links, uploads) must respect that user. The result is
+   * only for a value the reader may read, with the reader's `user`. The value
+   * is unpopulated (depth 0): linked records are ids. A converter that shows
+   * one loads it itself with `overrideAccess: false`, `user` and `draft`, and
+   * outside a draft preview shows only a published one. The result is
    * sanitized. Editors can place it whole in a Rich Text block, or as plain
    * text anywhere.
    */
