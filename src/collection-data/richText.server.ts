@@ -1,6 +1,6 @@
 /** Turning a list's richText fields into values. Server only. */
 
-import type { CollectionSlug, FlattenedField, Payload, TypedUser } from 'payload'
+import type { Payload, TypedUser } from 'payload'
 import type { CollectionRow } from './expand.js'
 import type { CollectionSource } from './sources.js'
 import { sanitizeRichTextHtml } from '../sanitize/html.js'
@@ -18,43 +18,31 @@ interface Context {
  * Adds each richText field's values to its row: `token.field` as plain text,
  * and `html:token.field` as sanitized HTML.
  *
- * The fields are read again at depth 0, with the reader's access, so the
- * converter gets ids where the stored value links other records: Payload
- * would populate them without the list's "published only" rule. A converter
- * that shows a linked record loads it itself, with `user` and `draft`. It runs
- * only for a value Payload returned, so never for a field the reader may not
- * read. A converter that fails leaves the field empty and is logged.
+ * `read` gives the rows' documents with the rich text fields unpopulated
+ * (depth 0), under the list's own conditions and the reader's access: Payload
+ * would otherwise populate linked records without the list's "published only"
+ * rule. A converter that shows a linked record loads it itself, with `user`
+ * and `draft`. It runs only for a value Payload returned, so never for a
+ * field the reader may not read, or a record no longer listed. A converter
+ * that fails leaves the field empty and is logged.
  */
 export async function fillRecordHtml(
   rows: CollectionRow[],
-  slug: string,
-  fields: Map<string, FlattenedField>,
+  names: string[],
   source: CollectionSource,
   token: string,
+  read: () => Promise<Record<string, unknown>[]>,
   context: Context,
 ): Promise<void> {
-  const rich = [...fields].filter(([, field]) => field.type === 'richText').map(([name]) => name)
-  if (!rich.length || !rows.length) return
+  if (!names.length || !rows.length) return
   for (const row of rows) {
-    for (const name of rich) {
+    for (const name of names) {
       row.values[`${token}.${name}`] = ''
       row.values[htmlKey(`${token}.${name}`)] = ''
     }
   }
-  const { docs } = await context.payload.find({
-    collection: slug as CollectionSlug,
-    overrideAccess: false,
-    user: context.user,
-    draft: context.draft,
-    locale: context.locale as never,
-    where: { id: { in: rows.map(({ id }) => id) } },
-    select: Object.fromEntries(rich.map((name) => [name, true])) as never,
-    depth: 0,
-    limit: rows.length,
-    pagination: false,
-  })
-  const byId = new Map(docs.map((doc) => [String((doc as { id: unknown }).id), doc as Record<string, unknown>]))
-  await Promise.all(rows.flatMap((row) => rich.map(async (name) => {
+  const byId = new Map((await read()).map((doc) => [String(doc.id), doc]))
+  await Promise.all(rows.flatMap((row) => names.map(async (name) => {
     const key = `${token}.${name}`
     const value = byId.get(row.id)?.[name]
     if (value === null || value === undefined || value === '') return

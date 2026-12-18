@@ -39,7 +39,6 @@ const GUARDED_FILES = [
   'ai/tools/index.ts',
   'views/PuckEditorView.tsx',
   'collection-data/query.ts',
-  'collection-data/richText.server.ts',
 ]
 
 /**

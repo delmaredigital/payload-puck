@@ -397,9 +397,13 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
 
   const select: Record<string, true> = {}
   const populate: Record<string, Record<string, true>> = {}
+  // Rich text must reach its converter unpopulated (see fillRecordHtml). With
+  // nothing else to populate, read everything at depth 0; otherwise read rich
+  // text again, unpopulated, under the same conditions.
+  const linked = [...fields.values()].some((field) => field.type === 'upload' || field.type === 'relationship')
+  const richText = [...fields].filter(([, field]) => field.type === 'richText').map(([name]) => name)
   for (const [name, field] of fields) {
-    // Read again, unpopulated, by fillRecordHtml.
-    if (field.type !== 'richText') select[name] = true
+    if (field.type !== 'richText' || !linked) select[name] = true
     if ((field.type !== 'upload' && field.type !== 'relationship') || typeof field.relationTo !== 'string') continue
     const related = payload.collections[field.relationTo].config
     // Request status explicitly even if the site's defaultPopulate omits it.
@@ -426,7 +430,7 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
     ...(sort ? { sort } : {}),
     select: select as never,
     limit: clampLimit(options.limit, source),
-    depth: 1,
+    depth: linked ? 1 : 0,
   })
 
   let result: Awaited<ReturnType<typeof find>>
@@ -452,7 +456,24 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
     }
     return { id: String(record.id), values }
   })
-  await fillRecordHtml(rows, slug, fields, source, token, {
+  const readRichText = async (): Promise<Record<string, unknown>[]> => {
+    if (!richText.length || !rows.length) return []
+    if (!linked) return result.docs as Record<string, unknown>[]
+    const again = await payload.find({
+      collection: slug as CollectionSlug,
+      overrideAccess: false,
+      user,
+      draft,
+      locale: options.contentLocale as never,
+      where: { and: [...conditions, { id: { in: rows.map(({ id }) => id) } }] },
+      select: Object.fromEntries(richText.map((name) => [name, true])) as never,
+      depth: 0,
+      limit: rows.length,
+      pagination: false,
+    })
+    return again.docs as Record<string, unknown>[]
+  }
+  await fillRecordHtml(rows, richText, source, token, readRichText, {
     payload, user, draft, locale: options.contentLocale,
   })
   return rows

@@ -115,6 +115,14 @@ const sources = defineCollectionSources({
   },
 })
 
+const linkedSources = defineCollectionSources({
+  posts: {
+    token: 'post',
+    fields: { cover: true, body: { html: toHtml } },
+    presets: { opening: { where: { title: { equals: 'Opening night' } } } },
+  },
+})
+
 let payload: Payload
 let user: TypedUser
 
@@ -137,6 +145,7 @@ beforeAll(async () => {
             // Editors only: a visitor's converter must never see it.
             { name: 'secret', type: 'richText', editor, access: { read: ({ req }) => Boolean(req.user) } },
             { name: 'plain', type: 'richText', editor },
+            { name: 'cover', type: 'relationship', relationTo: 'users' },
           ],
         },
       ],
@@ -181,9 +190,17 @@ describe('Payload richText fields', () => {
     const find = vi.spyOn(payload, 'find')
     try {
       await loadRows({ payload, sources, source: 'posts', user: null })
+      // No upload or relationship field: one read, at depth 0.
+      expect(find).toHaveBeenCalledOnce()
+      expect(find.mock.calls[0][0]).toMatchObject({ depth: 0, overrideAccess: false, select: { title: true, body: true } })
+      find.mockClear()
+      await loadRows({ payload, sources: linkedSources, source: 'posts', preset: 'opening', user: null })
       const [main, rich] = find.mock.calls.map(([options]) => options as Record<string, unknown>)
+      expect(main).toMatchObject({ depth: 1 })
       expect(main.select).not.toHaveProperty('body')
-      expect(rich).toMatchObject({ depth: 0, overrideAccess: false, user: null, draft: false, select: { body: true, secret: true } })
+      // The same conditions again, so a record unpublished in between is not converted.
+      expect(rich).toMatchObject({ depth: 0, overrideAccess: false, user: null, draft: false, select: { body: true } })
+      expect(JSON.stringify(rich.where)).toContain('"title":{"equals":"Opening night"}')
     } finally {
       find.mockRestore()
     }
