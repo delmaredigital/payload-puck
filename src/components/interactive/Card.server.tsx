@@ -6,6 +6,7 @@
  * Safe for use in server components.
  */
 
+import { cardBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   shadowMap,
@@ -72,6 +73,7 @@ const defaultProps: CardProps = {
 }
 
 export const CardConfig: ComponentConfig<CardProps> = {
+  collectionBindings: cardBindings,
   label: 'Card',
   defaultProps,
   render: ({ image, heading, text, link, openInNewTab, shadow, background, dimensions, alignment, margin, border, transform, animation, contentPadding }) => {

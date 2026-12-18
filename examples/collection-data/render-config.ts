@@ -1,4 +1,4 @@
 import { baseConfig, extendConfig } from '@delmaredigital/payload-puck/config'
-import { loopsPuck } from '@delmaredigital/payload-puck/loops'
+import { collectionDataPuck } from '@delmaredigital/payload-puck/collection-data/config'
 
-export const renderConfig = extendConfig({ base: baseConfig, integrations: [loopsPuck()] })
+export const renderConfig = extendConfig({ base: baseConfig, integrations: [collectionDataPuck()] })

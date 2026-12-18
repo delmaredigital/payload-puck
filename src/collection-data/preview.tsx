@@ -1,168 +1,176 @@
 'use client'
 
-/**
- * Filling placeholders in the editor's canvas.
- *
- * A Loop in the canvas shows its blocks once, editable, filled with the
- * first record it would show. The Loop provides that record through context;
- * `withLoopPreview` wraps each block's render so the strings it receives have
- * their placeholders filled. The block's saved props keep the placeholders: the
- * sidebar shows `{show.title}`, the canvas shows "Hamlet".
- *
- * Rich text is the exception. Puck hands a block its rich text as a live
- * inline editor, not as HTML, and filling that editor's value would save the
- * filled text. So while such a block is not selected, the canvas shows its
- * filled HTML instead of the editor; once it is selected, Puck's editor is
- * back, with the placeholders.
- */
+import { createContext, createElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import type { ComponentConfig, Config, CustomField } from '@puckeditor/core'
+import { createUsePuck } from '@puckeditor/core'
+import { overlayColors } from '../editor/overlayColors.js'
+import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
+import { bindProps, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
+import type { CollectionBindings } from '../config/bindings.js'
+import type { CollectionLabels } from './labels.js'
+import type { CollectionSourceDescription } from './query.js'
 
-import type { ComponentConfig, Config } from '@puckeditor/core'
-import parse from 'html-react-parser'
-import { createContext, createElement, Fragment, isValidElement, useContext, useMemo, type ReactElement, type ReactNode } from 'react'
-import { sanitizeRichTextHtml } from '../sanitize/html.js'
-import { fillPlaceholders } from './expand.js'
-
-/** One Loop around a block: its token and the record it previews. */
-export interface LoopPreviewFrame {
-  token: string
-  values: Record<string, string>
+export type Descriptions = Record<string, CollectionSourceDescription>
+export interface EditorOptions {
+  url: string
+  labels: CollectionLabels
+  contentLocale?: string
+  describe: () => Promise<Descriptions>
 }
 
-const LoopPreviewContext = createContext<readonly LoopPreviewFrame[]>([])
-
-/** The id of the block selected in the editor, so its rich text stays editable. */
-const SelectedBlockContext = createContext<unknown>(undefined)
-
-/**
- * Makes `frame` the record the blocks inside preview, on top of any outer
- * Loop's. `selectedId` is the block selected in the editor, if any.
- */
-export function LoopPreviewProvider({ frame, selectedId, children }: { frame: LoopPreviewFrame | null; selectedId?: unknown; children: ReactNode }) {
-  const outer = useContext(LoopPreviewContext)
-  const frames = useMemo(() => (frame ? [...outer, frame] : outer), [outer, frame])
-  return (
-    <LoopPreviewContext.Provider value={frames}>
-      <SelectedBlockContext.Provider value={selectedId}>{children}</SelectedBlockContext.Provider>
-    </LoopPreviewContext.Provider>
-  )
+async function requestRows(options: EditorOptions, queries: CollectionQuery[], as: 'editor' | 'visitor', signal: AbortSignal, locale?: string) {
+  if (!queries.length) return []
+  const response = await fetch(options.url + '/rows', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ queries, as, contentLocale: options.contentLocale ?? locale }),
+    signal,
+  })
+  if (!response.ok) throw new Error(options.labels.loadFailed)
+  const { rows } = await response.json() as { rows: CollectionRow[][] }
+  if (!Array.isArray(rows) || rows.length !== queries.length || !rows.every(Array.isArray)) throw new Error(options.labels.loadFailed)
+  return rows
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype && !isValidElement(value)
+const usePuck = createUsePuck()
+const Sample = createContext<CollectionRow | null | undefined>(undefined)
 
-/** `props` with every placeholder of the given Loops filled. Unchanged parts keep their identity. */
-export function fillProps<T>(props: T, frames: readonly LoopPreviewFrame[]): T {
-  if (!frames.length) return props
-  const walk = (value: unknown): unknown => {
-    if (typeof value === 'string') {
-      let text = value
-      // Innermost Loop first: its record is the one the block is about.
-      for (let index = frames.length - 1; index >= 0; index -= 1) {
-        text = fillPlaceholders(text, frames[index].token, frames[index].values)
-      }
-      return text
+/** Puck already tracks the parent chain. Avoid scanning every block for every field. */
+export function useSource(name: string, options: EditorOptions) {
+  const slug = usePuck((state) => {
+    const selected = state.selectedItem
+    if (!selected || !state.config.components[selected.type]?.collectionBindings?.[name]) return ''
+    let parent = state.getParentById(selected.props.id)
+    while (parent) {
+      if (parent.type === 'CollectionList') return String(parent.props.source ?? '')
+      parent = state.getParentById(parent.props.id)
     }
-    if (Array.isArray(value)) {
-      const next = value.map(walk)
-      return next.some((item, index) => item !== value[index]) ? next : value
-    }
-    if (isPlainObject(value)) {
-      let changed = false
-      const next: Record<string, unknown> = {}
-      for (const [key, item] of Object.entries(value)) {
-        // Puck's own context and block ids are never content.
-        next[key] = key === 'puck' || key === 'id' ? item : walk(item)
-        if (next[key] !== item) changed = true
-      }
-      return changed ? next : value
-    }
-    return value
+    return ''
+  })
+  const [sources, setSources] = useState<Descriptions>()
+  useEffect(() => {
+    if (!slug) return
+    let active = true
+    options.describe().then((value) => { if (active) setSources(value) }, () => {})
+    return () => { active = false }
+  }, [slug, options])
+  return sources && Object.hasOwn(sources, slug) ? sources[slug] : undefined
+}
+
+export const selectStyle = {
+  width: '100%', minWidth: 0, padding: '8px 10px', fontSize: 14, fontFamily: 'inherit',
+  borderRadius: 4, border: '1px solid var(--theme-elevation-200, #ddd)',
+  color: overlayColors.text, backgroundColor: overlayColors.inputBackground, cursor: 'pointer',
+}
+
+type MediaRender = CustomField<unknown>['render']
+
+// Keep component and field identities stable across editor config rebuilds.
+const mediaRenders = new WeakMap<EditorOptions, WeakMap<MediaRender, MediaRender>>()
+const blockRenders = new WeakMap<CollectionBindings, WeakMap<ComponentConfig['render'], ComponentConfig['render']>>()
+
+function wrapMedia(render: MediaRender, options: EditorOptions): MediaRender {
+  let cache = mediaRenders.get(options)
+  if (!cache) mediaRenders.set(options, cache = new WeakMap())
+  const cached = cache.get(render)
+  if (cached) return cached
+  const wrapped: MediaRender = function RecordMedia(props) {
+    const source = useSource(props.name, options)
+    const images = source?.placeholders.filter((field) => field.variant === 'alt') ?? []
+    const selected = (props.value as { collectionField?: string } | null)?.collectionField
+    if (!images.length && !selected) return createElement(render, props)
+    return <>
+      {!selected && createElement(render, props)}
+      <label style={{ display: 'grid', gap: 8, marginTop: 6, fontSize: 14, fontWeight: 600 }}>
+        {props.field.label ?? 'Image'} · {options.labels.fromRecord}
+        <select value={selected ?? ''} disabled={props.readOnly} style={selectStyle}
+          onChange={(e) => props.onChange(e.target.value ? { collectionField: e.target.value } : null)}>
+          <option value="">{options.labels.fixedImage}</option>
+          {selected && !images.some(({ key }) => key === selected + '.alt') &&
+            <option value={selected} disabled>{selected}</option>}
+          {images.map(({ key, label }) => <option key={key} value={key.slice(0, -4)}>{label}</option>)}
+        </select>
+      </label>
+    </>
   }
-  return walk(props) as T
+  cache.set(render, wrapped)
+  return wrapped
 }
 
-/** A block's props with the placeholders of the Loops around it filled. */
-export function useLoopPreviewProps<T>(props: T): T {
-  const frames = useContext(LoopPreviewContext)
-  return useMemo(() => fillProps(props, frames), [props, frames])
-}
-
-/**
- * The HTML in a rich text prop as Puck's editor hands it over: its inline
- * editor carries it as `value`, its read-only view as `content`, each with the
- * richtext `field`. `undefined` for anything else.
- */
-export function richTextHtml(value: unknown): string | undefined {
-  if (!isValidElement(value)) return undefined
-  const props = value.props as { value?: unknown; content?: unknown; field?: { type?: unknown }; children?: unknown }
-  // Puck's client Render (the editor's Preview) wraps the read-only view in a Suspense.
-  if (props.field === undefined && isValidElement(props.children)) return richTextHtml(props.children)
-  if (props.field?.type !== 'richtext') return undefined
-  const html = typeof props.value === 'string' ? props.value : props.content
-  return typeof html === 'string' ? html : undefined
-}
-
-/** Rich text props with placeholders, shown filled and read-only. Other props as they are. */
-export function fillRichText<T extends Record<string, unknown>>(props: T, frames: readonly LoopPreviewFrame[]): T {
-  let next: Record<string, unknown> | undefined
-  for (const [key, value] of Object.entries(props)) {
-    const html = richTextHtml(value)
-    if (html === undefined || !html.includes('{')) continue
-    const filled = fillProps(html, frames)
-    if (filled === html) continue
-    next ??= { ...props }
-    // The HTML's own elements, without a wrapper, as the RichText block renders stored HTML.
-    next[key] = createElement(Fragment, null, parse(sanitizeRichTextHtml(filled))) as ReactElement
-  }
-  return (next ?? props) as T
-}
-
-/** A block inside a Loop: strings filled, and rich text filled while the block is not selected. */
-function FilledInLoop({ render, props, frames }: { render: (props: Record<string, unknown>) => ReactNode; props: Record<string, unknown>; frames: readonly LoopPreviewFrame[] }) {
-  const selected = useContext(SelectedBlockContext)
-  const filled = useMemo(() => {
-    const strings = fillProps(props, frames)
-    return selected === props.id ? strings : fillRichText(strings, frames)
-  }, [props, frames, selected])
-  return createElement(render, filled)
-}
-
-type Render = ComponentConfig['render']
-
-const wrapped = new WeakMap<Render, Render>()
-
-function wrapRender(render: Render): Render {
-  let result = wrapped.get(render)
-  if (!result) {
-    const Original = render as (props: Record<string, unknown>) => ReactNode
-    const Filled = (props: Record<string, unknown>) => {
-      const frames = useContext(LoopPreviewContext)
-      // Outside a Loop nothing changes.
-      if (!frames.length) return createElement(Original, props)
-      return createElement(FilledInLoop, { render: Original, props, frames })
+function wrapComponent(component: ComponentConfig, options: EditorOptions): ComponentConfig {
+  const bindings = component.collectionBindings
+  if (!bindings) return component
+  const fields = { ...component.fields }
+  for (const [key, kind] of Object.entries(bindings)) {
+    const field = fields[key]
+    if (kind === 'media' && field?.type === 'custom') {
+      fields[key] = { ...field, render: wrapMedia(field.render, options) }
     }
-    result = Filled as unknown as Render
-    wrapped.set(render, result)
-    wrapped.set(result, result)
   }
-  return result
+  let cache = blockRenders.get(bindings)
+  if (!cache) blockRenders.set(bindings, cache = new WeakMap())
+  let render = cache.get(component.render)
+  if (!render) {
+    const Render = component.render as ComponentType<Record<string, unknown>>
+    render = function BoundComponent(props) {
+      const sample = useContext(Sample)
+      return createElement(Render, sample ? bindProps(props, bindings, sample) : props)
+    }
+    cache.set(component.render, render)
+  }
+  return { ...component, fields, render }
 }
 
-const configs = new WeakMap<Config, Config>()
+export function setupCollections(config: Config, options: EditorOptions): PreviewConfig {
+  const components = Object.fromEntries(Object.entries(config.components).map(([key, component]) =>
+    [key, wrapComponent(component, options)]))
+  return {
+    ...config, components,
+    [preparePreview]: {
+      loading: options.labels.loading,
+      failure: options.labels.loadFailed,
+      async load(data, composed, locale, signal) {
+        const plan = planCollectionData(data, composed)
+        const rows = await requestRows(options, plan.queries, 'visitor', signal, locale)
+        return plan.expand(rows)
+      },
+    },
+  }
+}
 
-/**
- * The editor config with placeholders filled in the canvas. Apply it to the
- * config you give `PuckConfigProvider`, once, at module scope. Blocks outside
- * a Loop render exactly as before.
- */
-export function withLoopPreview<C extends Config>(config: C): C {
-  const known = configs.get(config)
-  if (known) return known as C
-  const components = Object.fromEntries(
-    Object.entries(config.components).map(([name, component]) => [name, { ...component, render: wrapRender(component.render) }]),
-  )
-  const result = { ...config, components } as C
-  configs.set(config, result)
-  configs.set(result, result)
-  return result
+type CanvasProps = {
+  options: EditorOptions
+  props: Record<string, unknown>
+  children: ReactNode
+}
+
+/** Render one editable template. Sample data never enters Puck's history. */
+export function ListCanvas({ props, children, options }: CanvasProps) {
+  const locale = useContext(EditorLocale)
+  const nested = useContext(Sample) !== undefined
+  const { source, limit, preset, order } = listQuery(props)
+  const [sample, setSample] = useState<{ rows: CollectionRow[]; label: string } | 'error' | null>(null)
+  const { labels } = options
+  useEffect(() => {
+    setSample(null)
+    if (!source || nested) return
+    const controller = new AbortController()
+    const { signal } = controller
+    Promise.all([
+      options.describe(),
+      requestRows(options, [{ source, limit, preset, order }], 'editor', signal, locale),
+    ]).then(([descriptions, [rows]]) => {
+      if (!signal.aborted) setSample({ rows, label: descriptions[source]?.label ?? source })
+    }, () => { if (!signal.aborted) setSample('error') })
+    return () => controller.abort()
+  }, [options, source, preset, order, limit, locale, nested])
+
+  if (nested) return <p>{labels.nested}</p>
+  const caption = !source ? labels.chooseSource : !sample ? labels.loading : sample === 'error' ? labels.loadFailed
+    : sample.label + ' · ' + (sample.rows.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(sample.rows.length)))
+  return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
+    <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
+    <Sample.Provider value={sample && sample !== 'error' ? sample.rows[0] ?? null : null}>{children}</Sample.Provider>
+  </div>
 }

@@ -1,8 +1,7 @@
-import { defineLoopSources } from '@delmaredigital/payload-puck/loops'
+import { defineCollectionSources } from '@delmaredigital/payload-puck/collection-data'
 
-// Which collections and fields Loops may read. Imported by the Payload config
-// (which enforces it) and by the editor (which shows the placeholders).
-export const loopSources = defineLoopSources({
+// Import only from the Payload config. The editor requests field and preset labels.
+export const collectionSources = defineCollectionSources({
   shows: {
     label: 'Shows',
     token: 'show',
@@ -15,7 +14,7 @@ export const loopSources = defineLoopSources({
     },
     // Adds the placeholder {show.url}: the prefix followed by the record's slug,
     // e.g. "/shows/hamlet", for a button or a linked title. It only builds the
-    // address; the page behind it is the site's own route, not part of Loops.
+    // address; the page behind it is the site's own route, outside this integration.
     // `slug` need not be listed in `fields`.
     link: { field: 'slug', prefix: '/shows/' },
     maxRecords: 24,

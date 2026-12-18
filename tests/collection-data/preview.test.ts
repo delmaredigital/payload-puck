@@ -1,115 +1,132 @@
 // @vitest-environment happy-dom
-/**
- * The canvas shows a Loop's blocks filled with its first record, while the
- * saved props keep their placeholders.
- */
 
-import { createElement, Suspense, type ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
-import { fillProps, fillRichText, LoopPreviewProvider, richTextHtml, withLoopPreview } from '../../src/loops/preview.js'
+import { act, createElement, Fragment, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { useGetPuck, type Data } from '@puckeditor/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
+import { memoryStorage } from '../clipboard/memoryStorage.js'
 
-const show = { token: 'show', values: { 'show.title': 'Hamlet', 'show.url': '/shows/hamlet' } }
-const course = { token: 'course', values: { 'course.title': 'Basics' } }
+const auth = vi.hoisted(() => ({ user: { id: 'user-1' } as { id: string } | null }))
 
-describe('fillProps', () => {
-  it('fills strings at any depth and leaves the puck context and ids alone', () => {
-    const puck = { isEditing: true }
-    const props = { id: '{show.title}', text: '{show.title}', link: { href: '{show.url}' }, list: ['{show.title}'], puck }
-    const filled = fillProps(props, [show])
-    expect(filled).toEqual({ id: '{show.title}', text: 'Hamlet', link: { href: '/shows/hamlet' }, list: ['Hamlet'], puck })
-    expect(filled.puck).toBe(puck)
-    expect(props.text).toBe('{show.title}')
-  })
+vi.mock('next/dynamic', () => ({
+  default: (load: () => Promise<ComponentType<any>>) => {
+    const Lazy = lazy(() => load().then((component) => ({ default: component })))
+    return (props: Record<string, unknown>) => createElement(Suspense, null, createElement(Lazy, props))
+  },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: () => ({ user: auth.user }) }))
 
-  it('returns the same object when nothing changes, and outside a Loop', () => {
-    const props = { text: 'Plain' }
-    expect(fillProps(props, [show])).toBe(props)
-    expect(fillProps({ text: '{show.title}' }, []).text).toBe('{show.title}')
-  })
+const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
 
-  it('fills an outer Loop’s placeholders inside an inner Loop', () => {
-    expect(fillProps({ text: '{course.title}: {show.title}' }, [course, show]).text).toBe('Basics: Hamlet')
-  })
+const { editorConfig } = await import('../../src/config/config.editor.js')
+const initialData = {
+  root: { props: {} },
+  content: [{ type: 'CollectionList', props: {
+    id: 'list', source: 'shows', limit: 3, preset: 'all', order: 'default',
+    content: [
+      { type: 'Heading', props: { id: 'one', text: '{show.title}', level: 'h3' } },
+      { type: 'Image', props: { id: 'picture', image: null } },
+      { type: 'Poster', props: { id: 'poster', label: '{show.title}' } },
+    ],
+  } }],
+} as Data
+
+let root: Root
+let container: HTMLDivElement
+let getPuck: ReturnType<typeof useGetPuck>
+function Capture() {
+  getPuck = useGetPuck()
+  return null
+}
+
+const overrides = { puck: ({ children }: { children: ReactNode }) => createElement(Fragment, null, createElement(Capture), children) }
+
+const editorProps = (props: Record<string, unknown>) => ({
+  pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config: editorConfig, overrides, ...props,
 })
 
-describe('withLoopPreview', () => {
-  const config = withLoopPreview({
-    components: { Heading: { render: ({ text }: { text: string }) => createElement('h3', null, text) } },
-  } as never) as unknown as { components: { Heading: { render: (props: unknown) => ReactNode } } }
-
-  const heading = (frame: typeof show | null) =>
-    renderToStaticMarkup(
-      createElement(LoopPreviewProvider, { frame, children: createElement(config.components.Heading.render as never, { text: '{show.title}' }) }),
-    )
-
-  it('renders a block inside a Loop with the record’s values', () => {
-    expect(heading(show)).toBe('<h3>Hamlet</h3>')
+async function mount(props: Record<string, unknown> = {}) {
+  await act(async () => {
+    root.render(createElement(PuckEditor, editorProps(props)))
   })
+  // The editor is loaded lazily; the first load in a busy run can take a while
+  await vi.waitFor(() => expect(getPuck).toBeDefined(), { timeout: 10_000 })
+  // Select only once the canvas iframe shows the page: a block selected
+  // before then never gets its action bar
+  await vi.waitFor(
+    () => expect(documents().some((doc) => doc.querySelector('[data-puck-component="one"]'))).toBe(true),
+    { timeout: 10_000 },
+  )
+}
 
-  it('renders the placeholder while no record has arrived', () => {
-    expect(heading(null)).toBe('<h3>{show.title}</h3>')
+function select(id: string) {
+  act(() => {
+    getPuck().dispatch({ type: 'setUi', ui: { itemSelector: getPuck().getSelectorForId(id)! } })
   })
+}
 
-  it('wraps a config once', () => {
-    const base = { components: {} } as never
-    expect(withLoopPreview(base)).toBe(withLoopPreview(base))
-    expect(withLoopPreview(withLoopPreview(base))).toBe(withLoopPreview(base))
-  })
+/** The editor's document and the canvas iframe's: the action bar lives in the iframe. */
+const documents = () => [document, ...[...document.querySelectorAll('iframe')].flatMap((frame) => frame.contentDocument ? [frame.contentDocument] : [])]
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('localStorage', memoryStorage())
+  vi.stubGlobal('sessionStorage', memoryStorage())
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
 })
 
-describe('rich text in the canvas', () => {
-  const field = { type: 'richtext' }
-  const html = '<p>At <strong>{show.title}</strong></p>'
-
-  it('reads the HTML from Puck’s inline editor and from its read-only view', () => {
-    expect(richTextHtml(createElement('div', { value: html, field }))).toBe(html)
-    expect(richTextHtml(createElement('div', { content: html, field }))).toBe(html)
-    expect(richTextHtml(createElement('div', { value: html, field: { type: 'text' } }))).toBeUndefined()
-    expect(richTextHtml(html)).toBeUndefined()
-  })
-
-  it('reads the HTML inside the Suspense Puck’s client Render (the Preview) puts around it', () => {
-    const view = createElement(Suspense, { fallback: null, children: createElement('div', { content: html, field }) })
-    expect(richTextHtml(view)).toBe(html)
-  })
-
-  it('shows rich text with placeholders filled, sanitized and read-only', () => {
-    const editor = createElement('div', { value: '<p onclick="x()">{show.title} &amp; co</p>', field })
-    const props = fillRichText({ id: 'r', content: editor, other: 'kept' }, [{ token: 'show', values: { 'show.title': '<b>Tom</b>' } }])
-    expect(props.other).toBe('kept')
-    expect(renderToStaticMarkup(props.content as never)).toBe('<p>&lt;b&gt;Tom&lt;/b&gt; &amp; co</p>')
-  })
-
-  it('leaves rich text without placeholders as Puck’s editor', () => {
-    const editor = createElement('div', { value: '<p>Plain</p>', field })
-    const props = { content: editor }
-    expect(fillRichText(props, [show])).toBe(props)
-  })
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
 })
 
-describe('rich text of a block inside a Loop', () => {
-  const field = { type: 'richtext' }
-  const config = withLoopPreview({
-    components: { RichText: { render: ({ content }: { content: ReactNode }) => createElement('section', null, content) } },
-  } as never) as unknown as { components: { RichText: { render: (props: unknown) => ReactNode } } }
-  const block = (selectedId?: string) =>
-    renderToStaticMarkup(
-      createElement(LoopPreviewProvider, {
-        frame: show,
-        selectedId,
-        children: createElement(config.components.RichText.render as never, {
-          id: 'rich',
-          content: createElement('span', { 'data-editor': true, value: '<p>{show.title}</p>', field }),
-        }),
-      }),
-    )
-
-  it('is filled while the block is not selected', () => {
-    expect(block()).toBe('<section><p>Hamlet</p></section>')
+it('samples records after composition and keeps the template editable in the real editor', async () => {
+  const rows = [[{ id: '1', values: { 'show.title': 'Hamlet', 'show.image': '/stage.png' } }]]
+  const sources = { shows: {
+    label: 'Shows', token: 'show', presets: [{ label: 'All', value: 'all' }], maxRecords: 12,
+    placeholders: [
+      { key: 'show.title', label: 'Title' }, { key: 'show.image', label: 'Photo' },
+      { key: 'show.image.alt', label: 'Photo', variant: 'alt' },
+    ],
+  } }
+  const fetch = vi.fn(async (url: string, _init: RequestInit) => {
+    if (url.endsWith('/fields')) return Response.json({ sources })
+    if (url.endsWith('/rows')) return Response.json({ rows })
+    return new Response('{}', { status: 404 })
   })
-
-  it('is Puck’s editor, placeholders and all, once the block is selected', () => {
-    expect(block('rich')).toContain('data-editor')
+  vi.stubGlobal('fetch', fetch)
+  await mount({ integrations: [collectionDataPuckEditor(), {
+    name: 'poster',
+    components: { Poster: {
+      collectionBindings: { label: 'text' },
+      render: ({ label }: { label: string }) => createElement('strong', null, label),
+    } },
+  }] })
+  const canvas = documents().find((doc) => doc.querySelector('[data-puck-component="one"]'))!
+  await vi.waitFor(() => expect(canvas.querySelector('h3')?.textContent).toBe('Hamlet'))
+  expect(canvas.querySelector('[data-puck-component="poster"]')?.textContent).toContain('Hamlet')
+  expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/rows'))![1].body))).toMatchObject({
+    as: 'editor', contentLocale: 'en',
   })
-})
+  expect(JSON.stringify(getPuck().appState.data)).not.toContain('Hamlet')
+  select('one')
+  const field = () => document.querySelector<HTMLSelectElement>('select[aria-label="+ Insert field"]')
+  await vi.waitFor(() => expect(field()?.textContent).toContain('Title'))
+  act(() => {
+    field()!.value = 'show.title'
+    field()!.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props.text).toBe('{show.title}{show.title}'))
+  select('picture')
+  const photo = () => document.querySelector<HTMLOptionElement>('option[value="show.image"]')?.closest('select')
+  await vi.waitFor(() => expect(photo()?.textContent).toContain('Choose a fixed image'))
+  act(() => {
+    photo()!.value = 'show.image'
+    photo()!.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props.image).toEqual({ collectionField: 'show.image' }))
+  expect(canvas.querySelector('[data-puck-component="picture"] img')?.getAttribute('src')).toBe('/stage.png')
+}, 30000)

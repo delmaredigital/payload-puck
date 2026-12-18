@@ -15,6 +15,7 @@ import './outline.css'
 import { Maximize2 } from 'lucide-react'
 import { HeaderActions, type HeaderActionsProps } from './components/HeaderActions.js'
 import { IframeWrapper, type LayoutStyle } from './components/IframeWrapper.js'
+import { EditorLocale } from './integration.js'
 import { PreviewModal } from './components/PreviewModal.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
 import { useUnsavedChanges } from './hooks/useUnsavedChanges.js'
@@ -1049,7 +1050,7 @@ export function PuckEditorImpl({
   }, [plugins, versionHistoryPlugin, aiPlugin, promptEditorPlugin, contextEditorPlugin])
 
   const editorContent = (
-    <>
+    <EditorLocale.Provider value={currentLocale}>
       {/* Dark mode CSS injection - automatically detects PayloadCMS dark mode */}
       {autoDetectDarkMode && <DarkModeStyles />}
       {/* Puck lays out its panels and auto-zooms the canvas against this box, so
@@ -1085,7 +1086,7 @@ export function PuckEditorImpl({
         editorCss={mergedEditorCss}
         config={config}
       />
-    </>
+    </EditorLocale.Provider>
   )
 
   // Wrap with ThemeProvider if theme is provided

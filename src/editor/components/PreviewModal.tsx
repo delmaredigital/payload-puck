@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties } from 'react'
+import { useContext, useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 
@@ -51,6 +51,7 @@ import {
   ExternalLink,
   AlertTriangle,
 } from 'lucide-react'
+import { EditorLocale, preparePreview, type PreviewConfig } from '../integration.js'
 import { PageRenderer } from '../../render/PageRenderer.js'
 import type { LayoutDefinition } from '../../layouts/index.js'
 import { overlayColors } from '../overlayColors.js'
@@ -113,7 +114,7 @@ const styles = {
     position: 'fixed',
     inset: 0,
     zIndex: 9990,
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
   } as CSSProperties,
   controlPanel: {
     position: 'fixed',
@@ -127,7 +128,7 @@ const styles = {
     alignItems: 'flex-end',
   } as CSSProperties,
   controlCard: {
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
     borderRadius: '8px',
     boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
     border: '1px solid var(--theme-elevation-200)',
@@ -143,8 +144,8 @@ const styles = {
     padding: '8px 12px',
     fontSize: '14px',
     fontWeight: 500,
-    color: 'var(--theme-bg)',
-    backgroundColor: 'var(--theme-elevation-900)',
+    color: overlayColors.background,
+    backgroundColor: 'var(--theme-elevation-900, #222)',
     borderRadius: '6px',
     transition: 'background-color 0.15s',
     border: 'none',
@@ -175,7 +176,7 @@ const styles = {
   content: {
     height: '100%',
     overflow: 'auto',
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
   } as CSSProperties,
   emptyState: {
     display: 'flex',
@@ -269,7 +270,7 @@ const styles = {
     fontSize: '14px',
     fontWeight: 500,
     color: 'var(--theme-elevation-700)',
-    backgroundColor: 'var(--theme-bg)',
+    backgroundColor: overlayColors.background,
     border: '1px solid var(--theme-elevation-300)',
     borderRadius: '6px',
     transition: 'background-color 0.15s',
@@ -279,8 +280,8 @@ const styles = {
     padding: '8px 16px',
     fontSize: '14px',
     fontWeight: 500,
-    color: 'var(--theme-bg)',
-    backgroundColor: 'var(--theme-elevation-900)',
+    color: overlayColors.background,
+    backgroundColor: 'var(--theme-elevation-900, #222)',
     border: 'none',
     borderRadius: '6px',
     transition: 'background-color 0.15s',
@@ -305,6 +306,29 @@ const styles = {
     width: '16px',
     height: '16px',
   } as CSSProperties,
+}
+
+// Mount only while Preview is open. Keep rendered data out of Puck's save state.
+function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: LayoutDefinition[]; config?: PreviewConfig }) {
+  const locale = useContext(EditorLocale)
+  const loader = config?.[preparePreview]
+  const [result, setResult] = useState<{ input: PuckData; output?: PuckData; config: PreviewConfig; locale?: string }>()
+  useEffect(() => {
+    if (!loader || !config) return
+    const controller = new AbortController()
+    const { signal } = controller
+    loader.load(data, config, locale, signal).then(
+      (output) => { if (!signal.aborted) setResult({ input: data, output, config, locale }) },
+      () => { if (!signal.aborted) setResult({ input: data, config, locale }) },
+    )
+    return () => controller.abort()
+  }, [loader, data, config, locale])
+  if (!loader) return <PageRenderer data={data} layouts={layouts} config={config} />
+  if (result?.input !== data || result.config !== config || result.locale !== locale) {
+    return <div role="status" style={styles.emptyState}>{loader.loading}</div>
+  }
+  if (!result.output) return <div role="alert" style={styles.emptyState}>{loader.failure}</div>
+  return <PageRenderer data={result.output} layouts={layouts} config={config} />
 }
 
 /**
@@ -474,7 +498,7 @@ export const PreviewModal = memo(function PreviewModal({
                 ...styles.viewButton,
                 ...(viewButtonHovered ? {
                   backgroundColor: 'var(--theme-elevation-100)',
-                  color: 'var(--theme-elevation-900)',
+                  color: 'var(--theme-elevation-900, #222)',
                 } : {}),
               }}
               onMouseEnter={() => setViewButtonHovered(true)}
@@ -501,7 +525,7 @@ export const PreviewModal = memo(function PreviewModal({
         onClickCapture={handleContentClick}
       >
         {cleanedData ? (
-          <PageRenderer data={cleanedData} layouts={layouts} config={config} />
+          <PreviewContent data={cleanedData} layouts={layouts} config={config} />
         ) : (
           <div style={styles.emptyState}>
             No content to preview

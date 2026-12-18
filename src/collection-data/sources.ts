@@ -1,38 +1,26 @@
-/**
- * Which collections and fields a Loop may read.
- *
- * Nothing is offered by default: the site developer lists every collection and
- * every field. The same definition is read by the Payload plugin, which
- * enforces it on the server, and by the editor, which only uses it for labels
- * and the placeholder list. One module can be imported from
- * `payload.config.ts` and from a client component. Import it there: do not
- * pass it from a server component as a prop, as a preset's `where` may be a
- * function.
- *
- * No React or Payload runtime code in this file.
- */
-
+/** Server-only source definitions. Editors receive labels and field choices only. */
 import type { Where } from 'payload'
+import { DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS } from './limits.js'
 
 /** The one built-in preset: every record the reader may see. */
-export type LoopBuiltInPreset = 'all'
+export type BuiltInPreset = 'all'
 
 /** A built-in preset or the name of one the source defines in `presets`. */
-export type LoopPreset = LoopBuiltInPreset | (string & {})
+export type PresetName = BuiltInPreset | (string & {})
 
-export const BUILT_IN_PRESETS: readonly LoopBuiltInPreset[] = ['all']
+export const BUILT_IN_PRESETS: readonly BuiltInPreset[] = ['all']
 
 /**
  * A filter the site developer writes, which editors pick by its label. The
- * editor cannot change it: Loops offer no query of the editor's own.
+ * editor cannot change it: Lists offer no query of the editor's own.
  */
-export interface LoopPresetDefinition {
+export interface CollectionPreset {
   /** Shown in the editor's select. Defaults to the preset's name. */
   label?: string
   /**
    * A Payload `where`, or a function that builds one from the time the page
    * is rendered (for "this week" and the like). It is combined with "published
-   * only" and runs with the reader's access like every Loop query. It may use
+   * only" and runs with the reader's access like every list query. It may use
    * any field of the collection without a read rule of its own, opted in or
    * not: what it filters by is never shown unless it is opted in.
    */
@@ -41,7 +29,7 @@ export interface LoopPresetDefinition {
   sort?: string
 }
 
-export interface LoopFieldDefinition {
+export interface CollectionField {
   /** Shown in the editor's placeholder list. Defaults to the field name. */
   label?: string
   /**
@@ -56,7 +44,7 @@ export interface LoopFieldDefinition {
  * An order the site developer writes, which editors pick by its label, such
  * as "Venue, then latest first". It may sort by several fields.
  */
-export interface LoopOrderDefinition {
+export interface CollectionOrder {
   /** Shown in the editor's Order list. Defaults to the order's name. */
   label?: string
   /**
@@ -67,7 +55,7 @@ export interface LoopOrderDefinition {
   sort: string | string[]
 }
 
-export interface LoopSourceDefinition {
+export interface CollectionSource {
   /** Shown in the editor's source select. Defaults to the collection slug. */
   label?: string
   /**
@@ -76,7 +64,7 @@ export interface LoopSourceDefinition {
    */
   token?: string
   /**
-   * The fields a Loop may read, by name. Top-level fields only (fields inside
+   * The fields a list may read, by name. Top-level fields only (fields inside
    * rows, collapsibles and unnamed tabs count as top-level). Supported types:
    * text, textarea, email, number, checkbox, select, radio, date, upload
    * (gives the file's URL, and `.alt` its alt text) and a single
@@ -86,7 +74,7 @@ export interface LoopSourceDefinition {
    * a time, otherwise the day), `.weekday` (with weekday, no time), and for a
    * date with a time `.day` (neither) and `.time` (the time alone).
    */
-  fields: Record<string, LoopFieldDefinition | true>
+  fields: Record<string, CollectionField | true>
   /**
    * Adds `{token.url}`: `prefix` followed by the value of `field`, such as
    * `{ field: 'slug', prefix: '/shows/' }`. `field` need not be listed in
@@ -101,111 +89,76 @@ export interface LoopSourceDefinition {
    * `{ upcoming: { label: 'Upcoming', where: ({ now }) => ({ startsAt: { greater_than_equal: now.toISOString() } }), sort: 'startsAt' } }`.
    * Names may hold letters, digits, `_` and `-`, and may not be `all`.
    */
-  presets?: Record<string, LoopPresetDefinition>
+  presets?: Record<string, CollectionPreset>
   /**
    * Orders of the site's own, by name, offered in the editor's Order list after
-   * Automatic and Random: `{ venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] } }`.
-   * Names may hold letters, digits, `_` and `-`, and may not be `default` or
-   * `random`.
+   * Automatic. For example, `{ venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] } }`.
+   * Names may hold letters, digits, `_` and `-`, and may not be `default`.
    */
-  orders?: Record<string, LoopOrderDefinition>
-  /** The most records one Loop may show. Default 24, never more than 100. */
+  orders?: Record<string, CollectionOrder>
+  /** The most records one list may show. Default 24, never more than 100. */
   maxRecords?: number
 }
 
-/** Collection slug → what a Loop may read from it. */
-export type LoopSources = Record<string, LoopSourceDefinition>
-
-export const DEFAULT_MAX_RECORDS = 24
-export const HARD_MAX_RECORDS = 100
-export const DEFAULT_LIMIT = 6
-
-/**
- * The "Show more" button: `no` none, `text` the button alone after the
- * records, at its own size, `card` a cell as large as a record's with the
- * button in its middle.
- */
-export type LoopMoreMode = 'no' | 'text' | 'card'
-
-/** A Loop's `showMore` as a mode. `true`, from before there were modes, is `card`. */
-export function moreMode(value: unknown): LoopMoreMode {
-  if (value === 'text' || value === 'card') return value
-  return value === true ? 'card' : 'no'
-}
+/** Collection slug → what a list may read from it. */
+export type CollectionSources = Record<string, CollectionSource>
 
 /** Identity, for type checking a shared definition. */
-export function defineLoopSources<T extends LoopSources>(sources: T): T {
+export function defineCollectionSources<T extends CollectionSources>(sources: T): T {
   return sources
 }
 
 const TOKEN = /^[A-Za-z_][\w-]*$/
 
-export function sourceToken(slug: string, source: LoopSourceDefinition): string {
+export function sourceToken(slug: string, source: CollectionSource): string {
   return source.token ?? slug
 }
 
-/** The most records a Loop on this source may show. */
-export function sourceCap(source: LoopSourceDefinition): number {
+/** The most records a list on this source may show. */
+export function sourceCap(source: CollectionSource): number {
   const wanted = Math.floor(Number(source.maxRecords ?? DEFAULT_MAX_RECORDS))
   return Math.max(1, Math.min(Number.isFinite(wanted) ? wanted : DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS))
 }
 
-/** A Loop's `limit` as the server applies it. */
-export function clampLimit(limit: unknown, source: LoopSourceDefinition): number {
+/** A list's `limit` as the server applies it. */
+export function clampLimit(limit: unknown, source: CollectionSource): number {
   const wanted = Math.floor(Number(limit))
   const value = Number.isFinite(wanted) && wanted > 0 ? wanted : DEFAULT_LIMIT
   return Math.min(value, sourceCap(source))
 }
 
 /** The presets a source supports: "All", then its own. */
-export function sourcePresets(source: LoopSourceDefinition): LoopPreset[] {
+export function sourcePresets(source: CollectionSource): PresetName[] {
   return [...BUILT_IN_PRESETS, ...Object.keys(source.presets ?? {}).filter((name) => !BUILT_IN_PRESETS.includes(name as never))]
 }
 
-/** Order names the Loop uses itself. */
-const BUILT_IN_ORDERS = ['default', 'random']
+/** Order names the list uses itself. */
+const BUILT_IN_ORDERS = ['default']
 
 /** An order the source defines itself, or `undefined`. */
-export function ownOrder(source: LoopSourceDefinition, name: unknown): LoopOrderDefinition | undefined {
+export function ownOrder(source: CollectionSource, name: unknown): CollectionOrder | undefined {
   if (typeof name !== 'string' || BUILT_IN_ORDERS.includes(name)) return undefined
   return source.orders && Object.hasOwn(source.orders, name) ? source.orders[name] : undefined
 }
 
 /** The field names an order sorts by. */
-export function orderFields(order: LoopOrderDefinition): string[] {
+export function orderFields(order: CollectionOrder): string[] {
   const parts = Array.isArray(order.sort) ? order.sort : [order.sort]
-  return parts.map((part) => String(part).replace(/^-/, '').split('.')[0])
+  return parts.map((part) => String(part).replace(/^-/, ''))
 }
 
 /** A preset the source defines itself, or `undefined`. */
-export function ownPreset(source: LoopSourceDefinition, name: unknown): LoopPresetDefinition | undefined {
+export function ownPreset(source: CollectionSource, name: unknown): CollectionPreset | undefined {
   if (typeof name !== 'string' || BUILT_IN_PRESETS.includes(name as never)) return undefined
   // Only own keys: a preset named "constructor" must not reach Object.prototype.
   return source.presets && Object.hasOwn(source.presets, name) ? source.presets[name] : undefined
-}
-
-export interface LoopPlaceholder {
-  /** `show.title`, written `{show.title}` in a block. */
-  key: string
-  label: string
-}
-
-/** Every placeholder a source offers, for the editor's list. */
-export function sourcePlaceholders(slug: string, source: LoopSourceDefinition): LoopPlaceholder[] {
-  const token = sourceToken(slug, source)
-  const result: LoopPlaceholder[] = Object.entries(source.fields).map(([name, field]) => ({
-    key: `${token}.${name}`,
-    label: (field !== true && field.label) || name,
-  }))
-  if (source.link) result.push({ key: `${token}.url`, label: 'URL' })
-  return result
 }
 
 /**
  * Problems with a definition that do not need the Payload config. The plugin
  * adds the ones that do (unknown collection or field, unsupported type).
  */
-export function definitionProblems(sources: LoopSources): string[] {
+export function definitionProblems(sources: CollectionSources): string[] {
   const problems: string[] = []
   const tokens = new Map<string, string>()
   for (const [slug, source] of Object.entries(sources)) {

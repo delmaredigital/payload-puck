@@ -1,10 +1,7 @@
-import { ownPreset, type LoopBuiltInPreset, type LoopSourceDefinition } from './sources.js'
-
-/** Every word the Loop blocks show in the editor. English by default; override any of them. */
-export interface LoopLabels {
+/** Every word the collection lists show in the editor. English by default; override any of them. */
+export interface CollectionLabels {
   category: string
-  loop: string
-  loopImage: string
+  list: string
   source: string
   chooseSource: string
   preset: string
@@ -12,11 +9,10 @@ export interface LoopLabels {
    * The built-in presets, plus any of a source's own by name, which otherwise
    * show the preset's `label`.
    */
-  presets: Record<LoopBuiltInPreset, string> & { [name: string]: string | undefined }
+  presets: Record<'all', string> & { [name: string]: string | undefined }
   limit: string
   order: string
   orderDefault: string
-  orderRandom: string
   /**
    * The two directions of a sort field, by its type. `{field}` is replaced by
    * the field's label. Text (and choices) A–Z, dates earliest or latest first,
@@ -31,34 +27,21 @@ export interface LoopLabels {
   /** Added to a field's label in the Insert field list. */
   variants: { weekday: string; day: string; time: string; alt: string; url: string }
   emptyText: string
-  showMore: string
-  showMoreNo: string
-  showMoreText: string
-  showMoreCard: string
-  moreText: string
-  moreVariant: string
-  /** The button's text on the page until the editor changes it. */
-  moreTextDefault: string
-  /** In the canvas caption. `{count}` is replaced by the number. */
-  moreCount: string
-  /** The button under a text field of a block inside a Loop. */
+  fromRecord: string
+  fixedImage: string
+  nested: string
+  /** The button under a text field of a block inside a list. */
   insertField: string
   /** `{count}` is replaced by the number. */
   records: string
+  oneRecord: string
   loading: string
   loadFailed: string
-  imageSrc: string
-  imageAlt: string
-  aspectRatio: string
-  fit: string
-  fitCover: string
-  fitContain: string
 }
 
-export const DEFAULT_LOOP_LABELS: LoopLabels = {
+export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   category: 'Collections',
-  loop: 'Loop',
-  loopImage: 'Record Image',
+  list: 'Collection List',
   source: 'Source',
   chooseSource: 'Choose a source',
   preset: 'Records',
@@ -66,7 +49,6 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   limit: 'Maximum',
   order: 'Order',
   orderDefault: 'Automatic',
-  orderRandom: 'Random (new on every visit)',
   orderAsc: '{field}, A–Z',
   orderDesc: '{field}, Z–A',
   orderEarliest: '{field}, earliest first',
@@ -75,33 +57,23 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   orderHighest: '{field}, highest first',
   variants: { weekday: 'with weekday', day: 'date only', time: 'time only', alt: 'alt text', url: 'Link' },
   emptyText: 'Text when there are none',
-  showMore: '"Show more" button',
-  showMoreNo: 'No',
-  showMoreText: 'As text after the records',
-  showMoreCard: 'As a card, the size of a record',
-  moreText: 'Button text',
-  moreVariant: 'Button style',
-  moreTextDefault: 'Show more',
-  moreCount: '{count} more behind the button',
+  fromRecord: 'From record',
+  fixedImage: 'Choose a fixed image',
+  nested: 'Move this list outside the other collection list.',
   insertField: '+ Insert field',
   records: '{count} records',
+  oneRecord: '1 record',
   loading: 'Loading…',
   loadFailed: 'Could not load the records',
-  imageSrc: 'Image URL or placeholder',
-  imageAlt: 'Alt text',
-  aspectRatio: 'Aspect ratio',
-  fit: 'Fit',
-  fitCover: 'Fill',
-  fitContain: 'Fit inside',
 }
 
-export type LoopLabelOverrides = Partial<Omit<LoopLabels, 'presets' | 'variants'>> & {
-  presets?: Partial<LoopLabels['presets']>
-  variants?: Partial<LoopLabels['variants']>
+export type CollectionLabelOverrides = Partial<Omit<CollectionLabels, 'presets' | 'variants'>> & {
+  presets?: Partial<CollectionLabels['presets']>
+  variants?: Partial<CollectionLabels['variants']>
 }
 
 /** The two order options of a sort field, ascending first, worded for its type. */
-export function orderOptions(labels: LoopLabels, field: { value: string; label: string; kind?: string }): { label: string; value: string }[] {
+export function orderOptions(labels: CollectionLabels, field: { value: string; label: string; kind?: string }): { label: string; value: string }[] {
   const [up, down] =
     field.kind === 'date' ? [labels.orderEarliest, labels.orderLatest]
     : field.kind === 'number' ? [labels.orderLowest, labels.orderHighest]
@@ -112,17 +84,11 @@ export function orderOptions(labels: LoopLabels, field: { value: string; label: 
   ]
 }
 
-/** What the editor calls a preset: its label override, its own `label`, or its name. */
-export function presetLabel(labels: LoopLabels, source: LoopSourceDefinition | undefined, name: string): string {
-  const override = Object.hasOwn(labels.presets, name) ? labels.presets[name] : undefined
-  return override ?? (source && ownPreset(source, name)?.label) ?? name
-}
-
-export function mergeLoopLabels(overrides: LoopLabelOverrides = {}): LoopLabels {
+export function mergeCollectionLabels(overrides: CollectionLabelOverrides = {}): CollectionLabels {
   return {
-    ...DEFAULT_LOOP_LABELS,
+    ...DEFAULT_COLLECTION_LABELS,
     ...overrides,
-    presets: { ...DEFAULT_LOOP_LABELS.presets, ...overrides.presets },
-    variants: { ...DEFAULT_LOOP_LABELS.variants, ...overrides.variants },
+    presets: { ...DEFAULT_COLLECTION_LABELS.presets, ...overrides.presets },
+    variants: { ...DEFAULT_COLLECTION_LABELS.variants, ...overrides.variants },
   }
 }

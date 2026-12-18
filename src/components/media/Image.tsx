@@ -9,6 +9,7 @@
  */
 
 import { useId } from 'react'
+import { imageBindings, type CollectionImage } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   aspectRatioField,
@@ -51,7 +52,7 @@ const DEFAULT_PADDING: PaddingValue = {
 }
 
 export interface ImageProps {
-  image: MediaReference | null
+  image: MediaReference | CollectionImage | null
   alt: string
   aspectRatio: string
   link: string
@@ -83,6 +84,7 @@ const defaultProps: ImageProps = {
 }
 
 export const ImageConfig: ComponentConfig = {
+  collectionBindings: imageBindings,
   label: 'Image',
   fields: {
     _reset: createResetField({ defaultProps }),
@@ -124,7 +126,7 @@ export const ImageConfig: ComponentConfig = {
     ],
   }),
   defaultProps,
-  render: ({ image, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {
+  render: ({ puck, image, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {
     // Generate unique ID for CSS targeting
     // eslint-disable-next-line react-hooks/rules-of-hooks
     const uniqueId = useId().replace(/:/g, '')
@@ -163,6 +165,8 @@ export const ImageConfig: ComponentConfig = {
     )
 
     // Placeholder if no image
+    const missingRecord = image && typeof image === 'object' && 'collectionField' in image && !image.url
+    if (missingRecord && !puck?.isEditing) return <></>
     if (!image?.url) {
       return (
         <AnimatedWrapper animation={animation}>
@@ -175,7 +179,7 @@ export const ImageConfig: ComponentConfig = {
                   aspectRatioMap[aspectRatio] || ''
                 )}
               >
-                <span className="text-muted-foreground">No image selected</span>
+                <span className="text-muted-foreground">{missingRecord ? 'No image on this record' : 'No image selected'}</span>
               </div>
             </div>
           </div>

@@ -6,6 +6,7 @@
  */
 
 import React, { createElement } from 'react'
+import { headingBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   headingLevelField,
@@ -55,6 +56,7 @@ const defaultProps: HeadingProps = {
 }
 
 export const HeadingConfig: ComponentConfig = {
+  collectionBindings: headingBindings,
   label: 'Heading',
   fields: {
     _reset: createResetField({ defaultProps }),

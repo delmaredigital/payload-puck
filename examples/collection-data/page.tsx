@@ -1,13 +1,15 @@
-// app/(frontend)/[...slug]/page.tsx, with Loops. Only the lines marked "Loops"
-// differ from the plain starter.
 import { notFound } from 'next/navigation'
 import { draftMode, headers as getHeaders } from 'next/headers'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { PageRenderer } from '@delmaredigital/payload-puck/render'
-import { resolveLoops } from '@delmaredigital/payload-puck/loops' // Loops
+import { resolveCollectionData } from '@delmaredigital/payload-puck/collection-data'
 import type { Data as PuckData } from '@puckeditor/core'
-import { renderConfig } from './render-config' // Loops
+import { renderConfig } from './render-config'
+
+// Read fresh records on every request, including time-based presets like Upcoming.
+// If you cache public pages instead, invalidate them on changes and on a timer.
+export const dynamic = 'force-dynamic'
 
 type Params = Promise<{ slug: string[] }>
 
@@ -20,7 +22,7 @@ export default async function Page({ params }: { params: Params }) {
   const { docs } = await payload.find({
     collection: 'pages',
     where: { slug: { equals: (await params).slug.join('/') } },
-    draft: preview,
+    draft: Boolean(user),
     overrideAccess: false,
     user,
     limit: 1,
@@ -28,9 +30,11 @@ export default async function Page({ params }: { params: Params }) {
   const page = docs[0]
   if (!page?.puckData) notFound()
 
-  // Loops: fill every Loop with its records before rendering. Drafts and
-  // editor-only fields only in a preview; a preview is dynamic and never cached.
-  const data = await resolveLoops(page.puckData as PuckData, { payload, user, draft: preview && Boolean(user) })
+  const data = await resolveCollectionData(page.puckData as PuckData, {
+    payload,
+    config: renderConfig,
+    ...(user ? { preview: { user, draft: true } } : {}),
+  })
 
   return <PageRenderer data={data} config={renderConfig} />
 }

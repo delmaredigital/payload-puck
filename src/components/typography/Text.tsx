@@ -5,6 +5,7 @@
  */
 
 import type React from 'react'
+import { textBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   textSizeField,
@@ -53,6 +54,7 @@ const defaultProps: TextProps = {
 }
 
 export const TextConfig: ComponentConfig = {
+  collectionBindings: textBindings,
   label: 'Text',
   fields: {
     _reset: createResetField({ defaultProps }),

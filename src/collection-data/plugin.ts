@@ -1,98 +1,102 @@
-/**
- * The Payload side of Loops. Server only.
- *
- * `loopsPlugin` records which collections and fields Loops may read, checks
- * that definition against the collections when Payload starts, and adds one
- * endpoint the editor uses for its preview: the records a Loop shows, which
- * the canvas fills the Loop's blocks with:
- *
- *   GET /api/puck-loops/rows?source=shows&preset=all&limit=6
- *
- * With `&as=visitor` it reads as a visitor (published records, public fields):
- * the editor's Preview shows what the live page will.
- *
- * and one that lists each source's placeholders and sort fields, read from the
- * Payload config, as only the server knows which fields are dates:
- *
- *   GET /api/puck-loops/fields
- *
- * Both answer signed-in users only and are never cached; the first reads with
- * the user's access and never reads drafts. The public page does not use it: it gets
- * its records from `resolveLoops` while it renders on the server.
- */
+import { MAX_QUERIES, MAX_ROWS, HARD_MAX_RECORDS } from './limits.js'
+import type { CollectionQuery } from './expand.js'
+import type { Config, Endpoint, Payload, PayloadRequest, Plugin } from 'payload'
+import { definitionProblems, type CollectionSources } from './sources.js'
+import { describeCollectionSources, loadBatch, presetAndOrderProblems, sourceFields, type CollectionFormatOptions } from './query.js'
 
-import type { Config, Endpoint, Payload, Plugin } from 'payload'
-import { definitionProblems, type LoopSources } from './sources.js'
-import { describeLoopSources, loadRows, presetAndOrderProblems, sourceFields, type LoopFormatOptions } from './query.js'
-
-export interface LoopsPluginOptions extends LoopFormatOptions {
-  /** What Loops may read. Nothing else is offered. */
-  sources: LoopSources
+export interface CollectionDataPluginOptions extends CollectionFormatOptions {
+  /** What lists may read. Nothing else is offered. */
+  sources: CollectionSources
   /** Mount the editor's endpoints. Default `true`. */
   endpoint?: boolean
 }
 
-interface StoredLoopsConfig extends LoopFormatOptions {
-  sources: LoopSources
+interface StoredCollectionDataConfig extends CollectionFormatOptions {
+  sources: CollectionSources
 }
 
-const CUSTOM_KEY = 'payloadPuckLoops'
+const CUSTOM_KEY = 'payloadPuckCollectionData'
 
-/** What `loopsPlugin` recorded. Throws if the plugin is not installed. */
-export function readLoopsConfig(payload: Payload): StoredLoopsConfig {
-  const stored = (payload.config.custom as Record<string, unknown> | undefined)?.[CUSTOM_KEY] as StoredLoopsConfig | undefined
-  if (!stored) throw new Error('[payload-puck] loops: add loopsPlugin() to your Payload config before calling resolveLoops()')
+/** What `createCollectionDataPlugin` recorded. Throws if the plugin is not installed. */
+export function readCollectionDataConfig(payload: Payload): StoredCollectionDataConfig {
+  const stored = (payload.config.custom as Record<string, unknown> | undefined)?.[CUSTOM_KEY] as StoredCollectionDataConfig | undefined
+  if (!stored) throw new Error('[payload-puck] collection-data: add createCollectionDataPlugin() to your Payload config before calling resolveCollectionData()')
   return stored
 }
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' }
 
+function error(status: number, message: string) {
+  return Response.json({ error: message }, { status, headers: NO_STORE })
+}
+
+/** Match Payload's admin gate, including sites with several auth collections. */
+async function checkEditor(req: PayloadRequest) {
+  if (!req.user) return error(401, 'Unauthorized')
+  const { payload, user } = req
+  const admin = payload.collections[user.collection]?.config
+  if (!admin || user.collection !== payload.config.admin.user ||
+      (admin.access.admin && !await admin.access.admin({ req }))) {
+    return error(403, 'Forbidden')
+  }
+}
+
 function fieldsEndpoint(): Endpoint {
   return {
-    path: '/puck-loops/fields',
+    path: '/puck-collection-data/fields',
     method: 'get',
     handler: async (req) => {
-      if (!req.user) return Response.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
-      const { sources } = readLoopsConfig(req.payload)
-      return Response.json({ sources: describeLoopSources(req.payload, sources) }, { headers: NO_STORE })
+      const denied = await checkEditor(req)
+      if (denied) return denied
+      const { sources } = readCollectionDataConfig(req.payload)
+      return Response.json({ sources: describeCollectionSources(req.payload, sources) }, { headers: NO_STORE })
     },
   }
 }
 
+function validQueries(queries: unknown): queries is CollectionQuery[] {
+  return Array.isArray(queries) && queries.length <= MAX_QUERIES && queries.every((q) =>
+    q && [q.source, q.preset, q.order].every((v) => typeof v === 'string' && v.length > 0 && v.length <= 256) &&
+    Number.isInteger(q.limit) && q.limit > 0 && q.limit <= HARD_MAX_RECORDS
+  ) && queries.reduce((total, q) => total + q.limit, 0) <= MAX_ROWS
+}
+
 function rowsEndpoint(): Endpoint {
   return {
-    path: '/puck-loops/rows',
-    method: 'get',
+    path: '/puck-collection-data/rows',
+    method: 'post',
     handler: async (req) => {
-      if (!req.user) return Response.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
-      const { sources, ...format } = readLoopsConfig(req.payload)
-      const params = req.searchParams
-      const rows = await loadRows({
+      const denied = await checkEditor(req)
+      if (denied) return denied
+      const body = await req.json?.().catch(() => null)
+      if (!body || !validQueries(body.queries) || !['editor', 'visitor'].includes(body.as)) {
+        return error(400, 'Invalid collection queries')
+      }
+      const { localization } = req.payload.config
+      const contentLocale = localization ? body.contentLocale ?? req.locale : undefined
+      if (contentLocale !== undefined && localization && !localization.localeCodes.includes(contentLocale)) {
+        return error(400, 'Unknown content locale')
+      }
+      const rows = await loadBatch(body.queries, {
+        ...readCollectionDataConfig(req.payload),
         payload: req.payload,
-        sources,
-        source: params.get('source') ?? '',
-        preset: params.get('preset'),
-        limit: params.get('limit'),
-        order: params.get('order'),
-        // The editor's Preview asks for what a visitor sees; the canvas reads with the user's access.
-        user: params.get('as') === 'visitor' ? null : req.user,
+        contentLocale,
+        user: body.as === 'editor' ? req.user : null,
         draft: false,
-        ...format,
-      })
-      // What the canvas shows: the records the page would show, opted-in values only.
+      }, 'preview')
       return Response.json({ rows }, { headers: NO_STORE })
     },
   }
 }
 
-/** Lets Loops read the collections and fields in `sources`, and nothing else. */
-export function loopsPlugin(options: LoopsPluginOptions): Plugin {
+/** Lets lists read the collections and fields in `sources`, and nothing else. */
+export function createCollectionDataPlugin(options: CollectionDataPluginOptions): Plugin {
   const { sources, endpoint = true, ...format } = options
   const problems = definitionProblems(sources)
-  if (problems.length) throw new Error(`[payload-puck] loops:\n- ${problems.join('\n- ')}`)
+  if (problems.length) throw new Error(`[payload-puck] collection-data:\n- ${problems.join('\n- ')}`)
 
   return (incoming: Config): Config => {
-    const stored: StoredLoopsConfig = { sources, ...format }
+    const stored: StoredCollectionDataConfig = { sources, ...format }
     const previousOnInit = incoming.onInit
     return {
       ...incoming,
@@ -105,10 +109,10 @@ export function loopsPlugin(options: LoopsPluginOptions): Plugin {
           sourceFields(payload, slug, source)
           const all = new Map(payload.collections[slug as never].config.flattenedFields.map((field) => [field.name, field]))
           if (source.link && !all.has(source.link.field)) {
-            throw new Error(`[payload-puck] loops: source "${slug}": link field "${source.link.field}" does not exist`)
+            throw new Error(`[payload-puck] collection-data: source "${slug}": link field "${source.link.field}" does not exist`)
           }
           const [problem] = presetAndOrderProblems(payload, slug, source)
-          if (problem) throw new Error(`[payload-puck] loops: source "${slug}": ${problem}`)
+          if (problem) throw new Error(`[payload-puck] collection-data: source "${slug}": ${problem}`)
         }
         await previousOnInit?.(payload)
       },

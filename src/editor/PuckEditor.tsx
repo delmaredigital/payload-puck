@@ -16,6 +16,7 @@ import { injectAiConfig, hasAiConfig } from '../ai/utils/injectAiConfig.js'
 import { comprehensiveComponentAiConfig } from '../ai/presets/index.js'
 import { applyIntegrations, warnOnce, type PuckIntegration } from '../config/merge.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
+import { configureEditor, type EditorSetup } from './integration.js'
 import type { PuckSaveResult } from './saveEvents.js'
 
 // Dynamic import with ssr: false to prevent hydration mismatch
@@ -519,10 +520,12 @@ export function PuckEditor({
   const finalConfig = useMemo(() => {
     if (!baseConfig) return null
 
-    let config = applyIntegrations(baseConfig, [
-      ...(integrationsFromContext || []),
-      ...(integrations || []),
-    ])
+    const installed = [...(integrationsFromContext || []), ...(integrations || [])]
+    let config = applyIntegrations(baseConfig, installed)
+    for (const integration of installed) {
+      const setup = (integration as EditorSetup)[configureEditor]
+      if (setup) config = setup(config)
+    }
 
     // Every block, including host and integration blocks, can be shown or hidden
     config = withBlockVisibility(config)

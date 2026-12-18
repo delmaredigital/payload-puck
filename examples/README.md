@@ -20,12 +20,7 @@ These are starting points to adapt, not a standalone application. Merge the `puc
 | `components/CustomBanner.tsx` | Custom component using the public field helpers. |
 | `puck/custom-config.ts` | Adds the banner to the built-in editor config. |
 | `styles/puck-theme.css` | CSS variables for apps without an existing shadcn/ui theme. |
-| `loops/Shows.ts` | Example collection for Loops: published shows, drafts and an editors-only field. |
-| `loops/sources.ts` | Which collections and fields Loops may read; shared by the Payload config and the editor. |
-| `loops/payload.config.ts` | `loopsPlugin` fragment; merge into your config. |
-| `loops/render-config.ts` | Render config with the Loop blocks. |
-| `loops/EditorProvider.tsx` | Editor provider with the Loop blocks. |
-| `loops/page.tsx` | Frontend route that fills Loops with `resolveLoops` before rendering. |
+| [`collection-data/`](collection-data) | List records with the Collection List block. Includes server-only sources, plugin setup, editor and render configs, and a dynamic Next.js route. |
 
 For the built-in admin editor and endpoints, start with the [quick start](https://plugins.delmaredigital.com/docs/puck/quick-start); you only need plugin configuration, a `PuckConfigProvider` and a frontend route. Copy the standalone editor and API routes when you need to replace the built-in flows. Set `enableEndpoints: false` when replacing the plugin's endpoints with these custom routes. The routes preserve Payload's authenticated user as `payloadUser`, so collection and field access checks retain their authentication context.
 

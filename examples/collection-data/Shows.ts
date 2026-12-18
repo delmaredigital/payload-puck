@@ -1,16 +1,17 @@
 import type { CollectionConfig } from 'payload'
 
-// A collection a Loop lists. Anyone may read it; drafts stay out of the page
-// because Loops ask for published records themselves.
+// This example uses the users collection for staff accounts.
+const isStaff = (user: { collection?: string } | null | undefined) => user?.collection === 'users'
+
 export const Shows: CollectionConfig = {
   slug: 'shows',
   admin: { useAsTitle: 'title' },
   versions: { drafts: true },
   access: {
-    read: () => true,
-    create: ({ req }) => Boolean(req.user),
-    update: ({ req }) => Boolean(req.user),
-    delete: ({ req }) => Boolean(req.user),
+    read: ({ req }) => isStaff(req.user) || { _status: { equals: 'published' } },
+    create: ({ req }) => isStaff(req.user),
+    update: ({ req }) => isStaff(req.user),
+    delete: ({ req }) => isStaff(req.user),
   },
   fields: [
     { name: 'title', type: 'text', required: true },
@@ -18,7 +19,7 @@ export const Shows: CollectionConfig = {
     { name: 'startsAt', type: 'date', required: true, admin: { date: { pickerAppearance: 'dayAndTime' } } },
     { name: 'venue', type: 'text' },
     { name: 'image', type: 'upload', relationTo: 'media' },
-    // Editors only: a Loop in a preview may show it, the public page never does.
-    { name: 'notes', type: 'textarea', access: { read: ({ req }) => Boolean(req.user) } },
+    // This field is private even on published shows.
+    { name: 'notes', type: 'textarea', access: { read: ({ req }) => isStaff(req.user) } },
   ],
 }

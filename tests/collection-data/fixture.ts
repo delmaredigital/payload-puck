@@ -8,12 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
-import { defineLoopSources, loopsPlugin } from '../../src/loops/index.js'
+import { defineCollectionSources, createCollectionDataPlugin } from '../../src/collection-data/index.js'
 
 export const DAY = 24 * 60 * 60 * 1000
 export const NOW = new Date('2026-06-01T12:00:00.000Z')
 
-export const sources = defineLoopSources({
+export const sources = defineCollectionSources({
   shows: {
     label: 'Shows',
     token: 'show',
@@ -59,8 +59,9 @@ let counter = 0
 
 export async function createFixture(): Promise<Fixture> {
   const config = buildConfig({
-    secret: 'loops-test-secret',
+    secret: 'collection-test-secret',
     telemetry: false,
+    localization: { locales: ['en', 'fr'], defaultLocale: 'en' },
     // Payload would otherwise start a `generate:types` process on every boot, which
     // cannot find this in-memory config and never exits.
     typescript: { autoGenerate: false },
@@ -69,7 +70,7 @@ export async function createFixture(): Promise<Fixture> {
       { slug: 'users', auth: true, fields: [] },
       {
         slug: 'media',
-        upload: { staticDir: mkdtempSync(join(tmpdir(), 'loops-media-')) },
+        upload: { staticDir: mkdtempSync(join(tmpdir(), 'collection-media-')) },
         access: { read: () => true },
         fields: [{ name: 'alt', type: 'text' }],
       },
@@ -80,12 +81,13 @@ export async function createFixture(): Promise<Fixture> {
         trash: true,
         access: { read: () => true },
         admin: { useAsTitle: 'name' },
+        defaultPopulate: { name: true },
         fields: [{ name: 'name', type: 'text' }],
       },
       {
         slug: 'shows',
         versions: { drafts: true },
-        // Anyone may read: the public filter on drafts must come from the Loop.
+        // Anyone may read: the public filter on drafts must come from the list.
         access: { read: () => true },
         fields: [
           { name: 'title', type: 'text' },
@@ -93,7 +95,7 @@ export async function createFixture(): Promise<Fixture> {
           { name: 'startsAt', type: 'date' },
           { name: 'doorsOpen', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'image', type: 'upload', relationTo: 'media' },
-          { name: 'venue', type: 'text' },
+          { name: 'venue', type: 'text', localized: true },
           { name: 'stage', type: 'relationship', relationTo: 'stages' },
           // Editors only.
           { name: 'notes', type: 'text', access: { read: ({ req }) => Boolean(req.user) } },
@@ -107,9 +109,9 @@ export async function createFixture(): Promise<Fixture> {
         fields: [{ name: 'name', type: 'text' }],
       },
     ],
-    plugins: [loopsPlugin({ sources, locale: 'en-US', timeZone: 'UTC' })],
+    plugins: [createCollectionDataPlugin({ sources, locale: 'en-US', timeZone: 'UTC' })],
   })
-  const payload = await getPayload({ config, key: `loops-${++counter}` } as never)
+  const payload = await getPayload({ config, key: `collection-${++counter}` } as never)
 
   const editor = (await payload.create({
     collection: 'users',
@@ -139,7 +141,8 @@ export async function createFixture(): Promise<Fixture> {
   const show = (data: Record<string, unknown>, draft = false) =>
     payload.create({ collection: 'shows', data: { ...data, _status: draft ? 'draft' : 'published' }, draft })
 
-  await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', stage: bigHall, notes: 'Editor note', internal: 'Internal value', doorsOpen: '2026-06-03T19:30:00.000Z' })
+  const hamlet = await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', stage: bigHall, notes: 'Editor note', internal: 'Internal value', doorsOpen: '2026-06-03T19:30:00.000Z' })
+  await payload.update({ collection: 'shows', id: hamlet.id, locale: 'fr', data: { venue: 'Théâtre', _status: 'published' } })
   await show({ title: 'Macbeth', slug: 'macbeth', startsAt: new Date(NOW.getTime() + 5 * DAY).toISOString(), stage: secretHall })
   await show({ title: 'Othello', slug: 'othello', startsAt: new Date(NOW.getTime() - 3 * DAY).toISOString() })
   await show({ title: 'Lear', slug: 'lear', startsAt: new Date(NOW.getTime() + 9 * DAY).toISOString(), stage: oldHall })
@@ -155,8 +158,8 @@ export async function createFixture(): Promise<Fixture> {
   return { payload, editor }
 }
 
-/** A page whose Flex holds a Loop over the given settings; the Loop holds a card Flex. */
-export function pageWithLoop(loop: Record<string, unknown>) {
+/** A page whose Flex holds a list over the given settings; the list holds a card Flex. */
+export function pageWithList(list: Record<string, unknown>) {
   return {
     root: { props: {} },
     content: [
@@ -166,14 +169,14 @@ export function pageWithLoop(loop: Record<string, unknown>) {
           id: 'grid',
           content: [
             {
-              type: 'Loop',
+              type: 'CollectionList',
               props: {
-                id: 'loop',
+                id: 'list',
                 source: 'shows',
                 preset: 'upcoming',
                 limit: 6,
                 emptyText: '',
-                ...loop,
+                ...list,
                 content: [
                   {
                     type: 'Flex',
@@ -182,8 +185,7 @@ export function pageWithLoop(loop: Record<string, unknown>) {
                       content: [
                         { type: 'Heading', props: { id: 'title', text: '{show.title}', level: 'h3' } },
                         { type: 'Text', props: { id: 'meta', content: '{show.startsAt} · {show.venue} · {show.notes} · {show.internal}' } },
-                        { type: 'RichText', props: { id: 'rich', content: '<p>At {show.venue}</p>' } },
-                        { type: 'LoopImage', props: { id: 'img', src: '{show.image}', alt: '{show.image.alt}', aspectRatio: '16/9', fit: 'cover' } },
+                        { type: 'Image', props: { id: 'img', image: { collectionField: 'show.image' }, aspectRatio: '16/9' } },
                         { type: 'Button', props: { id: 'more', text: 'Details', link: '{show.url}' } },
                       ],
                     },

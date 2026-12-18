@@ -33,9 +33,7 @@ export interface RichTextComponentOptions {
    *
    * `false` turns sanitizing off for this block type. Stored page data is
    * untrusted, so only do that if every user who may save a page is allowed
-   * to run script in other users' browsers. Inside a Loop the HTML also holds
-   * record values: then the same goes for every user who may write a record
-   * of a collection a Loop shows.
+   * to run script in other users' browsers.
    */
   sanitize?: false | Sanitizer
 }

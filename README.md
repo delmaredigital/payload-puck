@@ -178,62 +178,9 @@ Create the integration array once at module scope: a new array per render rebuil
 
 The editor applies integrations without `exclude`, so to opt out of an integration's component, omit that integration from the provider or define your own component under the same key, which wins.
 
-### Loops (experimental)
+### Collection data (experimental)
 
-A Loop block lists records from a Payload collection. It holds the blocks that show one record and adds one copy of them per record to the layout it sits in, with no element of its own: put a Flex inside the Loop, and in a Grid every record is one cell. Blocks inside a Loop use placeholders such as `{show.title}` in text, links and rich text; an **Insert field** button under each of their text fields lists the fields. The Record Image block takes `{show.image}`; it is a temporary workaround until the core Image block can take a record's picture (a separate change to its media field), and will then be removed.
-
-A Loop sorts by any opted-in field (on the server, before the cap) or randomly: the page is written in the natural order and the visitor's browser shuffles it, so the cached HTML stays the same. Dates come in four spellings: `{show.startsAt}`, `.weekday`, `.day` and `.time`. The site can add orders of its own, also over several fields (`orders`), and take a field out of the Order list with `sortable: false`. Fields with a read rule of their own cannot be sorted by, as the order would give their values away.
-
-Editors pick a filter from presets: "All", the only built-in one, plus those the site defines with a Payload `where`, which may also be a function of the render time; "Upcoming" and "Past" are presets like any other. Editors cannot write a query of their own. A preset is combined with "published only" and runs with the reader's access; one that filters by a field with a read rule of its own, or a field that doesn't exist, stops Payload at start-up. A Loop whose preset was removed from the code shows nothing rather than everything.
-
-With **Show more** on, the page holds every record up to the source's `maxRecords` and shows the Loop's maximum of them, plus a button (its text set in the editor, `Show more` by default) that shows that many more per click. The button is one more item after the records, either **as text**, at its own size, or **as a card**, a cell as large as a record's (it holds an invisible copy of the next one) with the button in its middle. The editor shows it the same way next to the Loop. Like the random order this happens in the visitor's browser, so the page stays one cached HTML; the button has the classes of a Button block of the variant chosen under **Button style** (Default, Outline, Link, ...), so it looks like the page's other buttons; a site with buttons of its own can style `.puck-loop-more` and its cell `.puck-loop-more-cell`.
-
-Loops may sit inside each other, three deep at most (`MAX_LOOP_DEPTH`): a Loop inside three others shows no records. As every Loop multiplies the blocks inside it, all Loops of a page together may add at most a set amount (`MAX_LOOP_SIZE`, counted in copied values, a card of a few blocks being a few hundred; about a million in all); a Loop that would add more shows only the records that fit, the first Loops of the page first.
-
-Nothing is offered by default. List each collection and field a Loop may read, once, and share it:
-
-```ts
-// loops.ts
-import { defineLoopSources } from '@delmaredigital/payload-puck/loops'
-
-export const loopSources = defineLoopSources({
-  shows: {
-    token: 'show',                                // {show.title}
-    fields: { title: true, startsAt: true, image: true, venue: { sortable: false } },
-    link: { field: 'slug', prefix: '/shows/' },   // {show.url}
-    maxRecords: 24,                               // the server never returns more
-    orders: {                                     // offered in the Order list, after Automatic and Random
-      dateThenTitle: { label: 'Date, then title', sort: ['startsAt', 'title'] },
-    },
-    presets: {                                    // offered after "All"
-      upcoming: { label: 'Upcoming', where: ({ now }) => ({ startsAt: { greater_than_equal: now } }), sort: 'startsAt' },
-      past: { label: 'Past', where: ({ now }) => ({ startsAt: { less_than: now } }), sort: '-startsAt' },
-      mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } },
-      thisWeek: {
-        label: 'This week',
-        where: ({ now }) => ({ startsAt: { greater_than_equal: now, less_than: addDays(now, 7) } }),
-      },
-    },
-  },
-})
-```
-
-```ts
-// payload.config.ts
-plugins: [createPuckPlugin({ /* ... */ }), loopsPlugin({ sources: loopSources })]
-
-// render config
-extendConfig({ base: baseConfig, integrations: [loopsPuck()] })
-
-// editor provider ('use client', module scope)
-const config = withLoopPreview(editorConfig)   // the canvas fills the Loop's blocks with the first record
-const integrations = [loopsPuckEditor({ sources: loopSources /*, labels: { loop: 'Schleife' } */ })]
-
-// page route, before <PageRenderer>
-const data = await resolveLoops(page.puckData, { payload })   // a visitor: published records, public fields
-```
-
-Every query runs with `overrideAccess: false`, so the collection's and each field's read rules apply. `resolveLoops` reads as a visitor unless you pass `user`; pass the signed-in user, and `draft: true`, only for a preview that is not cached. In the editor a Loop is one element: its blocks, editable, filled with the first record it would show; the sidebar keeps the placeholders. Rich text is shown filled until you select its block, then Puck's inline editor shows the placeholders; its Insert field button adds to the end of the last paragraph. The editor's **Preview** shows every record a visitor would see, laid out as on the live page: there a Loop reads its records in the browser with `as=visitor`. The editor's endpoints, `GET /api/puck-loops/rows` (the records a Loop shows, opted-in values only; with `as=visitor` as a visitor reads them) and `GET /api/puck-loops/fields` (each source's placeholders and sort fields), answer signed-in users only, never read drafts and send `Cache-Control: private, no-store`. See [examples/loops](examples/loops).
+Add a **Collection List** to repeat a group of blocks for each published record. Developers choose the sources, fields, filters and limits. Editors can insert fields into text and links and choose a record image in the Image block. See the [collection data guide](https://plugins.delmaredigital.com/docs/puck/guides/collection-data) and [example](examples/collection-data).
 
 ## Showing and hiding blocks
 

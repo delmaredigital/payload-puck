@@ -1,90 +1,88 @@
 // @vitest-environment happy-dom
-/**
- * The editor's Preview renders the unsaved page in the browser, without
- * `resolveLoops`. A Loop there reads its records as a visitor would see them
- * and shows each, as on the live page.
- */
-
-import { Render, type Data } from '@puckeditor/core'
+import type { Data } from '@puckeditor/core'
 import { act, createElement } from 'react'
-import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { editorConfig } from '../../src/config/config.editor.js'
 import { baseConfig } from '../../src/config/index.js'
-import { applyIntegrations } from '../../src/config/merge.js'
-import { loopsPuckEditor, withLoopPreview } from '../../src/loops/editor.js'
-import { defineLoopSources } from '../../src/loops/sources.js'
+import { applyIntegrations, type PuckIntegration } from '../../src/config/merge.js'
+import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
+import { configureEditor, EditorLocale, type EditorSetup } from '../../src/editor/integration.js'
+import { PreviewModal } from '../../src/editor/components/PreviewModal.js'
 
-const sources = defineLoopSources({ shows: { token: 'show', fields: { title: true } } })
-const config = applyIntegrations(withLoopPreview(baseConfig), [loopsPuckEditor({ sources })])
-const records = ['Hamlet', 'Macbeth', 'Lear'].map((title, index) => ({ id: String(index), values: { 'show.title': title } }))
+const integration = collectionDataPuckEditor() as PuckIntegration & EditorSetup
+const config = integration[configureEditor]!(applyIntegrations(baseConfig, [integration, {
+  name: 'shows',
+  components: { Caption: {
+    collectionBindings: { caption: 'text' },
+    render: ({ caption }) => createElement('h3', null, caption),
+  } },
+}]))
+const data = {
+  root: { props: {} },
+  content: ['first', 'second'].map((id) => ({
+    type: 'CollectionList',
+    props: { id, source: 'shows', limit: 2, content: [
+      { type: 'Caption', props: { id: 'caption-' + id, caption: 'Unsaved · {show.title}' } },
+    ] },
+  })),
+} as Data
+let root: Root
+const render = (isOpen = true) => act(async () => {
+  root.render(createElement(EditorLocale.Provider, { value: 'fr' },
+    createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
+})
 
-const page = (loop: Record<string, unknown>, blocks: unknown[] = [{ type: 'Heading', props: { id: 'h', text: '{show.title}', level: 'h3' } }]) =>
-  ({
-    root: { props: {} },
-    content: [
-      {
-        type: 'Grid',
-        props: {
-          id: 'grid',
-          numColumns: 3,
-          content: [
-            {
-              type: 'Loop',
-              props: {
-                id: 'loop', source: 'shows', preset: 'all', limit: 6, order: 'default', emptyText: '', ...loop,
-                content: blocks,
-              },
-            },
-          ],
-        },
-      },
-    ],
-    zones: {},
-  }) as unknown as Data
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  root = createRoot(document.body.appendChild(document.createElement('div')))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
 
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-async function preview(loop: Record<string, unknown>, blocks?: unknown[]) {
-  const fetch = vi.fn(async () => Response.json({ rows: records }))
+it('previews later integrations, sends only unique queries and never changes the unsaved template', async () => {
+  const records = ['Data: A Musical', 'Lear'].map((title, index) => ({ id: String(index), values: { 'show.title': title } }))
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ rows: [records] }))
   vi.stubGlobal('fetch', fetch)
-  const container = document.createElement('div')
-  document.body.append(container)
-  const root = createRoot(container)
-  await act(async () => root.render(createElement(Render as never, { config, data: page(loop, blocks) })))
-  await act(async () => {})
-  return { container, fetch, root }
-}
-
-afterEach(() => vi.unstubAllGlobals())
-
-describe('a Loop in the editor’s Preview', () => {
-  it('asks for what a visitor sees and shows every record in the layout around it', async () => {
-    const { container, fetch, root } = await preview({})
-    const url = String((fetch.mock.calls[0] as unknown[])[0])
-    expect(url).toContain('/api/puck-loops/rows?')
-    expect(url).toContain('as=visitor')
-    const grid = container.querySelector('[class*="puck-grid-content"]')!
-    const cells = [...grid.children].filter((child) => child.tagName !== 'STYLE')
-    expect(cells.map((cell) => cell.textContent)).toEqual(['Hamlet', 'Macbeth', 'Lear'])
-    await act(async () => root.unmount())
+  const original = structuredClone(data)
+  await render()
+  expect(fetch).toHaveBeenCalledOnce()
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe('/api/puck-collection-data/rows')
+  expect(init.method).toBe('POST')
+  expect(JSON.parse(String(init.body))).toEqual({
+    queries: [{ source: 'shows', preset: 'all', order: 'default', limit: 2 }],
+    as: 'visitor', contentLocale: 'fr',
   })
+  expect([...document.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+    'Unsaved · Data: A Musical', 'Unsaved · Lear', 'Unsaved · Data: A Musical', 'Unsaved · Lear',
+  ])
+  expect(data).toEqual(original)
+})
 
-  it('shows the button and the next records per click with Show more', async () => {
-    const { container, fetch, root } = await preview({ limit: 2, showMore: 'text', moreText: 'More' })
-    expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain('limit=100')
-    const titles = () => [...container.querySelectorAll('h3')].filter((element) => !element.closest('.puck-loop-more-size')).map((element) => element.textContent)
-    expect(titles()).toEqual(['Hamlet', 'Macbeth'])
-    await act(async () => container.querySelector<HTMLButtonElement>('button.puck-loop-more')!.click())
-    expect(titles()).toEqual(['Hamlet', 'Macbeth', 'Lear'])
-    await act(async () => root.unmount())
-  })
+it('aborts the active request on close and shows failed requests separately from empty lists', async () => {
+  const fetch = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}))
+  vi.stubGlobal('fetch', fetch)
+  await render()
+  expect(document.querySelector('[role="status"]')?.textContent).toContain('Loading')
+  await render(false)
+  expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true)
+  fetch.mockResolvedValueOnce(new Response('', { status: 403 }))
+  await render()
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('Could not load')
+})
 
-  it('fills rich text and renders it as the page does, not as Puck’s editor', async () => {
-    const rich = { type: 'RichText', props: { id: 'r', content: '<p>At <strong>{show.title}</strong>, see <a href="/x">more</a></p>' } }
-    const { container, root } = await preview({ limit: 1 }, [rich])
-    const prose = container.querySelector('.prose')!
-    expect(prose.innerHTML).toBe('<p>At <strong>Hamlet</strong>, see <a href="/x">more</a></p>')
-    expect(container.querySelector('.rich-text')).toBeNull()
-    await act(async () => root.unmount())
-  })
+it('preserves component and media field identities across config rebuilds', () => {
+  const build = () => integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
+  const a = build()
+  const b = build()
+  expect(a.components.Heading.render).toBe(b.components.Heading.render)
+  const imageField = (config: typeof a) => config.components.Image.fields?.image
+  const first = imageField(a)
+  const second = imageField(b)
+  expect(first?.type).toBe('custom')
+  expect(first && 'render' in first && first.render).toBe(second && 'render' in second && second.render)
 })

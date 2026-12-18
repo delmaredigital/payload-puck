@@ -6,6 +6,7 @@
  * Safe for use in server components.
  */
 
+import { imageBindings, type CollectionImage } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   aspectRatioMap,
@@ -44,7 +45,7 @@ function generateUniqueId(): string {
 }
 
 export interface ImageProps {
-  image: MediaReference | null
+  image: MediaReference | CollectionImage | null
   alt: string
   aspectRatio: string
   link: string
@@ -76,6 +77,7 @@ const defaultProps: ImageProps = {
 }
 
 export const ImageConfig: ComponentConfig<ImageProps> = {
+  collectionBindings: imageBindings,
   label: 'Image',
   defaultProps,
   render: ({ image, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {
@@ -115,7 +117,8 @@ export const ImageConfig: ComponentConfig<ImageProps> = {
       alignmentValue === 'right' && 'justify-end'
     )
 
-    // Placeholder if no image
+    // An empty record image should not add a placeholder to the page.
+    if (image && typeof image === 'object' && 'collectionField' in image && !image.url) return <></>
     if (!image?.url) {
       return (
         <AnimatedWrapper animation={animation}>
