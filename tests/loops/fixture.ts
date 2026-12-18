@@ -55,6 +55,9 @@ export async function createFixture(): Promise<Fixture> {
   const config = buildConfig({
     secret: 'loops-test-secret',
     telemetry: false,
+    // Payload would otherwise start a `generate:types` process on every boot, which
+    // cannot find this in-memory config and never exits.
+    typescript: { autoGenerate: false },
     db: sqliteAdapter({ client: { url: ':memory:' } }),
     collections: [
       { slug: 'users', auth: true, fields: [] },

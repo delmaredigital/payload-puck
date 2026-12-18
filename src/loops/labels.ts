@@ -17,9 +17,17 @@ export interface LoopLabels {
   order: string
   orderDefault: string
   orderRandom: string
-  /** `{field}` is replaced by the field's label. */
+  /**
+   * The two directions of a sort field, by its type. `{field}` is replaced by
+   * the field's label. Text (and choices) A–Z, dates earliest or latest first,
+   * numbers lowest or highest first.
+   */
   orderAsc: string
   orderDesc: string
+  orderEarliest: string
+  orderLatest: string
+  orderLowest: string
+  orderHighest: string
   /** Added to a field's label in the Insert field list. */
   variants: { weekday: string; day: string; time: string; alt: string; url: string }
   emptyText: string
@@ -57,8 +65,12 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   order: 'Order',
   orderDefault: 'Automatic',
   orderRandom: 'Random (new on every visit)',
-  orderAsc: '{field} ↑ (A–Z, earliest first)',
-  orderDesc: '{field} ↓ (Z–A, latest first)',
+  orderAsc: '{field}, A–Z',
+  orderDesc: '{field}, Z–A',
+  orderEarliest: '{field}, earliest first',
+  orderLatest: '{field}, latest first',
+  orderLowest: '{field}, lowest first',
+  orderHighest: '{field}, highest first',
   variants: { weekday: 'with weekday', day: 'date only', time: 'time only', alt: 'alt text', url: 'Link' },
   emptyText: 'Text when there are none',
   showMore: '"Show more" button',
@@ -82,6 +94,18 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
 export type LoopLabelOverrides = Partial<Omit<LoopLabels, 'presets' | 'variants'>> & {
   presets?: Partial<LoopLabels['presets']>
   variants?: Partial<LoopLabels['variants']>
+}
+
+/** The two order options of a sort field, ascending first, worded for its type. */
+export function orderOptions(labels: LoopLabels, field: { value: string; label: string; kind?: string }): { label: string; value: string }[] {
+  const [up, down] =
+    field.kind === 'date' ? [labels.orderEarliest, labels.orderLatest]
+    : field.kind === 'number' ? [labels.orderLowest, labels.orderHighest]
+    : [labels.orderAsc, labels.orderDesc]
+  return [
+    { label: up.replace('{field}', field.label), value: `asc:${field.value}` },
+    { label: down.replace('{field}', field.label), value: `desc:${field.value}` },
+  ]
 }
 
 /** What the editor calls a preset: its label override, its own `label`, or its name. */

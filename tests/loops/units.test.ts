@@ -3,7 +3,7 @@ import { expandTemplate, fillPlaceholders } from '../../src/loops/expand.js'
 import { enclosingLoopSources } from '../../src/loops/enclosing.js'
 import { appendToRichText } from '../../src/loops/Loop.editor.js'
 import { shuffled } from '../../src/loops/LoopList.js'
-import { mergeLoopLabels, presetLabel } from '../../src/loops/labels.js'
+import { mergeLoopLabels, orderOptions, presetLabel } from '../../src/loops/labels.js'
 import { loopsPlugin } from '../../src/loops/plugin.js'
 import { clampLimit, sourcePlaceholders, sourcePresets } from '../../src/loops/sources.js'
 
@@ -95,6 +95,15 @@ describe('sources', () => {
     expect(sourcePresets({ fields: { title: true } })).toEqual(['all'])
     const labels = mergeLoopLabels({ presets: { cheap: 'Günstig' } })
     expect(['soon', 'cheap', 'past', 'constructor'].map((name) => presetLabel(labels, source, name))).toEqual(['Soon', 'Günstig', 'Past', 'constructor'])
+  })
+
+  it('words the order options by the field type', () => {
+    const labels = mergeLoopLabels()
+    const words = (kind: string) => orderOptions(labels, { value: 'f', label: 'Field', kind }).map((option) => option.label)
+    expect(words('text')).toEqual(['Field, A–Z', 'Field, Z–A'])
+    expect(words('date')).toEqual(['Field, earliest first', 'Field, latest first'])
+    expect(words('number')).toEqual(['Field, lowest first', 'Field, highest first'])
+    expect(orderOptions(labels, { value: 'f', label: 'Field', kind: 'date' }).map((option) => option.value)).toEqual(['asc:f', 'desc:f'])
   })
 
   it('keeps English labels unless overridden', () => {

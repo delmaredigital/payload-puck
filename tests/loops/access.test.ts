@@ -261,6 +261,7 @@ describe('fields endpoint', () => {
     expect(keys).toEqual(expect.arrayContaining(['show.title', 'show.startsAt', 'show.startsAt.weekday', 'show.doorsOpen.time', 'show.image.alt', 'show.url']))
     expect(keys).not.toContain('show.startsAt.time')
     expect(sources.shows.sortable.map(({ value }) => value)).toEqual(['title', 'startsAt', 'doorsOpen', 'venue'])
+    expect((sources.shows.sortable as { kind?: string }[]).map(({ kind }) => kind)).toEqual(['text', 'date', 'date', 'text'])
   })
 })
 
@@ -272,6 +273,7 @@ describe('start-up', () => {
       const config = buildConfig({
         secret: 'x',
         telemetry: false,
+        typescript: { autoGenerate: false },
         db: sqliteAdapter({ client: { url: ':memory:' } }),
         collections: [
           {

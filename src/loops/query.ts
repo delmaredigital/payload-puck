@@ -252,10 +252,16 @@ export interface LoopFieldDescription {
   variant?: 'weekday' | 'day' | 'time' | 'alt' | 'url'
 }
 
+/** How a sort field's directions are named in the editor. */
+export type LoopSortKind = 'text' | 'date' | 'number'
+
+const sortKind = (field: FlattenedField): LoopSortKind => (field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text')
+
 /** A source as the editor needs it: its placeholders and the fields it may be sorted by. */
 export interface LoopSourceDescription {
   placeholders: LoopFieldDescription[]
-  sortable: { value: string; label: string }[]
+  /** `kind` picks the words: `text` A–Z, `date` earliest first, `number` lowest first. */
+  sortable: { value: string; label: string; kind: LoopSortKind }[]
 }
 
 const fieldLabel = (source: LoopSourceDefinition, name: string, field: FlattenedField | undefined): string => {
@@ -283,7 +289,7 @@ export function describeLoopSources(payload: Payload, sources: LoopSources): Rec
         }
       }
       if (source.link) placeholders.push({ key: `${token}.url`, label: 'URL', variant: 'url' })
-      const sortable = [...sortableFields(payload, slug, source)].map(([name, field]) => ({ value: name, label: fieldLabel(source, name, field) }))
+      const sortable = [...sortableFields(payload, slug, source)].map(([name, field]) => ({ value: name, label: fieldLabel(source, name, field), kind: sortKind(field) }))
       return [slug, { placeholders, sortable }]
     }),
   )

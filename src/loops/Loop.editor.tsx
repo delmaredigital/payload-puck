@@ -27,7 +27,7 @@ import { enclosingLoopSources } from './enclosing.js'
 import type { LoopRow } from './expand.js'
 import { LoopList } from './LoopList.js'
 import type { LoopSourceDescription } from './query.js'
-import { mergeLoopLabels, presetLabel, type LoopLabelOverrides, type LoopLabels } from './labels.js'
+import { mergeLoopLabels, orderOptions, presetLabel, type LoopLabelOverrides, type LoopLabels } from './labels.js'
 import { LoopPreviewProvider, useLoopPreviewProps } from './preview.js'
 import {
   LOOP_CATEGORY,
@@ -413,18 +413,18 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
       const presets = source ? sourcePresets(source) : ['all']
       const sortable = source ? ((await loadDescriptions(apiPath).catch(() => null))?.[slug]?.sortable ?? []) : []
-      const orderOptions = [
+      const orderChoices = [
         { label: labels.orderDefault, value: 'default' },
         { label: labels.orderRandom, value: 'random' },
-        ...sortable.map(({ value, label }) => ({ label: labels.orderAsc.replace('{field}', label), value: `asc:${value}` })),
-        ...sortable.map(({ value, label }) => ({ label: labels.orderDesc.replace('{field}', label), value: `desc:${value}` })),
+        // Per field, both directions together: "Date, earliest first", "Date, latest first".
+        ...sortable.flatMap((field) => orderOptions(labels, field)),
       ]
       // The button text only matters with the button.
       const { moreText, ...rest } = baseFields as Record<string, unknown>
       return {
         ...rest,
         ...(data.props.showMore ? { moreText } : {}),
-        order: { ...(baseFields.order as object), options: orderOptions },
+        order: { ...(baseFields.order as object), options: orderChoices },
         preset: { ...(baseFields.preset as object), options: presets.map((value) => ({ label: presetLabel(labels, source, value), value })) },
         limit: { ...(baseFields.limit as object), max: source ? sourceCap(source) : undefined },
       } as unknown as Fields<LoopProps>
