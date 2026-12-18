@@ -398,7 +398,8 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
   const select: Record<string, true> = {}
   const populate: Record<string, Record<string, true>> = {}
   for (const [name, field] of fields) {
-    select[name] = true
+    // Read again, unpopulated, by fillRecordHtml.
+    if (field.type !== 'richText') select[name] = true
     if ((field.type !== 'upload' && field.type !== 'relationship') || typeof field.relationTo !== 'string') continue
     const related = payload.collections[field.relationTo].config
     // Request status explicitly even if the site's defaultPopulate omits it.
@@ -451,7 +452,7 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
     }
     return { id: String(record.id), values }
   })
-  await fillRecordHtml(rows, result.docs as Record<string, unknown>[], fields, source, token, {
+  await fillRecordHtml(rows, slug, fields, source, token, {
     payload, user, draft, locale: options.contentLocale,
   })
   return rows

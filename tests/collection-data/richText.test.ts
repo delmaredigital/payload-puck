@@ -14,7 +14,7 @@ import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { planCollectionData } from '../../src/collection-data/expand.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
 import { describeCollectionSources, loadRows, sourceFields } from '../../src/collection-data/query.js'
-import { fillRichText, htmlToText } from '../../src/collection-data/richText.js'
+import { fillRichText, htmlToText, MAX_FILLED } from '../../src/collection-data/richText.js'
 import { baseConfig, extendConfig } from '../../src/config/index.js'
 import { PageRenderer } from '../../src/render/index.js'
 
@@ -51,6 +51,14 @@ describe('filling rich text', () => {
 
   it('sanitizes the rest of the stored markup', () => {
     expect(fillRichText(`<p onmouseover="x()">${inline('show.body')}</p><iframe src="//evil"></iframe>`, values)).toBe('<p>Long story</p>')
+  })
+
+  it('stops filling once a row has filled its share, across blocks', () => {
+    const big = { 'show.title': 'x'.repeat(MAX_FILLED / 4), 'html:show.body': '<p>' + 'y'.repeat(MAX_FILLED / 4) + '</p>' }
+    const template = inline('show.title') + inline('show.title') + block('show.body') + block('show.body')
+    // Four fit; the fifth and later do not, in this block or the next.
+    expect(fillRichText(template + inline('show.title'), big).length).toBeLessThanOrEqual(MAX_FILLED + 100)
+    expect(fillRichText(template, big)).toBe('')
   })
 
   it('reads rich text as plain text with entities decoded', () => {
@@ -167,6 +175,18 @@ describe('Payload richText fields', () => {
 
     const [editorRow] = await loadRows({ payload, sources, source: 'posts', user })
     expect(editorRow.values['html:post.secret']).toBe('<p>Cast list</p>')
+  })
+
+  it('reads rich text again unpopulated, with the reader\'s access', async () => {
+    const find = vi.spyOn(payload, 'find')
+    try {
+      await loadRows({ payload, sources, source: 'posts', user: null })
+      const [main, rich] = find.mock.calls.map(([options]) => options as Record<string, unknown>)
+      expect(main.select).not.toHaveProperty('body')
+      expect(rich).toMatchObject({ depth: 0, overrideAccess: false, user: null, draft: false, select: { body: true, secret: true } })
+    } finally {
+      find.mockRestore()
+    }
   })
 
   it('leaves a field empty when the converter fails, and logs it', async () => {

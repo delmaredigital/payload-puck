@@ -24,20 +24,50 @@ const attribute = (attributes: [string, string][], name: string) =>
 export const hasRecordNodes = (html: string) => html.includes('data-collection-')
 
 /**
+ * The most characters one row's record nodes may add, across all its blocks.
+ * The expander measures each copy only once it is built: this bounds what one
+ * copy can build first.
+ */
+export const MAX_FILLED = 1_000_000
+
+const rooms = new WeakMap<object, { room: number }>()
+
+/**
  * Stored rich text with its record nodes filled from one row. Unknown or
- * malformed fields become empty. The result is sanitized.
+ * malformed fields become empty, and so does any node once the row's values
+ * have filled `MAX_FILLED` characters. The result is sanitized.
  */
 export function fillRichText(html: string, values: Readonly<Record<string, string>>): string {
+  let budget = rooms.get(values)
+  if (!budget) rooms.set(values, budget = { room: MAX_FILLED })
+  const left = budget
+  const sanitized = new Map<string, string>()
+  const spend = (text: string) => {
+    if (text.length > left.room) {
+      left.room = 0
+      return ''
+    }
+    left.room -= text.length
+    return text
+  }
+  const text = (key: string) => {
+    const raw = value(values, key)
+    // Escaping only lengthens it: skip the work when it cannot fit.
+    return spend(raw.length > left.room ? raw : escapeHtmlText(raw))
+  }
   return sanitizeRichTextHtml(html, {
     replace(tag, attributes) {
       const inline = tag === 'span' ? attribute(attributes, 'data-collection-field') : undefined
       if (inline !== undefined) {
         // A key never holds `:`, so an inline node cannot reach a field's HTML.
-        return COLLECTION_FIELD_KEY.test(inline) ? escapeHtmlText(value(values, inline)) : ''
+        return COLLECTION_FIELD_KEY.test(inline) ? text(inline) : ''
       }
       const block = tag === 'div' ? attribute(attributes, 'data-collection-html') : undefined
       if (block !== undefined) {
-        return COLLECTION_FIELD_KEY.test(block) ? sanitizeRichTextHtml(value(values, htmlKey(block))) : ''
+        if (!COLLECTION_FIELD_KEY.test(block)) return ''
+        let html = sanitized.get(block)
+        if (html === undefined) sanitized.set(block, html = sanitizeRichTextHtml(value(values, htmlKey(block))))
+        return spend(html)
       }
       return undefined
     },
