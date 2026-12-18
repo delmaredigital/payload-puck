@@ -15,6 +15,11 @@ describe('fillPlaceholders', () => {
     expect(fillPlaceholders('<p>{show.title}</p>', 'show', values)).toBe('<p>Tom &amp; &lt;Jerry&gt;</p>')
   })
 
+  it('escapes in markup that does not start with a tag', () => {
+    expect(fillPlaceholders('Hello <b>{show.title}</b>', 'show', values)).toBe('Hello <b>Tom &amp; &lt;Jerry&gt;</b>')
+    expect(fillPlaceholders('{show.title}<br>', 'show', values)).toBe('Tom &amp; &lt;Jerry&gt;<br>')
+  })
+
   it('leaves other tokens alone and empties unknown fields', () => {
     expect(fillPlaceholders('{course.title} {show.nope}', 'show', values)).toBe('{course.title} ')
   })
@@ -22,6 +27,19 @@ describe('fillPlaceholders', () => {
   it('never lets a record value turn a link into script', () => {
     expect(fillPlaceholders('{show.url}', 'show', values)).toBe('')
     expect(fillPlaceholders(' java\nscript:{show.empty}x', 'show', values)).toBe('')
+  })
+
+  it('empties a link inside markup that a record value turns into script, and keeps the rest', () => {
+    expect(fillPlaceholders('<p><a href="{show.url}">{show.title}</a></p>', 'show', values)).toBe('<p><a href="">Tom &amp; &lt;Jerry&gt;</a></p>')
+    expect(fillPlaceholders("<p><a href='{show.url}'>x</a> <img src={show.url}></p>", 'show', values)).toBe('<p><a href="">x</a> <img src=""></p>')
+    // Split over two values, or behind entities and whitespace, it is still a scheme.
+    const split = { 'show.a': 'java', 'show.b': 'script:alert(1)' }
+    expect(fillPlaceholders('<a HREF = " {show.a}{show.b}">x</a>', 'show', split)).toBe('<a HREF = "">x</a>')
+    expect(fillPlaceholders('<a href="&#106;ava&Tab;{show.b}">x</a>', 'show', split)).toBe('<a href="">x</a>')
+    // A record value cannot hide a scheme behind an entity: its & is escaped.
+    expect(fillPlaceholders('<a href="{show.b}">x</a>', 'show', { 'show.b': '&#106;avascript:x' })).toBe('<a href="&amp;#106;avascript:x">x</a>')
+    // Safe links, and text that only mentions a scheme, stay.
+    expect(fillPlaceholders('<a href="/shows/{show.title}" data-x="javascript:">{show.url}</a>', 'show', { ...values, 'show.title': 'hamlet' })).toBe('<a href="/shows/hamlet" data-x="javascript:">javascript:alert(1)</a>')
   })
 })
 
