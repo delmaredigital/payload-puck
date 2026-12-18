@@ -13,6 +13,10 @@ export const loopSources = defineLoopSources({
       venue: { label: 'Venue', sortable: false },
       image: { label: 'Image' },
     },
+    // Adds the placeholder {show.url}: the prefix followed by the record's slug,
+    // e.g. "/shows/hamlet", for a button or a linked title. It only builds the
+    // address; the page behind it is the site's own route, not part of Loops.
+    // `slug` need not be listed in `fields`.
     link: { field: 'slug', prefix: '/shows/' },
     maxRecords: 24,
     // Orders of the site's own, offered in the Order list. One may sort by
