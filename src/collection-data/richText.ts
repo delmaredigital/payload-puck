@@ -30,37 +30,32 @@ export const hasRecordNodes = (html: string) => html.includes('data-collection-'
  */
 export const MAX_FILLED = 1_000_000
 
-const rooms = new WeakMap<object, { room: number }>()
+export function fillBudget() {
+  let remaining = MAX_FILLED
+  return (value: string, escape = false) => {
+    const text = escape && value.length <= remaining ? escapeHtmlText(value) : value
+    if (text.length > remaining) {
+      remaining = 0
+      return ''
+    }
+    remaining -= text.length
+    return text
+  }
+}
 
 /**
  * Stored rich text with its record nodes filled from one row. Unknown or
  * malformed fields become empty, and so does any node once the row's values
  * have filled `MAX_FILLED` characters. The result is sanitized.
  */
-export function fillRichText(html: string, values: Readonly<Record<string, string>>): string {
-  let budget = rooms.get(values)
-  if (!budget) rooms.set(values, budget = { room: MAX_FILLED })
-  const left = budget
+export function fillRichText(html: string, values: Readonly<Record<string, string>>, spend = fillBudget()): string {
   const sanitized = new Map<string, string>()
-  const spend = (text: string) => {
-    if (text.length > left.room) {
-      left.room = 0
-      return ''
-    }
-    left.room -= text.length
-    return text
-  }
-  const text = (key: string) => {
-    const raw = value(values, key)
-    // Escaping only lengthens it: skip the work when it cannot fit.
-    return spend(raw.length > left.room ? raw : escapeHtmlText(raw))
-  }
   return sanitizeRichTextHtml(html, {
     replace(tag, attributes) {
       const inline = tag === 'span' ? attribute(attributes, 'data-collection-field') : undefined
       if (inline !== undefined) {
         // A key never holds `:`, so an inline node cannot reach a field's HTML.
-        return COLLECTION_FIELD_KEY.test(inline) ? text(inline) : ''
+        return COLLECTION_FIELD_KEY.test(inline) ? spend(value(values, inline), true) : ''
       }
       const block = tag === 'div' ? attribute(attributes, 'data-collection-html') : undefined
       if (block !== undefined) {

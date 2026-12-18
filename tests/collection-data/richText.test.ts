@@ -14,7 +14,7 @@ import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { planCollectionData } from '../../src/collection-data/expand.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
 import { describeCollectionSources, loadRows, sourceFields } from '../../src/collection-data/query.js'
-import { fillRichText, htmlToText, MAX_FILLED } from '../../src/collection-data/richText.js'
+import { fillBudget, fillRichText, htmlToText, MAX_FILLED } from '../../src/collection-data/richText.js'
 import { baseConfig, extendConfig } from '../../src/config/index.js'
 import { PageRenderer } from '../../src/render/index.js'
 
@@ -56,9 +56,11 @@ describe('filling rich text', () => {
   it('stops filling once a row has filled its share, across blocks', () => {
     const big = { 'show.title': 'x'.repeat(MAX_FILLED / 4), 'html:show.body': '<p>' + 'y'.repeat(MAX_FILLED / 4) + '</p>' }
     const template = inline('show.title') + inline('show.title') + block('show.body') + block('show.body')
-    // Four fit; the fifth and later do not, in this block or the next.
-    expect(fillRichText(template + inline('show.title'), big).length).toBeLessThanOrEqual(MAX_FILLED + 100)
-    expect(fillRichText(template, big)).toBe('')
+    const spend = fillBudget()
+    expect(fillRichText(template + inline('show.title'), big, spend).length).toBeLessThanOrEqual(MAX_FILLED)
+    expect(fillRichText(template, big, spend)).toBe('')
+    // Rendering the same record again gets a fresh budget.
+    expect(fillRichText(inline('show.title'), big)).toBe(big['show.title'])
   })
 
   it('reads rich text as plain text with entities decoded', () => {

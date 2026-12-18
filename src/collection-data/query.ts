@@ -11,7 +11,7 @@
 
 import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type Payload, type TypedUser, type Where } from 'payload'
 import { SAMPLE, shuffled } from './ordering.js'
-import { MAX_QUERIES, MAX_ROWS } from './limits.js'
+import { HARD_MAX_RECORDS, MAX_QUERIES, MAX_ROWS } from './limits.js'
 import type { CollectionQuery, CollectionRow } from './expand.js'
 import {
   clampLimit,
@@ -443,43 +443,65 @@ export async function loadRows(
     projection.id = true
   }
 
-  const find = () => payload.find({
+  const capacity = Math.min(pool ?? HARD_MAX_RECORDS, HARD_MAX_RECORDS)
+  const cap = sourceCap(source)
+  // Each parent can display up to the source cap. Reserve unused capacity for
+  // one extra batch in case the first parents dominate the sorted result.
+  const first = parent
+    ? Math.min(capacity, Math.max(cap, (sample ? cap : limit) * parent.ids.length))
+    : sample ? Math.min(capacity, cap) : limit
+  const find = (take: number, filters = conditions) => payload.find({
     collection: slug as CollectionSlug,
     overrideAccess: false,
     user,
     draft,
     locale: options.contentLocale as never,
     populate: populate as never,
-    where: conditions.length ? { and: conditions } : undefined,
+    where: filters.length ? { and: filters } : undefined,
     ...(sort ? { sort } : {}),
     select: select as never,
-    limit: sample || parent ? Math.min(pool ?? sourceCap(source), sourceCap(source)) : limit,
+    limit: take,
     depth: linked ? 1 : 0,
   })
 
-  let result: Awaited<ReturnType<typeof find>>
+  type Doc = Awaited<ReturnType<typeof find>>['docs'][number]
+  const group: { doc: Doc; parentId?: string }[] = []
+  const counts = new Map<string, number>()
+  const collect = (docs: Doc[]) => {
+    for (const doc of sample ? shuffled(docs) : docs) {
+      if (!relation || !parent) {
+        if (group.length === limit) break
+        group.push({ doc })
+        continue
+      }
+      const value = (doc as Record<string, unknown>)[relation]
+      const id = isRecord(value) ? value.id : value
+      if (id == null || !parent.ids.includes(String(id))) continue
+      const parentId = String(id)
+      const count = counts.get(parentId) ?? 0
+      if (count >= limit) continue
+      counts.set(parentId, count + 1)
+      group.push({ doc, parentId })
+    }
+  }
   try {
-    result = await find()
+    const result = await find(first)
+    collect(result.docs)
+    if (parent && relation && result.hasNextPage && first < capacity) {
+      const missing = parent.ids.filter((id) => (counts.get(id) ?? 0) < limit)
+      if (missing.length) {
+        const rest = await find(Math.min(capacity - first, cap * missing.length), [
+          ...conditions,
+          { [relation]: { in: missing } },
+          { id: { not_in: result.docs.map((doc) => (doc as { id: string | number }).id) } },
+        ])
+        collect(rest.docs)
+      }
+    }
   } catch (error) {
-    // Access denials yield an empty list. Surface configuration and query failures.
     if (error instanceof Forbidden) return []
     throw error
   }
-
-  // One bounded pool per descriptor, even for a child list under many records.
-  // Apply the display limit to each group after sampling, before formatting.
-  const counts = new Map<string, number>()
-  const selected = (sample ? shuffled(result.docs) : result.docs).flatMap((doc) => {
-    if (!relation || !parent) return [{ doc, parentId: undefined as string | undefined }]
-    const value = (doc as Record<string, unknown>)[relation]
-    const parentId = String(isRecord(value) ? value.id : value)
-    if (!parent.ids.includes(parentId)) return []
-    const count = counts.get(parentId) ?? 0
-    if (count >= limit) return []
-    counts.set(parentId, count + 1)
-    return [{ doc, parentId }]
-  })
-  const group = parent ? selected : selected.slice(0, limit)
   const rows = group.map(({ doc, parentId }) => {
     const record = doc as Record<string, unknown>
     const values: Record<string, string> = {}
@@ -496,7 +518,7 @@ export async function loadRows(
   })
   const readRichText = async (): Promise<Record<string, unknown>[]> => {
     if (!richText.length || !rows.length) return []
-    if (!linked) return result.docs as Record<string, unknown>[]
+    if (!linked) return group.map(({ doc }) => doc as Record<string, unknown>)
     const again = await payload.find({
       collection: slug as CollectionSlug,
       overrideAccess: false,
@@ -523,7 +545,7 @@ export function withinBudget(queries: CollectionQuery[]): boolean {
   ) && queries.reduce((sum, q) => sum + q.limit, 0) <= MAX_ROWS
 }
 
-/** One clock and one query per distinct selection, in input order for the expander. */
+/** Share reads for identical selections and use the same clock throughout the page. */
 export async function loadBatch(
   queries: CollectionQuery[],
   options: Omit<LoadRowsOptions, 'source'>,
@@ -549,8 +571,9 @@ export async function loadBatch(
         }))
       // A stale query should not prevent unrelated content from rendering.
       // Surface it to the editor and log it on the public route.
-      if (mode === 'public') rows = rows.catch((error) => {
-        if (!(error instanceof QueryError)) throw error
+      rows = rows.catch((error) => {
+        if (error instanceof Forbidden) return []
+        if (mode !== 'public' || !(error instanceof QueryError)) throw error
         options.payload.logger.error({ err: error, source }, 'Could not load collection list')
         return []
       })

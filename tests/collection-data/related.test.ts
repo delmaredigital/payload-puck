@@ -100,3 +100,20 @@ it('reports opted-in sources and media for empty public lists and skips cache ta
   await resolveCollectionData(data, { ...options, preview: { user: fixture.editor } })
   expect(onDependencies).toHaveBeenCalledOnce()
 })
+
+it('uses one bounded follow-up batch when the first parent fills the pool', async () => {
+  const { payload } = fixture
+  const { docs: stages } = await payload.find({ collection: 'stages', where: { name: { equals: 'Big Hall' } } })
+  for (const title of ['A', 'B', 'C', 'D']) {
+    await payload.create({ collection: 'shows', data: { title, stage: stages[0].id, _status: 'published' } })
+  }
+  const find = vi.spyOn(payload, 'find')
+  try {
+    const page = await resolveCollectionData(data, { config, payload })
+    const rows = page.content[0].props.rows as unknown[]
+    expect(JSON.stringify(rows[1])).toMatch(/Little Hall.*Twelfth Night/)
+    const reads = find.mock.calls.filter(([q]) => q.collection === 'shows')
+    expect(reads).toHaveLength(2)
+    expect(reads.every(([q]) => q.overrideAccess === false && q.user === null)).toBe(true)
+  } finally { find.mockRestore() }
+})
