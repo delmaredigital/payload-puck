@@ -29,12 +29,14 @@ import type { PuckIntegration } from '../config/merge.js'
 import { enclosingLoopSources } from './enclosing.js'
 import type { LoopRow } from './expand.js'
 import { LoopList } from './LoopList.js'
+import { buttonVariantField } from '../fields/shared.js'
 import type { LoopSourceDescription } from './query.js'
 import { mergeLoopLabels, orderOptions, presetLabel, type LoopLabelOverrides, type LoopLabels } from './labels.js'
 import { LoopPreviewProvider, useLoopPreviewProps } from './preview.js'
 import {
   LOOP_CATEGORY,
   firstStep,
+  moreButtonClasses,
   LoopServerConfig,
   loopDefaultProps,
   loopImageDefaultProps,
@@ -366,7 +368,7 @@ function LoopCanvas({ props, sources, labels, apiPath }: { props: CanvasProps; s
               : { justifySelf: 'start', alignSelf: 'start' }),
           }}
         >
-          <button type="button" className="puck-loop-more" tabIndex={-1}>
+          <button type="button" className={moreButtonClasses(props.moreVariant)} tabIndex={-1}>
             {props.moreText?.trim() || labels.moreTextDefault}
           </button>
         </div>
@@ -404,6 +406,7 @@ function LoopLivePreview({ props, sources, apiPath }: { props: LoopProps; source
       random={props.order === 'random'}
       step={moreMode(props.showMore) !== 'no' && rows.length > step ? step : 0}
       more={moreMode(props.showMore) === 'text' ? 'text' : 'card'}
+      buttonClassName={moreButtonClasses(props.moreVariant)}
       moreText={props.moreText?.trim() || 'Show more'}
     >
       {copies}
@@ -459,6 +462,8 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       ],
     },
     moreText: { type: 'text', label: labels.moreText },
+    // The Button block's variants, so the button can look like the page's other buttons.
+    moreVariant: { ...(buttonVariantField as object), label: labels.moreVariant },
     content: { type: 'slot' },
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
   } as unknown as Fields<LoopProps>
@@ -482,10 +487,10 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
         ...sortable.flatMap((field) => orderOptions(labels, field)),
       ]
       // The button text only matters with the button.
-      const { moreText, ...rest } = baseFields as Record<string, unknown>
+      const { moreText, moreVariant, ...rest } = baseFields as Record<string, unknown>
       return {
         ...rest,
-        ...(moreMode(data.props.showMore) !== 'no' ? { moreText } : {}),
+        ...(moreMode(data.props.showMore) !== 'no' ? { moreText, moreVariant } : {}),
         order: { ...(baseFields.order as object), options: orderChoices },
         preset: { ...(baseFields.preset as object), options: presets.map((value) => ({ label: presetLabel(labels, source, value), value })) },
         limit: { ...(baseFields.limit as object), max: source ? sourceCap(source) : undefined },

@@ -14,6 +14,9 @@ import { Fragment, type ReactNode } from 'react'
 import { isUnsafeUrl } from './expand.js'
 import { LoopList } from './LoopList.js'
 import { DEFAULT_LIMIT, moreMode, type LoopMoreMode } from './sources.js'
+import { cn } from '../fields/shared.js'
+import { DEFAULT_BUTTON_VARIANTS, DEFAULT_FOCUS_RING } from '../theme/defaults.js'
+import { getVariantClasses } from '../theme/utils.js'
 import { warnOnce } from '../config/merge.js'
 import type { PuckIntegration } from '../config/merge.js'
 
@@ -34,6 +37,8 @@ export interface LoopProps {
   showMore?: LoopMoreMode
   /** The button's text. Default `Show more`. */
   moreText?: string
+  /** The button's look: a variant of the Button block (`default`, `outline`, `link`, ...). */
+  moreVariant?: string
   /** The blocks that show one record. */
   content: unknown
   /** Set by `resolveLoops`: one filled copy of `content` per record. */
@@ -48,7 +53,23 @@ export const loopDefaultProps: LoopProps = {
   emptyText: '',
   showMore: 'no',
   moreText: 'Show more',
+  moreVariant: 'default',
   content: [],
+}
+
+/**
+ * The "Show more" button's classes: those of a Button block of the same
+ * variant at its default size, so it looks like the site's buttons, plus
+ * `puck-loop-more` for a site's own styles.
+ */
+export function moreButtonClasses(variant: unknown): string {
+  return cn(
+    'puck-loop-more',
+    'inline-flex items-center justify-center font-medium transition-colors cursor-pointer',
+    `focus:outline-none focus:ring-2 focus:ring-offset-2 ${DEFAULT_FOCUS_RING}`,
+    getVariantClasses(DEFAULT_BUTTON_VARIANTS, typeof variant === 'string' ? variant : 'default', 'default'),
+    'h-10 px-4 rounded-md',
+  )
 }
 
 /** How many records a Loop shows at first: its `limit`, as a whole number of at least 1. */
@@ -69,7 +90,7 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
   } as never,
   defaultProps: loopDefaultProps,
-  render: ({ rows, emptyText, order, limit, showMore, moreText }) => {
+  render: ({ rows, emptyText, order, limit, showMore, moreText, moreVariant }) => {
     if (!Array.isArray(rows)) {
       warnOnce('[payload-puck] loops: a Loop rendered without rows. Run resolveLoops() on the page data before rendering it.')
       return <></>
@@ -90,7 +111,7 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
     const step = more !== 'no' && rows.length > firstStep(limit) ? firstStep(limit) : 0
     if (!random && !step) return <>{copies}</>
     return (
-      <LoopList random={random} step={step} more={more === 'text' ? 'text' : 'card'} moreText={(typeof moreText === 'string' && moreText.trim()) || 'Show more'}>
+      <LoopList random={random} step={step} more={more === 'text' ? 'text' : 'card'} buttonClassName={moreButtonClasses(moreVariant)} moreText={(typeof moreText === 'string' && moreText.trim()) || 'Show more'}>
         {copies}
       </LoopList>
     )

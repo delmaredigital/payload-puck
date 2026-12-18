@@ -36,6 +36,7 @@ export interface LoopLabels {
   showMoreText: string
   showMoreCard: string
   moreText: string
+  moreVariant: string
   /** The button's text on the page until the editor changes it. */
   moreTextDefault: string
   /** In the canvas caption. `{count}` is replaced by the number. */
@@ -79,6 +80,7 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   showMoreText: 'As text after the records',
   showMoreCard: 'As a card, the size of a record',
   moreText: 'Button text',
+  moreVariant: 'Button style',
   moreTextDefault: 'Show more',
   moreCount: '{count} more behind the button',
   insertField: '+ Insert field',

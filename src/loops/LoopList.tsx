@@ -39,6 +39,8 @@ export interface LoopListProps {
   step?: number
   /** The button's text. */
   moreText?: string
+  /** The button's classes, see `moreButtonClasses`. */
+  buttonClassName?: string
   /** `text`: the button at its own size; `card` (default): as large as a record. */
   more?: 'text' | 'card'
 }
@@ -50,7 +52,7 @@ const TEXT_CELL_STYLE: CSSProperties = { justifySelf: 'start', alignSelf: 'start
 const GHOST_STYLE: CSSProperties = { gridArea: '1 / 1', visibility: 'hidden', minWidth: 0 }
 const BUTTON_STYLE: CSSProperties = { gridArea: '1 / 1', placeSelf: 'center' }
 
-export function LoopList({ children, random = false, step = 0, moreText = 'Show more', more = 'card' }: LoopListProps) {
+export function LoopList({ children, random = false, step = 0, moreText = 'Show more', more = 'card', buttonClassName = 'puck-loop-more' }: LoopListProps) {
   const items = Children.toArray(children)
   const count = items.length
   const [order, setOrder] = useState<number[] | null>(null)
@@ -86,7 +88,7 @@ export function LoopList({ children, random = false, step = 0, moreText = 'Show 
           <button
             ref={button}
             type="button"
-            className="puck-loop-more"
+            className={buttonClassName}
             style={more === 'card' ? BUTTON_STYLE : undefined}
             onClick={() => {
               clicked.current = true

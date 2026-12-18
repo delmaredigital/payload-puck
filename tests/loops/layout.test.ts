@@ -120,6 +120,18 @@ describe('show more', () => {
     expect(ghost.style.visibility).toBe('hidden')
   })
 
+  it('gives the button the classes of a Button block of the chosen variant', () => {
+    const button = (props: Record<string, unknown>) => {
+      const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data: withMore(props) }))
+      return new DOMParser().parseFromString(html, 'text/html').querySelector('button.puck-loop-more')!.className.split(' ')
+    }
+    expect(button({})).toEqual(expect.arrayContaining(['puck-loop-more', 'inline-flex', 'rounded-md', 'h-10', 'bg-primary', 'text-primary-foreground']))
+    expect(button({ moreVariant: 'outline' })).toEqual(expect.arrayContaining(['border', 'border-input', 'bg-background']))
+    expect(button({ moreVariant: 'outline' })).not.toContain('bg-primary')
+    // An unknown variant falls back to the default one.
+    expect(button({ moreVariant: 'sparkly' })).toContain('bg-primary')
+  })
+
   it('as text, puts only the button in the next cell, at its own size', () => {
     const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data: withMore({ showMore: 'text' }) }))
     const doc = new DOMParser().parseFromString(html, 'text/html')
