@@ -72,7 +72,7 @@ describe('a Loop in the editor’s Preview', () => {
   it('shows the button and the next records per click with Show more', async () => {
     const { container, fetch, root } = await preview({ limit: 2, showMore: true, moreText: 'More' })
     expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain('limit=100')
-    const titles = () => [...container.querySelectorAll('h3')].map((element) => element.textContent)
+    const titles = () => [...container.querySelectorAll('h3')].filter((element) => !element.closest('.puck-loop-more-size')).map((element) => element.textContent)
     expect(titles()).toEqual(['Hamlet', 'Macbeth'])
     await act(async () => container.querySelector<HTMLButtonElement>('button.puck-loop-more')!.click())
     expect(titles()).toEqual(['Hamlet', 'Macbeth', 'Lear'])

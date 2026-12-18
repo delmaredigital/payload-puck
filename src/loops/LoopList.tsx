@@ -13,9 +13,13 @@
  * browser shows `step` of them and `step` more per click. So the page stays
  * one cached HTML for all visitors and needs no public endpoint. Records past
  * the cap are never loaded: raise `maxRecords` to offer more.
+ *
+ * The button sits in a cell of its own after the records, as one more item of
+ * the layout. The cell holds an invisible copy of the next record, so it is as
+ * large as a record's cell would be, and the button in its middle.
  */
 
-import { Children, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Children, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
   const result = [...items]
@@ -36,14 +40,25 @@ export interface LoopListProps {
   moreText?: string
 }
 
-/** A full row of a grid, at the start of a flex line. */
-const MORE_STYLE: CSSProperties = { gridColumn: '1 / -1', justifySelf: 'start', alignSelf: 'flex-start' }
+/** The button's cell: the invisible record and the button on top of each other. */
+const CELL_STYLE: CSSProperties = { display: 'grid' }
+const GHOST_STYLE: CSSProperties = { gridArea: '1 / 1', visibility: 'hidden', minWidth: 0 }
+const BUTTON_STYLE: CSSProperties = { gridArea: '1 / 1', placeSelf: 'center' }
 
 export function LoopList({ children, random = false, step = 0, moreText = 'Show more' }: LoopListProps) {
   const items = Children.toArray(children)
   const count = items.length
   const [order, setOrder] = useState<number[] | null>(null)
   const [shown, setShown] = useState(step > 0 ? step : count)
+  const button = useRef<HTMLButtonElement>(null)
+  const clicked = useRef(false)
+
+  // The cell moves behind the new records; keep the keyboard on its button.
+  useEffect(() => {
+    if (!clicked.current) return
+    clicked.current = false
+    button.current?.focus({ preventScroll: true })
+  }, [shown])
 
   useEffect(() => {
     if (random) setOrder(shuffled(items.map((_, index) => index)))
@@ -57,9 +72,23 @@ export function LoopList({ children, random = false, step = 0, moreText = 'Show 
     <>
       {visible}
       {step > 0 && shown < count ? (
-        <button type="button" className="puck-loop-more" style={MORE_STYLE} onClick={() => setShown((current) => current + step)}>
-          {moreText}
-        </button>
+        <div key="more" className="puck-loop-more-cell" style={CELL_STYLE}>
+          <div className="puck-loop-more-size" style={GHOST_STYLE} aria-hidden="true" inert>
+            {ordered[shown]}
+          </div>
+          <button
+            ref={button}
+            type="button"
+            className="puck-loop-more"
+            style={BUTTON_STYLE}
+            onClick={() => {
+              clicked.current = true
+              setShown((current) => current + step)
+            }}
+          >
+            {moreText}
+          </button>
+        </div>
       ) : null}
     </>
   )

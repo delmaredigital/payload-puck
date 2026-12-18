@@ -102,12 +102,22 @@ describe('show more', () => {
     return data
   }
 
-  it('writes the first `limit` records and the button into the HTML, inside the grid', () => {
+  it('writes the first `limit` records and, as the next grid cell, the button', () => {
     const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data: withMore({}) }))
     const doc = new DOMParser().parseFromString(html, 'text/html')
-    expect([...doc.querySelectorAll('h3')].map((element) => element.textContent)).toEqual(['Hamlet'])
-    const button = doc.querySelector('[class*="puck-grid-content"] > button.puck-loop-more')
-    expect(button?.textContent).toBe('More shows')
+    const grid = doc.querySelector('[class*="puck-grid-content"]')!
+    const cells = [...grid.children].filter((child) => child.tagName !== 'STYLE')
+    expect(cells).toHaveLength(2)
+    expect(cells[0].tagName).toBe('H3')
+    expect(cells[0].textContent).toBe('Hamlet')
+    expect(cells[1].className).toBe('puck-loop-more-cell')
+    expect(cells[1].querySelector('button.puck-loop-more')?.textContent).toBe('More shows')
+    // Sized by the next record, which is invisible and out of reach.
+    const ghost = cells[1].querySelector('.puck-loop-more-size') as HTMLElement
+    expect(ghost.textContent).toBe('Macbeth')
+    expect(ghost.getAttribute('aria-hidden')).toBe('true')
+    expect(ghost.hasAttribute('inert')).toBe(true)
+    expect(ghost.style.visibility).toBe('hidden')
   })
 
   it('has no button when the limit already shows every record, or when it is off', () => {
@@ -125,7 +135,7 @@ describe('show more', () => {
     const root = createRoot(container)
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     await act(async () => root.render(createElement(ClientRender as never, { config, data: withMore({ limit: 2, moreText: '' }) })))
-    const shown = () => [...container.querySelectorAll('h3')].map((element) => element.textContent)
+    const shown = () => [...container.querySelectorAll('h3')].filter((element) => !element.closest('.puck-loop-more-size')).map((element) => element.textContent)
     const button = () => container.querySelector<HTMLButtonElement>('button.puck-loop-more')
     expect(shown()).toEqual(['Hamlet', 'Macbeth'])
     // An empty text falls back to English.
@@ -133,6 +143,22 @@ describe('show more', () => {
     await act(async () => button()!.click())
     expect(shown()).toEqual(titles)
     expect(button()).toBeNull()
+    expect(container.querySelector('.puck-loop-more-cell')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('keeps the keyboard on the button when it moves behind the new records', async () => {
+    const { createRoot } = await import('react-dom/client')
+    const { act } = await import('react')
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    await act(async () => root.render(createElement(ClientRender as never, { config, data: withMore({ limit: 1 }) })))
+    const button = () => container.querySelector<HTMLButtonElement>('button.puck-loop-more')!
+    button().focus()
+    await act(async () => button().click())
+    expect(container.querySelector('.puck-loop-more-size')?.textContent).toBe('Lear')
+    expect(document.activeElement).toBe(button())
     await act(async () => root.unmount())
   })
 })
