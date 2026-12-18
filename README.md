@@ -172,7 +172,7 @@ The editor applies integrations without `exclude`, so to opt out of an integrati
 
 ### Collection data (experimental)
 
-Add a **Collection List** to repeat a group of blocks for each published record. Developers choose the sources, fields, filters and limits. Editors can insert fields into text and links and choose a record image in the Image block. See the [collection data guide](https://plugins.delmaredigital.com/docs/puck/guides/collection-data) and [example](examples/collection-data).
+Add a **Collection List** to repeat a group of blocks for each published record. Developers choose the sources, fields, filters and limits. Editors can bind text, links, images and rich text, show more records on demand, shuffle a list or show related records under each item. See the [collection data guide](https://plugins.delmaredigital.com/docs/puck/guides/collection-data) and [example](examples/collection-data).
 
 ## Showing and hiding blocks
 

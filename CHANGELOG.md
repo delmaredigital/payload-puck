@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-18
+
+### Added
+
+- **Show more** reveals a [Collection List](https://plugins.delmaredigital.com/docs/puck/guides/collection-data) in batches. Editors choose the initial count, records per click, button text, style and placement. All selected records are in the initial HTML.
+- **Rich Text** accepts inline record fields and whole formatted fields. Sites supply a server-side HTML converter for Payload rich text. Inline values are plain text and formatted values are sanitized.
+- **Related lists** show each parent record's own children through a single relationship approved by the site. One level of nesting is supported. The editor and public page share the same selection and expansion rules.
+- Editors can choose a **random selection** from a bounded pool at render time or **shuffle** the selected records in the browser on each visit.
+- Public routes can use the optional `onDependencies` callback on `resolveCollectionData` to tag cached results. The [example](https://github.com/delmaredigital/payload-puck/tree/main/examples/collection-data) includes Next.js cache invalidation hooks.
+
+Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for the original ideas and implementation in [#78](https://github.com/delmaredigital/payload-puck/pull/78).
+
+### Fixed
+
+- Responsive layout and image blocks generate stable CSS selectors so React can hydrate the server-rendered page without rebuilding it.
+
 ## [0.13.0] - 2026-12-18
 
 ### Added
