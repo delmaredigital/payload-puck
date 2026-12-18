@@ -7,9 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
 ### Added
 
-- **Collection List (experimental)** lets editors display Payload records in existing blocks. The optional `/collection-data` integration renders published records in the initial HTML and uses the same templates in Preview. Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for the original design and implementation in [#78](https://github.com/delmaredigital/payload-puck/pull/78).
+- **[Collection List (experimental)](https://plugins.delmaredigital.com/docs/puck/guides/collection-data)** lets editors design one item with existing blocks and repeat it for each matching Payload record. Editors can insert fields into text and links and select a record's image in the Image block. Preview and the published page use the same template. Published records appear in the initial HTML.
+- The optional `/collection-data` integration lets developers choose sources, fields, filter presets, sort orders and record limits. Queries respect Payload access rules and the selected content locale. Use `/collection-data/config` for rendering and `/collection-data/editor` for editing. Existing sites need no configuration changes or page migrations.
+
+Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for the original design and implementation in [#78](https://github.com/delmaredigital/payload-puck/pull/78), incorporated in [#79](https://github.com/delmaredigital/payload-puck/pull/79).
+
+### Fixed
+
+- Preview now has an opaque background and a readable close button when used without Payload's theme styles.
 
 ## [0.12.8] - 2026-12-17
 
