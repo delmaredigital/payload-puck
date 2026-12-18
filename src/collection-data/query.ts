@@ -23,9 +23,12 @@ import {
   sourceToken,
   type PresetName,
   type CollectionPreset,
+  type CollectionField,
   type CollectionSource,
   type CollectionSources,
 } from './sources.js'
+import { htmlKey } from '../fields/richtext/extensions/collectionKeys.js'
+import { fillRecordHtml } from './richText.server.js'
 
 export interface CollectionFormatOptions {
   /** For dates and numbers. Default `en-US`. */
@@ -58,8 +61,11 @@ export interface LoadRowsOptions extends CollectionFormatOptions {
 const SUPPORTED = new Set(['text', 'textarea', 'email', 'number', 'checkbox', 'select', 'radio', 'date', 'upload', 'relationship'])
 
 /** Why an opted-in field cannot be read, or `undefined` when it can. */
-export function fieldProblem(field: FlattenedField | undefined, name: string): string | undefined {
+export function fieldProblem(field: FlattenedField | undefined, name: string, own?: CollectionField | true): string | undefined {
   if (!field) return `field "${name}" does not exist`
+  if (field.type === 'richText') {
+    return own && own !== true && typeof own.html === 'function' ? undefined : `field "${name}" is a richText field, which needs an \`html\` converter`
+  }
   if (!SUPPORTED.has(field.type)) return `field "${name}" is a ${field.type} field, which a list cannot show`
   const many = (field as { hasMany?: boolean }).hasMany
   const relationTo = (field as { relationTo?: unknown }).relationTo
@@ -169,6 +175,9 @@ function formatField(
       const title = record[titleField]
       return { text: title === null || title === undefined ? '' : String(title) }
     }
+    case 'richText':
+      // Converted after the query, by the source's own `html`.
+      return { text: '' }
     default:
       return { text: Array.isArray(value) ? value.join(', ') : String(value) }
   }
@@ -292,7 +301,7 @@ function orderSort(payload: Payload, slug: string, source: CollectionSource, ord
 export interface CollectionFieldDescription {
   key: string
   label: string
-  variant?: 'weekday' | 'day' | 'time' | 'alt' | 'url'
+  variant?: 'weekday' | 'day' | 'time' | 'alt' | 'url' | 'html'
 }
 
 /** How a sort field's directions are named in the editor. */
@@ -331,6 +340,8 @@ export function describeCollectionSources(payload: Payload, sources: CollectionS
         const label = fieldLabel(source, name, field)
         placeholders.push({ key, label })
         if (field.type === 'upload') placeholders.push({ key: `${key}.alt`, label, variant: 'alt' })
+        // The whole rich text, for a Rich Text block only: text placeholders cannot name it.
+        if (field.type === 'richText') placeholders.push({ key: htmlKey(key), label, variant: 'html' })
         if (field.type === 'date') {
           placeholders.push({ key: `${key}.weekday`, label, variant: 'weekday' })
           if (hasTime(field)) {
@@ -357,7 +368,7 @@ export function sourceFields(payload: Payload, slug: string, source: CollectionS
   const fields = new Map<string, FlattenedField>()
   for (const name of Object.keys(source.fields)) {
     const field = byName.get(name)
-    const problem = fieldProblem(field, name)
+    const problem = fieldProblem(field, name, source.fields[name])
     if (problem) throw new Error(`[payload-puck] collection-data: source "${slug}": ${problem}`)
     fields.set(name, field!)
   }
@@ -463,7 +474,8 @@ export async function loadRows(
     counts.set(parentId, count + 1)
     return [{ doc, parentId }]
   })
-  return selected.slice(0, parent ? undefined : limit).map(({ doc, parentId }) => {
+  const group = parent ? selected : selected.slice(0, limit)
+  const rows = group.map(({ doc, parentId }) => {
     const record = doc as Record<string, unknown>
     const values: Record<string, string> = {}
     for (const [name, field] of fields) {
@@ -477,6 +489,10 @@ export async function loadRows(
     }
     return { id: String(record.id), values, ...(parentId !== undefined ? { parentId } : {}) }
   })
+  await fillRecordHtml(rows, group.map(({ doc }) => doc as Record<string, unknown>), fields, source, token, {
+    payload, user, draft, locale: options.contentLocale,
+  })
+  return rows
 }
 
 export function withinBudget(queries: CollectionQuery[]): boolean {

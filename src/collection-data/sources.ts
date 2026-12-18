@@ -1,5 +1,5 @@
 /** Server-only source definitions. Editors receive labels and field choices only. */
-import type { Where } from 'payload'
+import type { Payload, TypedUser, Where } from 'payload'
 import { DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS } from './limits.js'
 
 /** The one built-in preset: every record the reader may see. */
@@ -38,6 +38,25 @@ export interface CollectionField {
    * select, ...) are offered by default.
    */
   sortable?: boolean
+  /**
+   * Required for a `richText` field: turns its stored value into HTML, such
+   * as Lexical's `convertLexicalToHTML({ data: value })`. Called on the server
+   * only for a value the reader may read, with the reader's `user`: anything
+   * it loads itself (links, uploads) must respect that user. The result is
+   * sanitized. Editors can place it whole in a Rich Text block, or as plain
+   * text anywhere.
+   */
+  html?: (context: CollectionHtmlContext) => string | Promise<string>
+}
+
+export interface CollectionHtmlContext {
+  value: unknown
+  payload: Payload
+  /** `null` for a visitor. */
+  user: TypedUser | null
+  /** The Payload content locale, when the list asks for one. */
+  locale?: string
+  draft: boolean
 }
 
 /**
@@ -68,7 +87,8 @@ export interface CollectionSource {
    * rows, collapsibles and unnamed tabs count as top-level). Supported types:
    * text, textarea, email, number, checkbox, select, radio, date, upload
    * (gives the file's URL, and `.alt` its alt text) and a single
-   * relationship (gives the related record's `useAsTitle` value).
+   * relationship (gives the related record's `useAsTitle` value), and
+   * richText with an `html` converter.
    *
    * A date gives `{show.startsAt}` (with weekday and time when its picker sets
    * a time, otherwise the day), `.weekday` (with weekday, no time), and for a

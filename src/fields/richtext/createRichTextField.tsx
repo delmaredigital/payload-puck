@@ -24,6 +24,7 @@ import Subscript from '@tiptap/extension-subscript'
 import { Superscript as SuperscriptIcon, Subscript as SubscriptIcon } from 'lucide-react'
 
 import { FontSize } from './extensions/FontSize.js'
+import { CollectionContent, CollectionField } from './extensions/CollectionNodes.js'
 import { ColorPickerControl } from './controls/ColorPickerControl.js'
 import { FontSizeControl } from './controls/FontSizeControl.js'
 import { HighlightControl } from './controls/HighlightControl.js'
@@ -157,7 +158,8 @@ export function createRichTextField(options: CreateRichTextFieldOptions = {}) {
 
   // Build custom TipTap extensions array
   // Using any[] to avoid complex union types with TipTap extensions
-  const customExtensions: any[] = [TextStyle]
+  // Record fields are always known, so content that holds them survives any editor.
+  const customExtensions: any[] = [TextStyle, CollectionField, CollectionContent]
 
   if (textColor) {
     customExtensions.push(Color)

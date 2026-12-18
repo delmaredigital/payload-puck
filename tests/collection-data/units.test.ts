@@ -25,7 +25,7 @@ describe('component bindings', () => {
     const bindings = (config: Config) => Object.fromEntries(Object.entries(config.components)
       .filter(([, component]) => component.collectionBindings)
       .map(([key, component]) => [key, component.collectionBindings]))
-    expect(Object.keys(bindings(baseConfig)).sort()).toEqual(['Button', 'Card', 'Heading', 'Image', 'Text'])
+    expect(Object.keys(bindings(baseConfig)).sort()).toEqual(['Button', 'Card', 'Heading', 'Image', 'RichText', 'Text'])
     expect(bindings(editorConfig)).toEqual(bindings(baseConfig))
   })
 

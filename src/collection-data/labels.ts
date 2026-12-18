@@ -38,7 +38,7 @@ export interface CollectionLabels {
   orderLowest: string
   orderHighest: string
   /** Added to a field's label in the Insert field list. */
-  variants: { weekday: string; day: string; time: string; alt: string; url: string }
+  variants: { weekday: string; day: string; time: string; alt: string; url: string; html: string }
   emptyText: string
   fromRecord: string
   fixedImage: string
@@ -50,6 +50,10 @@ export interface CollectionLabels {
   oneRecord: string
   loading: string
   loadFailed: string
+  /** The Rich Text menu's list of a record's fields, as text at the cursor. */
+  insertRecordField: string
+  /** The same list's group of rich text fields, placed whole as a block. */
+  insertRecordContent: string
 }
 
 export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
@@ -81,7 +85,7 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   orderLatest: '{field}, latest first',
   orderLowest: '{field}, lowest first',
   orderHighest: '{field}, highest first',
-  variants: { weekday: 'with weekday', day: 'date only', time: 'time only', alt: 'alt text', url: 'Link' },
+  variants: { weekday: 'with weekday', day: 'date only', time: 'time only', alt: 'alt text', url: 'Link', html: 'whole text' },
   emptyText: 'Text when there are none',
   fromRecord: 'From record',
   fixedImage: 'Choose a fixed image',
@@ -91,6 +95,8 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   oneRecord: '1 record',
   loading: 'Loading…',
   loadFailed: 'Could not load the records',
+  insertRecordField: 'Insert field',
+  insertRecordContent: 'Whole rich text',
 }
 
 export type CollectionLabelOverrides = Partial<Omit<CollectionLabels, 'presets' | 'variants'>> & {
