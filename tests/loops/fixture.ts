@@ -17,11 +17,15 @@ export const sources = defineLoopSources({
   shows: {
     label: 'Shows',
     token: 'show',
-    fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: true, image: true, notes: true, venue: true },
+    fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: { sortable: false }, image: true, notes: true, venue: true },
     link: { field: 'slug', prefix: '/shows/' },
     dateField: 'startsAt',
     sort: 'startsAt',
     maxRecords: 3,
+    orders: {
+      // Several fields; nulls sort last in descending order, so Hamlet (the only venue) comes first.
+      venueFirst: { label: 'Venue, then title Z–A', sort: ['-venue', '-title'] },
+    },
     presets: {
       mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main <Stage> & Bar' } } },
       // Built from the time the page renders; sorted latest first.

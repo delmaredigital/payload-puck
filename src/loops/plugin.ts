@@ -23,7 +23,7 @@
 
 import type { Config, Endpoint, Payload, Plugin } from 'payload'
 import { definitionProblems, type LoopSources } from './sources.js'
-import { describeLoopSources, loadRows, presetProblems, sourceFields, type LoopFormatOptions } from './query.js'
+import { describeLoopSources, loadRows, presetAndOrderProblems, sourceFields, type LoopFormatOptions } from './query.js'
 
 export interface LoopsPluginOptions extends LoopFormatOptions {
   /** What Loops may read. Nothing else is offered. */
@@ -110,7 +110,7 @@ export function loopsPlugin(options: LoopsPluginOptions): Plugin {
           if (source.link && !all.has(source.link.field)) {
             throw new Error(`[payload-puck] loops: source "${slug}": link field "${source.link.field}" does not exist`)
           }
-          const [problem] = presetProblems(payload, slug, source)
+          const [problem] = presetAndOrderProblems(payload, slug, source)
           if (problem) throw new Error(`[payload-puck] loops: source "${slug}": ${problem}`)
         }
         await previousOnInit?.(payload)

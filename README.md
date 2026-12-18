@@ -182,7 +182,7 @@ The editor applies integrations without `exclude`, so to opt out of an integrati
 
 A Loop block lists records from a Payload collection. It holds the blocks that show one record and adds one copy of them per record to the layout it sits in, with no element of its own: put a Flex inside the Loop, and in a Grid every record is one cell. Blocks inside a Loop use placeholders such as `{show.title}` in text, links and rich text; an **Insert field** button under each of their text fields lists the fields. The Record Image block takes `{show.image}`; it is a temporary workaround until the core Image block can take a record's picture (a separate change to its media field), and will then be removed.
 
-A Loop sorts by any opted-in field (on the server, before the cap) or randomly: the page is written in the natural order and the visitor's browser shuffles it, so the cached HTML stays the same. Dates come in four spellings: `{show.startsAt}`, `.weekday`, `.day` and `.time`. Fields with a read rule of their own cannot be sorted by, as the order would give their values away.
+A Loop sorts by any opted-in field (on the server, before the cap) or randomly: the page is written in the natural order and the visitor's browser shuffles it, so the cached HTML stays the same. Dates come in four spellings: `{show.startsAt}`, `.weekday`, `.day` and `.time`. The site can add orders of its own, also over several fields (`orders`), and take a field out of the Order list with `sortable: false`. Fields with a read rule of their own cannot be sorted by, as the order would give their values away.
 
 Editors pick a filter from presets: all, upcoming and past (with a `dateField`), plus any the site defines with a Payload `where`, which may also be a function of the render time. Editors cannot write a query of their own. A preset is combined with "published only" and runs with the reader's access; one that filters by a field with a read rule of its own, or a field that doesn't exist, stops Payload at start-up. A Loop whose preset was removed from the code shows nothing rather than everything.
 
@@ -197,10 +197,13 @@ import { defineLoopSources } from '@delmaredigital/payload-puck/loops'
 export const loopSources = defineLoopSources({
   shows: {
     token: 'show',                                // {show.title}
-    fields: { title: true, startsAt: true, image: true },
+    fields: { title: true, startsAt: true, image: true, venue: { sortable: false } },
     link: { field: 'slug', prefix: '/shows/' },   // {show.url}
     dateField: 'startsAt',                        // enables the upcoming and past presets
     maxRecords: 24,                               // the server never returns more
+    orders: {                                     // offered in the Order list, after Automatic and Random
+      venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] },
+    },
     presets: {                                    // offered after all, upcoming and past
       mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } },
       thisWeek: {

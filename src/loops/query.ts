@@ -13,6 +13,8 @@ import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type P
 import type { LoopRow } from './expand.js'
 import {
   clampLimit,
+  orderFields,
+  ownOrder,
   ownPreset,
   sourcePresets,
   sourceToken,
@@ -188,16 +190,28 @@ function wherePaths(where: unknown, into = new Set<string>()): Set<string> {
 }
 
 /**
- * Why a source's own presets cannot run, checked when Payload starts: a
- * preset may filter by a field that does not exist, or by one with a read
- * rule of its own, which would tell visitors something about its values. A
+ * Why a source's own presets or orders cannot run, checked when Payload
+ * starts: one may use a field that does not exist, or one with a read rule of
+ * its own, which would tell visitors something about its values. A preset's
  * `where` function is called with the current time to find its fields.
  */
-export function presetProblems(payload: Payload, slug: string, source: LoopSourceDefinition): string[] {
+export function presetAndOrderProblems(payload: Payload, slug: string, source: LoopSourceDefinition): string[] {
   const collection = payload.collections[slug as CollectionSlug]?.config
   if (!collection) return []
   const byName = new Map(collection.flattenedFields.map((field) => [field.name, field]))
   const problems: string[] = []
+  // A field an own order sorts by: it must exist, and have no read rule of its
+  // own, or the order would give its values away.
+  for (const [name, order] of Object.entries(source.orders ?? {})) {
+    for (const path of orderFields(order)) {
+      if (path === 'id' || path === 'createdAt' || path === 'updatedAt') continue
+      const field = byName.get(path)
+      if (!field) problems.push(`order "${name}": field "${path}" does not exist`)
+      else if ((field as { access?: { read?: unknown } }).access?.read) {
+        problems.push(`order "${name}": field "${path}" has a read rule of its own, so an order may not sort by it`)
+      }
+    }
+  }
   for (const [name, preset] of Object.entries(source.presets ?? {})) {
     let where: Where
     try {
@@ -230,6 +244,9 @@ export function sortableFields(payload: Payload, slug: string, source: LoopSourc
   const byName = new Map((collection?.flattenedFields ?? []).map((field) => [field.name, field]))
   const result = new Map<string, FlattenedField>()
   for (const name of [...Object.keys(source.fields), ...(source.dateField ? [source.dateField] : [])]) {
+    const own = Object.hasOwn(source.fields, name) ? source.fields[name] : undefined
+    // The developer turned the field's order off.
+    if (own && own !== true && own.sortable === false) continue
     const field = byName.get(name)
     if (field && SORTABLE.has(field.type) && !(field as { access?: { read?: unknown } }).access?.read) result.set(name, field)
   }
@@ -237,8 +254,11 @@ export function sortableFields(payload: Payload, slug: string, source: LoopSourc
 }
 
 /** The Payload sort for a Loop's `order`, or `undefined` to keep the preset's. */
-function orderSort(payload: Payload, slug: string, source: LoopSourceDefinition, order: unknown): string | undefined {
+function orderSort(payload: Payload, slug: string, source: LoopSourceDefinition, order: unknown): string | string[] | undefined {
   if (typeof order !== 'string') return undefined
+  // One of the source's own orders, checked when Payload started.
+  const own = ownOrder(source, order)
+  if (own) return own.sort
   const [direction, name] = order.split(':')
   if ((direction !== 'asc' && direction !== 'desc') || !name) return undefined
   if (!sortableFields(payload, slug, source).has(name)) return undefined
@@ -257,9 +277,11 @@ export type LoopSortKind = 'text' | 'date' | 'number'
 
 const sortKind = (field: FlattenedField): LoopSortKind => (field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text')
 
-/** A source as the editor needs it: its placeholders and the fields it may be sorted by. */
+/** A source as the editor needs it: its placeholders, its own orders and the fields it may be sorted by. */
 export interface LoopSourceDescription {
   placeholders: LoopFieldDescription[]
+  /** The source's own orders, by name, with their labels. */
+  orders: { value: string; label: string }[]
   /** `kind` picks the words: `text` A–Z, `date` earliest first, `number` lowest first. */
   sortable: { value: string; label: string; kind: LoopSortKind }[]
 }
@@ -290,7 +312,8 @@ export function describeLoopSources(payload: Payload, sources: LoopSources): Rec
       }
       if (source.link) placeholders.push({ key: `${token}.url`, label: 'URL', variant: 'url' })
       const sortable = [...sortableFields(payload, slug, source)].map(([name, field]) => ({ value: name, label: fieldLabel(source, name, field), kind: sortKind(field) }))
-      return [slug, { placeholders, sortable }]
+      const orders = Object.entries(source.orders ?? {}).map(([name, order]) => ({ value: name, label: order.label ?? name }))
+      return [slug, { placeholders, orders, sortable }]
     }),
   )
 }

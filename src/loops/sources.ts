@@ -44,6 +44,27 @@ export interface LoopPresetDefinition {
 export interface LoopFieldDefinition {
   /** Shown in the editor's placeholder list. Defaults to the field name. */
   label?: string
+  /**
+   * `false` keeps the field out of the editor's Order list; it can still be
+   * placed in a block. Fields of a type with an order (text, number, date,
+   * select, ...) are offered by default.
+   */
+  sortable?: boolean
+}
+
+/**
+ * An order the site developer writes, which editors pick by its label, such
+ * as "Venue, then latest first". It may sort by several fields.
+ */
+export interface LoopOrderDefinition {
+  /** Shown in the editor's Order list. Defaults to the order's name. */
+  label?: string
+  /**
+   * As Payload takes it: `'-startsAt'`, or `['venue', '-startsAt']` for one
+   * field after another. Any field of the collection without a read rule of
+   * its own, opted in or not.
+   */
+  sort: string | string[]
 }
 
 export interface LoopSourceDefinition {
@@ -83,6 +104,13 @@ export interface LoopSourceDefinition {
    * `upcoming` or `past`.
    */
   presets?: Record<string, LoopPresetDefinition>
+  /**
+   * Orders of the site's own, by name, offered in the editor's Order list after
+   * Automatic and Random: `{ venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] } }`.
+   * Names may hold letters, digits, `_` and `-`, and may not be `default` or
+   * `random`.
+   */
+  orders?: Record<string, LoopOrderDefinition>
   /** The most records one Loop may show. Default 24, never more than 100. */
   maxRecords?: number
 }
@@ -137,6 +165,21 @@ export function sourcePresets(source: LoopSourceDefinition): LoopPreset[] {
   return [...builtIn, ...Object.keys(source.presets ?? {}).filter((name) => !BUILT_IN_PRESETS.includes(name as never))]
 }
 
+/** Order names the Loop uses itself. */
+const BUILT_IN_ORDERS = ['default', 'random']
+
+/** An order the source defines itself, or `undefined`. */
+export function ownOrder(source: LoopSourceDefinition, name: unknown): LoopOrderDefinition | undefined {
+  if (typeof name !== 'string' || BUILT_IN_ORDERS.includes(name)) return undefined
+  return source.orders && Object.hasOwn(source.orders, name) ? source.orders[name] : undefined
+}
+
+/** The field names an order sorts by. */
+export function orderFields(order: LoopOrderDefinition): string[] {
+  const parts = Array.isArray(order.sort) ? order.sort : [order.sort]
+  return parts.map((part) => String(part).replace(/^-/, '').split('.')[0])
+}
+
 /** A preset the source defines itself, or `undefined`. */
 export function ownPreset(source: LoopSourceDefinition, name: unknown): LoopPresetDefinition | undefined {
   if (typeof name !== 'string' || BUILT_IN_PRESETS.includes(name as never)) return undefined
@@ -183,6 +226,14 @@ export function definitionProblems(sources: LoopSources): string[] {
       else if (!TOKEN.test(name)) problems.push(`source "${slug}": preset "${name}" may only hold letters, digits, _ and -`)
       if (!preset || (typeof preset.where !== 'function' && (typeof preset.where !== 'object' || preset.where === null))) {
         problems.push(`source "${slug}": preset "${name}" has no where`)
+      }
+    }
+    for (const [name, order] of Object.entries(source.orders ?? {})) {
+      if (BUILT_IN_ORDERS.includes(name)) problems.push(`source "${slug}": order "${name}" clashes with the built-in order`)
+      else if (!TOKEN.test(name)) problems.push(`source "${slug}": order "${name}" may only hold letters, digits, _ and -`)
+      const parts = order && (Array.isArray(order.sort) ? order.sort : [order.sort])
+      if (!parts || !parts.length || parts.some((part) => typeof part !== 'string' || !part.replace(/^-/, ''))) {
+        problems.push(`source "${slug}": order "${name}" has no sort`)
       }
     }
   }

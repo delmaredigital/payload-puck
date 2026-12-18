@@ -116,6 +116,13 @@ describe('order', () => {
     expect(titles(await resolve({ preset: 'all', order: 'desc:notes' }))).toEqual(natural)
     expect(titles(await resolve({ preset: 'all', order: 'asc:internal' }))).toEqual(natural)
     expect(titles(await resolve({ preset: 'all', order: 'sideways:title' }))).toEqual(natural)
+    // Turned off by the developer.
+    expect(titles(await resolve({ preset: 'all', order: 'desc:doorsOpen' }))).toEqual(natural)
+    expect(titles(await resolve({ preset: 'all', order: 'nowhere' }))).toEqual(natural)
+  })
+
+  it('applies an order of the source, over several fields', async () => {
+    expect(titles(await resolve({ preset: 'all', order: 'venueFirst' }))).toEqual(['Hamlet', 'Tempest', 'Published Title'])
   })
 
   it('leaves random to the browser: the server keeps the natural order', async () => {
@@ -263,13 +270,14 @@ describe('fields endpoint', () => {
     const keys = sources.shows.placeholders.map(({ key }) => key)
     expect(keys).toEqual(expect.arrayContaining(['show.title', 'show.startsAt', 'show.startsAt.weekday', 'show.doorsOpen.time', 'show.image.alt', 'show.url']))
     expect(keys).not.toContain('show.startsAt.time')
-    expect(sources.shows.sortable.map(({ value }) => value)).toEqual(['title', 'startsAt', 'doorsOpen', 'venue'])
-    expect((sources.shows.sortable as { kind?: string }[]).map(({ kind }) => kind)).toEqual(['text', 'date', 'date', 'text'])
+    expect(sources.shows.sortable.map(({ value }) => value)).toEqual(['title', 'startsAt', 'venue'])
+    expect((sources.shows.sortable as { kind?: string }[]).map(({ kind }) => kind)).toEqual(['text', 'date', 'text'])
+    expect((sources.shows as unknown as { orders: unknown }).orders).toEqual([{ value: 'venueFirst', label: 'Venue, then title Z–A' }])
   })
 })
 
 describe('start-up', () => {
-  const start = (fields: Record<string, true>, presets?: Record<string, unknown>) =>
+  const start = (fields: Record<string, true>, presets?: Record<string, unknown>, orders?: Record<string, unknown>) =>
     import('payload').then(async ({ buildConfig, getPayload }) => {
       const { sqliteAdapter } = await import('@payloadcms/db-sqlite')
       const { loopsPlugin } = await import('../../src/loops/index.js')
@@ -288,9 +296,9 @@ describe('start-up', () => {
             ],
           },
         ],
-        plugins: [loopsPlugin({ sources: { things: { fields, presets: presets as never } } })],
+        plugins: [loopsPlugin({ sources: { things: { fields, presets: presets as never, orders: orders as never } } })],
       })
-      return getPayload({ config, key: `start-${Object.keys(fields).join()}-${Object.keys(presets ?? {}).join()}` } as never)
+      return getPayload({ config, key: `start-${Object.keys(fields).join()}-${Object.keys(presets ?? {}).join()}-${Object.keys(orders ?? {}).join()}` } as never)
     })
 
   it('fails on a field that does not exist', async () => {
@@ -309,6 +317,16 @@ describe('start-up', () => {
     await expect(
       start({ title: true }, { hidden: { where: () => ({ or: [{ title: { exists: true } }, { 'secret.value': { equals: 'x' } }] }) } }),
     ).rejects.toThrow(/preset "hidden": field "secret" has a read rule/)
+  })
+
+  it('fails on an order that sorts by a missing field or by one with a read rule of its own', async () => {
+    await expect(start({ title: true }, undefined, { typo: { sort: 'titel' } })).rejects.toThrow(/order "typo": field "titel" does not exist/)
+    await expect(start({ title: true }, undefined, { hidden: { sort: ['title', '-secret'] } })).rejects.toThrow(/order "hidden": field "secret" has a read rule/)
+  })
+
+  it('fails on an order named like a built-in one, or without a sort', async () => {
+    await expect(start({ title: true }, undefined, { random: { sort: 'title' } })).rejects.toThrow(/clashes with the built-in order/)
+    await expect(start({ title: true }, undefined, { empty: { sort: [] } })).rejects.toThrow(/order "empty" has no sort/)
   })
 
   it('fails on a preset named like a built-in one, or without a where', async () => {

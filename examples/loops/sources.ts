@@ -15,6 +15,11 @@ export const loopSources = defineLoopSources({
     link: { field: 'slug', prefix: '/shows/' },
     dateField: 'startsAt',
     maxRecords: 24,
+    // Orders of the site's own, offered in the Order list. One may sort by
+    // several fields. A field leaves the list with `sortable: false`.
+    orders: {
+      venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] },
+    },
     // Presets of the site's own, offered after all, upcoming and past. Editors
     // pick one by its label; they cannot write a query.
     presets: {

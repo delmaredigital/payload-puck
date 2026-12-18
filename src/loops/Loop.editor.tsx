@@ -479,10 +479,13 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       const slug = data.props.source
       const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
       const presets = source ? sourcePresets(source) : ['all']
-      const sortable = source ? ((await loadDescriptions(apiPath).catch(() => null))?.[slug]?.sortable ?? []) : []
+      const description = source ? (await loadDescriptions(apiPath).catch(() => null))?.[slug] : undefined
+      const sortable = description?.sortable ?? []
       const orderChoices = [
         { label: labels.orderDefault, value: 'default' },
         { label: labels.orderRandom, value: 'random' },
+        // The site's own orders, by their labels.
+        ...(description?.orders ?? []),
         // Per field, both directions together: "Date, earliest first", "Date, latest first".
         ...sortable.flatMap((field) => orderOptions(labels, field)),
       ]
