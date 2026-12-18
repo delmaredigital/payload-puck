@@ -6,7 +6,7 @@
  * endpoint the editor uses for its preview: the records a Loop shows, which
  * the canvas fills the Loop's blocks with:
  *
- *   GET /api/puck-loops/rows?source=shows&preset=upcoming&limit=6
+ *   GET /api/puck-loops/rows?source=shows&preset=all&limit=6
  *
  * With `&as=visitor` it reads as a visitor (published records, public fields):
  * the editor's Preview shows what the live page will.
@@ -104,9 +104,6 @@ export function loopsPlugin(options: LoopsPluginOptions): Plugin {
         for (const [slug, source] of Object.entries(sources)) {
           sourceFields(payload, slug, source)
           const all = new Map(payload.collections[slug as never].config.flattenedFields.map((field) => [field.name, field]))
-          if (source.dateField && all.get(source.dateField)?.type !== 'date') {
-            throw new Error(`[payload-puck] loops: source "${slug}": dateField "${source.dateField}" is not a date field`)
-          }
           if (source.link && !all.has(source.link.field)) {
             throw new Error(`[payload-puck] loops: source "${slug}": link field "${source.link.field}" does not exist`)
           }

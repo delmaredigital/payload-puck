@@ -184,7 +184,7 @@ A Loop block lists records from a Payload collection. It holds the blocks that s
 
 A Loop sorts by any opted-in field (on the server, before the cap) or randomly: the page is written in the natural order and the visitor's browser shuffles it, so the cached HTML stays the same. Dates come in four spellings: `{show.startsAt}`, `.weekday`, `.day` and `.time`. The site can add orders of its own, also over several fields (`orders`), and take a field out of the Order list with `sortable: false`. Fields with a read rule of their own cannot be sorted by, as the order would give their values away.
 
-Editors pick a filter from presets: all, upcoming and past (with a `dateField`), plus any the site defines with a Payload `where`, which may also be a function of the render time. Editors cannot write a query of their own. A preset is combined with "published only" and runs with the reader's access; one that filters by a field with a read rule of its own, or a field that doesn't exist, stops Payload at start-up. A Loop whose preset was removed from the code shows nothing rather than everything.
+Editors pick a filter from presets: "All", the only built-in one, plus those the site defines with a Payload `where`, which may also be a function of the render time; "Upcoming" and "Past" are presets like any other. Editors cannot write a query of their own. A preset is combined with "published only" and runs with the reader's access; one that filters by a field with a read rule of its own, or a field that doesn't exist, stops Payload at start-up. A Loop whose preset was removed from the code shows nothing rather than everything.
 
 With **Show more** on, the page holds every record up to the source's `maxRecords` and shows the Loop's maximum of them, plus a button (its text set in the editor, `Show more` by default) that shows that many more per click. The button is one more item after the records, either **as text**, at its own size, or **as a card**, a cell as large as a record's (it holds an invisible copy of the next one) with the button in its middle. The editor shows it the same way next to the Loop. Like the random order this happens in the visitor's browser, so the page stays one cached HTML; the button has the classes of a Button block of the variant chosen under **Button style** (Default, Outline, Link, ...), so it looks like the page's other buttons; a site with buttons of its own can style `.puck-loop-more` and its cell `.puck-loop-more-cell`.
 
@@ -199,12 +199,13 @@ export const loopSources = defineLoopSources({
     token: 'show',                                // {show.title}
     fields: { title: true, startsAt: true, image: true, venue: { sortable: false } },
     link: { field: 'slug', prefix: '/shows/' },   // {show.url}
-    dateField: 'startsAt',                        // enables the upcoming and past presets
     maxRecords: 24,                               // the server never returns more
     orders: {                                     // offered in the Order list, after Automatic and Random
-      venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] },
+      dateThenTitle: { label: 'Date, then title', sort: ['startsAt', 'title'] },
     },
-    presets: {                                    // offered after all, upcoming and past
+    presets: {                                    // offered after "All"
+      upcoming: { label: 'Upcoming', where: ({ now }) => ({ startsAt: { greater_than_equal: now } }), sort: 'startsAt' },
+      past: { label: 'Past', where: ({ now }) => ({ startsAt: { less_than: now } }), sort: '-startsAt' },
       mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } },
       thisWeek: {
         label: 'This week',

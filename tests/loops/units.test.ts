@@ -90,11 +90,11 @@ describe('sources', () => {
   })
 
   it('offers the built-in presets, then the source\'s own, labelled by override, label or name', () => {
-    const source = { fields: { title: true as const }, dateField: 'startsAt', presets: { soon: { label: 'Soon', where: {} }, cheap: { where: {} } } }
-    expect(sourcePresets(source)).toEqual(['all', 'upcoming', 'past', 'soon', 'cheap'])
+    const source = { fields: { title: true as const }, presets: { soon: { label: 'Soon', where: {} }, cheap: { where: {} } } }
+    expect(sourcePresets(source)).toEqual(['all', 'soon', 'cheap'])
     expect(sourcePresets({ fields: { title: true } })).toEqual(['all'])
     const labels = mergeLoopLabels({ presets: { cheap: 'Günstig' } })
-    expect(['soon', 'cheap', 'past', 'constructor'].map((name) => presetLabel(labels, source, name))).toEqual(['Soon', 'Günstig', 'Past', 'constructor'])
+    expect(['all', 'soon', 'cheap', 'constructor'].map((name) => presetLabel(labels, source, name))).toEqual(['All', 'Soon', 'Günstig', 'constructor'])
   })
 
   it('words the order options by the field type', () => {
@@ -111,9 +111,9 @@ describe('sources', () => {
   })
 
   it('keeps English labels unless overridden', () => {
-    const labels = mergeLoopLabels({ loop: 'Wiederholung', presets: { upcoming: 'Kommende' } })
+    const labels = mergeLoopLabels({ loop: 'Wiederholung', presets: { all: 'Alle', upcoming: 'Kommende' } })
     expect(labels.loop).toBe('Wiederholung')
-    expect(labels.presets).toEqual({ all: 'All', upcoming: 'Kommende', past: 'Past' })
+    expect(labels.presets).toEqual({ all: 'Alle', upcoming: 'Kommende' })
   })
 })
 

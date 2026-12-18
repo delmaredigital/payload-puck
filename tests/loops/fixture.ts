@@ -19,7 +19,6 @@ export const sources = defineLoopSources({
     token: 'show',
     fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: { sortable: false }, image: true, notes: true, venue: true },
     link: { field: 'slug', prefix: '/shows/' },
-    dateField: 'startsAt',
     sort: 'startsAt',
     maxRecords: 3,
     orders: {
@@ -27,6 +26,9 @@ export const sources = defineLoopSources({
       venueFirst: { label: 'Venue, then title Z–A', sort: ['-venue', '-title'] },
     },
     presets: {
+      // "Upcoming" and "Past" are the site's own presets, like any other.
+      upcoming: { label: 'Upcoming', where: ({ now }) => ({ startsAt: { greater_than_equal: now.toISOString() } }), sort: 'startsAt' },
+      past: { label: 'Past', where: ({ now }) => ({ startsAt: { less_than: now.toISOString() } }), sort: '-startsAt' },
       mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main <Stage> & Bar' } } },
       // Built from the time the page renders; sorted latest first.
       nextWeek: {

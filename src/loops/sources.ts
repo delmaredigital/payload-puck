@@ -14,13 +14,13 @@
 
 import type { Where } from 'payload'
 
-/** A built-in preset. `upcoming` and `past` need a `dateField`. */
-export type LoopBuiltInPreset = 'all' | 'upcoming' | 'past'
+/** The one built-in preset: every record the reader may see. */
+export type LoopBuiltInPreset = 'all'
 
 /** A built-in preset or the name of one the source defines in `presets`. */
 export type LoopPreset = LoopBuiltInPreset | (string & {})
 
-export const BUILT_IN_PRESETS: readonly LoopBuiltInPreset[] = ['all', 'upcoming', 'past']
+export const BUILT_IN_PRESETS: readonly LoopBuiltInPreset[] = ['all']
 
 /**
  * A filter the site developer writes, which editors pick by its label. The
@@ -93,15 +93,13 @@ export interface LoopSourceDefinition {
    * `fields`.
    */
   link?: { field: string; prefix?: string }
-  /** A date field, for the `upcoming` and `past` presets. Need not be listed in `fields`. */
-  dateField?: string
   /** Sort for the `all` preset, as Payload takes it (`-createdAt`). Defaults to the collection's. */
   sort?: string
   /**
-   * Presets of the site's own, by name, offered after the built-in ones:
-   * `{ mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } } }`.
-   * Names may hold letters, digits, `_` and `-`, and may not be `all`,
-   * `upcoming` or `past`.
+   * Presets of the site's own, by name, offered after "All", the only built-in
+   * one. "Upcoming" and "Past" are presets like any other:
+   * `{ upcoming: { label: 'Upcoming', where: ({ now }) => ({ startsAt: { greater_than_equal: now.toISOString() } }), sort: 'startsAt' } }`.
+   * Names may hold letters, digits, `_` and `-`, and may not be `all`.
    */
   presets?: Record<string, LoopPresetDefinition>
   /**
@@ -159,10 +157,9 @@ export function clampLimit(limit: unknown, source: LoopSourceDefinition): number
   return Math.min(value, sourceCap(source))
 }
 
-/** The presets a source supports: the built-in ones, then its own. */
+/** The presets a source supports: "All", then its own. */
 export function sourcePresets(source: LoopSourceDefinition): LoopPreset[] {
-  const builtIn: LoopPreset[] = source.dateField ? ['all', 'upcoming', 'past'] : ['all']
-  return [...builtIn, ...Object.keys(source.presets ?? {}).filter((name) => !BUILT_IN_PRESETS.includes(name as never))]
+  return [...BUILT_IN_PRESETS, ...Object.keys(source.presets ?? {}).filter((name) => !BUILT_IN_PRESETS.includes(name as never))]
 }
 
 /** Order names the Loop uses itself. */

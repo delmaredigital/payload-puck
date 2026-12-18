@@ -9,20 +9,31 @@ export const loopSources = defineLoopSources({
     fields: {
       title: { label: 'Title' },
       startsAt: { label: 'Date' },
-      venue: { label: 'Venue' },
+      // Placeable, but not offered in the Order list.
+      venue: { label: 'Venue', sortable: false },
       image: { label: 'Image' },
     },
     link: { field: 'slug', prefix: '/shows/' },
-    dateField: 'startsAt',
     maxRecords: 24,
     // Orders of the site's own, offered in the Order list. One may sort by
     // several fields. A field leaves the list with `sortable: false`.
     orders: {
-      venueThenDate: { label: 'Venue, then date', sort: ['venue', 'startsAt'] },
+      dateThenTitle: { label: 'Date, then title', sort: ['startsAt', 'title'] },
     },
-    // Presets of the site's own, offered after all, upcoming and past. Editors
-    // pick one by its label; they cannot write a query.
+    // Presets: the filters editors pick by label, offered after "All", the
+    // only built-in one. Editors cannot write a query. A `where` function gets
+    // the time the page renders.
     presets: {
+      upcoming: {
+        label: 'Upcoming',
+        where: ({ now }) => ({ startsAt: { greater_than_equal: now.toISOString() } }),
+        sort: 'startsAt',
+      },
+      past: {
+        label: 'Past',
+        where: ({ now }) => ({ startsAt: { less_than: now.toISOString() } }),
+        sort: '-startsAt',
+      },
       mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } },
       thisWeek: {
         label: 'This week',

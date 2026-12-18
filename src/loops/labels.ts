@@ -62,7 +62,7 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   source: 'Source',
   chooseSource: 'Choose a source',
   preset: 'Records',
-  presets: { all: 'All', upcoming: 'Upcoming', past: 'Past' },
+  presets: { all: 'All' },
   limit: 'Maximum',
   order: 'Order',
   orderDefault: 'Automatic',

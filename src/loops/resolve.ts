@@ -27,7 +27,7 @@ export interface ResolveLoopsOptions {
   draft?: boolean
   /** The component name the Loop is registered under. Default `Loop`. */
   componentName?: string
-  /** What `upcoming` and `past` are measured against. Default: now. */
+  /** What a preset's `where` function is measured against. Default: now. */
   now?: Date
 }
 

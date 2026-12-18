@@ -330,7 +330,7 @@ describe('start-up', () => {
   })
 
   it('fails on a preset named like a built-in one, or without a where', async () => {
-    await expect(start({ title: true }, { upcoming: { where: {} } })).rejects.toThrow(/clashes with the built-in preset/)
+    await expect(start({ title: true }, { all: { where: {} } })).rejects.toThrow(/clashes with the built-in preset/)
     await expect(start({ title: true }, { empty: { label: 'Empty' } })).rejects.toThrow(/preset "empty" has no where/)
   })
 })

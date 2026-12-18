@@ -46,7 +46,7 @@ export interface LoadRowsOptions extends LoopFormatOptions {
    * preview the user asked for; never for a cached or public response.
    */
   draft?: boolean
-  /** What `upcoming`, `past` and a preset's `where` function are measured against. Default: now. */
+  /** What a preset's `where` function is measured against. Default: now. */
   now?: Date
 }
 
@@ -157,9 +157,8 @@ function presetWhere(preset: LoopPresetDefinition, now: Date): Where {
 }
 
 /**
- * The query for a preset. `upcoming` reads soonest first, `past` newest first,
- * a source's own preset as it says. `undefined` for a preset the source does
- * not offer.
+ * The query for a preset: "All" with the source's sort, or one of the source's
+ * own presets as it says. `undefined` for a preset the source does not offer.
  */
 function presetQuery(
   source: LoopSourceDefinition,
@@ -169,10 +168,7 @@ function presetQuery(
   if (!sourcePresets(source).includes(preset)) return undefined
   const own = ownPreset(source, preset)
   if (own) return { where: presetWhere(own, now), sort: own.sort ?? source.sort }
-  const dateField = source.dateField
-  if (!dateField || preset === 'all') return { sort: source.sort }
-  if (preset === 'upcoming') return { where: { [dateField]: { greater_than_equal: now.toISOString() } }, sort: dateField }
-  return { where: { [dateField]: { less_than: now.toISOString() } }, sort: `-${dateField}` }
+  return { sort: source.sort }
 }
 
 /** The field names a `where` reads: the first part of each path. */
@@ -243,7 +239,7 @@ export function sortableFields(payload: Payload, slug: string, source: LoopSourc
   const collection = payload.collections[slug as CollectionSlug]?.config
   const byName = new Map((collection?.flattenedFields ?? []).map((field) => [field.name, field]))
   const result = new Map<string, FlattenedField>()
-  for (const name of [...Object.keys(source.fields), ...(source.dateField ? [source.dateField] : [])]) {
+  for (const name of Object.keys(source.fields)) {
     const own = Object.hasOwn(source.fields, name) ? source.fields[name] : undefined
     // The developer turned the field's order off.
     if (own && own !== true && own.sortable === false) continue
