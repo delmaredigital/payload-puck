@@ -130,3 +130,37 @@ it('samples records after composition and keeps the template editable in the rea
   await vi.waitFor(() => expect(getPuck().selectedItem?.props.image).toEqual({ collectionField: 'show.image' }))
   expect(canvas.querySelector('[data-puck-component="picture"] img')?.getAttribute('src')).toBe('/stage.png')
 }, 30000)
+
+it('shares one canvas sample between the parent and its nested list and offers only linked sources', async () => {
+  const records = [[{ id: 'r1', values: { 'stage.name': 'Theatre' } }], [
+    { id: 'r2', parentId: 'r1', values: { 'show.title': 'Macbeth' } },
+  ]]
+  const source = { presets: [], placeholders: [], maxRecords: 20 }
+  const sources = {
+    shows: { ...source, label: 'Shows', parentSource: 'stages' },
+    stages: { ...source, label: 'Stages' },
+  }
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/fields')) return Response.json({ sources })
+    calls.push(String(init.body))
+    return Response.json({ rows: records })
+  })
+  await mount({ integrations: [collectionDataPuckEditor()], initialData: { root: {}, content: [{
+    type: 'CollectionList', props: { id: 'outer', source: 'stages', content: [
+      { type: 'Heading', props: { id: 'stage', text: '{stage.name}', level: 'h2' } },
+      { type: 'CollectionList', props: { id: 'inner', source: 'shows', showMore: 'yes', content: [
+        { type: 'Heading', props: { id: 'one', text: '{show.title}', level: 'h3' } },
+      ] } },
+    ] },
+  }] } })
+  const canvas = documents().find((doc) => doc.querySelector('[data-puck-component="one"]'))!
+  await vi.waitFor(() => expect(canvas.querySelector('h3')?.textContent).toBe('Macbeth'))
+  expect(canvas.querySelector('h2')?.textContent).toBe('Theatre')
+  expect(calls).toHaveLength(1)
+  expect(JSON.parse(calls[0]).queries).toMatchObject([{ source: 'stages' }, { source: 'shows', parent: 0 }])
+  select('inner')
+  await vi.waitFor(() => expect(document.querySelector('select[aria-label="Source"]')?.textContent).toContain('Shows'))
+  expect(document.querySelector('select[aria-label="Source"]')?.textContent).not.toContain('Stages')
+  expect(document.body.textContent).toContain('Records per click')
+}, 30000)

@@ -13,6 +13,19 @@ export interface CollectionLabels {
   limit: string
   order: string
   orderDefault: string
+  sample: string
+  shuffle: string
+  display: string
+  showMore: string
+  allAtOnce: string
+  initiallyVisible: string
+  perClick: string
+  moreLabel: string
+  moreVariant: string
+  morePlacement: string
+  below: string
+  item: string
+  related: string
   /**
    * The two directions of a sort field, by its type. `{field}` is replaced by
    * the field's label. Text (and choices) A–Z, dates earliest or latest first,
@@ -46,7 +59,20 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   chooseSource: 'Choose a source',
   preset: 'Records',
   presets: { all: 'All' },
-  limit: 'Maximum',
+  limit: 'Maximum records',
+  sample: 'Random selection on page render',
+  shuffle: 'Shuffle selected records per visit',
+  display: 'Display records',
+  showMore: 'Show more',
+  allAtOnce: 'All at once',
+  initiallyVisible: 'Initially visible',
+  perClick: 'Records per click',
+  moreLabel: 'Button text',
+  moreVariant: 'Button style',
+  morePlacement: 'Button placement',
+  below: 'Below the list',
+  item: 'As a grid item',
+  related: 'For each {source}',
   order: 'Order',
   orderDefault: 'Automatic',
   orderAsc: '{field}, A–Z',
@@ -59,7 +85,7 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   emptyText: 'Text when there are none',
   fromRecord: 'From record',
   fixedImage: 'Choose a fixed image',
-  nested: 'Move this list outside the other collection list.',
+  nested: 'Choose a source linked to the outer list or move this list outside it.',
   insertField: '+ Insert field',
   records: '{count} records',
   oneRecord: '1 record',

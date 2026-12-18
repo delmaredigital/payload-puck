@@ -14,7 +14,9 @@ export const DAY = 24 * 60 * 60 * 1000
 export const NOW = new Date('2026-06-01T12:00:00.000Z')
 
 export const sources = defineCollectionSources({
+  stages: { fields: { name: true }, sort: 'name' },
   shows: {
+    parent: { source: 'stages', field: 'stage' },
     label: 'Shows',
     token: 'show',
     fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: { sortable: false }, image: true, notes: true, venue: true, stage: true },

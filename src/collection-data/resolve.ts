@@ -2,7 +2,7 @@ import type { Config, Data } from '@puckeditor/core'
 import type { Payload, TypedUser } from 'payload'
 import { planCollectionData } from './expand.js'
 import { readCollectionDataConfig } from './plugin.js'
-import { loadBatch } from './query.js'
+import { loadBatch, sourceFields } from './query.js'
 
 export interface ResolveCollectionDataOptions {
   payload: Payload
@@ -12,6 +12,8 @@ export interface ResolveCollectionDataOptions {
   contentLocale?: string
   /** Authenticated route previews only. Never cache a personalized result. */
   preview?: { user: TypedUser; draft?: boolean }
+  /** Public renders only. Includes empty lists and the uploads/relationships they display. */
+  onDependencies?: (slugs: string[]) => void
   now?: Date
 }
 
@@ -21,6 +23,19 @@ export async function resolveCollectionData<T extends Data>(data: T, options: Re
   if (preview && !preview.user) throw new Error('Collection previews require a signed-in user.')
   const { sources, ...format } = readCollectionDataConfig(payload)
   const plan = planCollectionData(data, config)
+  if (!preview && options.onDependencies) {
+    const slugs = new Set<string>()
+    for (const slug of new Set(plan.queries.map(({ source }) => source))) {
+      if (!Object.hasOwn(sources, slug)) continue
+      slugs.add(slug)
+      for (const field of sourceFields(payload, slug, sources[slug]).values()) {
+        if ((field.type === 'upload' || field.type === 'relationship') && typeof field.relationTo === 'string') {
+          slugs.add(field.relationTo)
+        }
+      }
+    }
+    options.onDependencies([...slugs])
+  }
   const results = await loadBatch(plan.queries, {
     ...format,
     payload,

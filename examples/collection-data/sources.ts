@@ -2,7 +2,10 @@ import { defineCollectionSources } from '@delmaredigital/payload-puck/collection
 
 // Import only from the Payload config. The editor requests field and preset labels.
 export const collectionSources = defineCollectionSources({
+  stages: { label: 'Stages', token: 'stage', fields: { name: true }, sort: 'name' },
   shows: {
+    // Put a Shows list inside a Stages list to show each stage's own program.
+    parent: { source: 'stages', field: 'stage' },
     label: 'Shows',
     token: 'show',
     fields: {

@@ -9,6 +9,7 @@ import type { CollectionBindings } from '../config/bindings.js'
 
 export interface CollectionRow {
   id: string
+  parentId?: string
   values: Record<string, string>
 }
 
@@ -17,6 +18,8 @@ export interface CollectionQuery {
   preset: string
   order: string
   limit: number
+  /** Index of the root query. Parent IDs come only from its authorized results. */
+  parent?: number
 }
 
 // Count template copies as well as query results. Many lists can share one query.
@@ -58,7 +61,7 @@ export function bindProps(props: Props, bindings: CollectionBindings, row: Colle
     if (!target || !Object.hasOwn(target, key)) continue
     const value = target[key]
     if (kind === 'media') {
-      if (!record(value) || typeof value.collectionField !== 'string') continue
+      if (!record(value) || typeof value.collectionField !== 'string' || value.collectionField.includes(':')) continue
       const field = value.collectionField
       const url = Object.hasOwn(row.values, field) ? row.values[field] : undefined
       target[key] = url && isSafeUrl(url, 'image')
@@ -83,8 +86,6 @@ function walk(value: unknown, onList: Visit, config: Config, row?: CollectionRow
   if (typeof value.type === 'string' && record(value.props)) {
     if (isBlockHidden(value)) return value
     if (value.type === 'CollectionList') {
-      // Nested lists are unsupported, including via paste or a parent container.
-      if (row) return { ...value, props: { id: String(value.props.id) + ':' + row.id, content: [], rows: [] } }
       return onList({ ...value, type: value.type, props: value.props })
     }
     const props = walk(value.props, onList, config, row) as Props
@@ -102,50 +103,64 @@ export function planCollectionData<T extends Data>(data: T, config: Config) {
   if (!component || !(listBlock in component)) return { queries, expand: (_results: CollectionRow[][]) => data }
   const indices = new Map<string, number>()
   let remaining = MAX_ROWS
-  const keyFor = (list: List) => JSON.stringify(listQuery(list.props))
-  walk(data, (list) => {
-    const query = listQuery(list.props)
-    const key = keyFor(list)
-    if (!query.source || !Array.isArray(list.props.content) || !list.props.content.length || indices.has(key)) return list
-    if (remaining < query.limit || queries.length >= MAX_QUERIES) warnLimit()
-    if (remaining && queries.length < MAX_QUERIES) {
+  const describe = (list: List, parent?: number) => ({ ...listQuery(list.props), parent })
+  const collect = (list: List, parent?: number): List => {
+    const query = describe(list, parent)
+    const key = JSON.stringify(query)
+    if (!query.source || !Array.isArray(list.props.content) || !list.props.content.length) return list
+    let index = indices.get(key)
+    if (index === undefined) {
+      if (remaining < query.limit || queries.length >= MAX_QUERIES) warnLimit()
+      if (!remaining || queries.length >= MAX_QUERIES) return list
       query.limit = Math.min(query.limit, remaining)
       remaining -= query.limit
-      indices.set(key, queries.length)
+      index = queries.length
+      indices.set(key, index)
       queries.push(query)
     }
+    // Two identical outer queries may have different child templates.
+    if (parent === undefined) walk(list.props.content, (child) => collect(child, index), config)
     return list
-  }, config)
+  }
+  walk(data, collect, config)
 
   return {
     queries,
     expand(results: CollectionRow[][]): T {
       let budget = MAX_COPY_SIZE
       let copies = MAX_ROWS
-      return walk(data, (list) => {
-        const index = indices.get(keyFor(list))
+      function fill(list: List, parent?: number, parentId?: string): List {
+        const index = indices.get(JSON.stringify(describe(list, parent)))
         const template = Array.isArray(list.props.content) ? list.props.content : []
         const rows: { content: unknown }[] = []
         if (index !== undefined && template.length) {
           const cost = JSON.stringify(template).length
-          for (const row of (results[index] ?? []).slice(0, queries[index].limit)) {
+          const records = (results[index] ?? []).filter((row) => row.parentId === parentId)
+          for (const row of records.slice(0, queries[index].limit)) {
             if (!copies || cost > budget) {
               warnLimit()
               break
             }
-            const content = walk(template, () => list, config, row)
-            const size = Math.max(cost, JSON.stringify(content).length)
-            if (size > budget) {
+            const before = budget
+            budget -= cost
+            copies--
+            const content = walk(template, (child) => {
+              if (parent === undefined) return fill(child, index, row.id)
+              return { ...child, props: { id: String(child.props.id) + ':' + row.id, content: [], rows: [] } }
+            }, config, row)
+            // Child rows have already paid for their part of this copy.
+            budget = Math.min(budget, before - JSON.stringify(content).length)
+            if (budget < 0) {
               warnLimit()
               break
             }
-            budget -= size
-            copies--
             rows.push({ content })
           }
         }
-        return { ...list, props: { ...list.props, content: [], rows } }
-      }, config) as T
+        const id = parentId === undefined ? list.props.id : String(list.props.id) + ':' + parentId
+        return { ...list, props: { ...list.props, id, content: [], rows } }
+      }
+      return walk(data, fill, config) as T
     },
   }
 }

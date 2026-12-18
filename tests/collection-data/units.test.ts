@@ -68,14 +68,14 @@ describe('planning a page', () => {
     expect(a).toEqual(original)
   })
 
-  it('skips empty templates and hidden trees, and stops at the first list through containers', () => {
+  it('skips empty and hidden trees and ties children in containers to their outer query', () => {
     const flex = (child: unknown, hidden: boolean) => ({
       type: 'Flex', props: { id: 'box', _visibility: { hidden }, content: [child] },
     })
     const nested = list('inner', { source: 'other', rows: [{ content: ['stale'] }] })
     const prepared = plan(flex(list('hidden', { source: 'hidden' }), true), list('empty', { content: [] }),
       list('outer', { content: [heading, flex(nested, false)] }))
-    expect(prepared.queries.map((q) => q.source)).toEqual(['shows'])
+    expect(prepared.queries.map((q) => [q.source, q.parent])).toEqual([['shows', undefined], ['other', 0]])
     const json = JSON.stringify(prepared.expand([[row]]))
     expect(json).not.toContain('stale')
     expect(json.match(/Data: A Musical/g)).toHaveLength(1)

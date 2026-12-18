@@ -316,10 +316,26 @@ describe('editor endpoint', () => {
     expect(text).not.toMatch(/Editor note|Internal value|Unpublished Draft|Draft Title/)
   })
 
+  it('derives child keys from readable parents and ignores IDs in the request', async () => {
+    const response = await call(fixture.editor, { as: 'visitor', queries: [
+      { ...query, source: 'stages', order: 'default' },
+      { ...query, parent: 0, parentIds: ['2', '3'], limit: 3 },
+      { ...query, parent: 0, source: 'members' },
+    ] })
+    const { rows } = await response.json()
+    expect(rows[0]).toHaveLength(1)
+    expect(rows[1]).toHaveLength(1)
+    expect(rows[1][0]).toMatchObject({ parentId: rows[0][0].id, values: { 'show.title': 'Hamlet', 'show.notes': '' } })
+    expect(rows[2]).toEqual([])
+    expect(JSON.stringify(rows)).not.toMatch(/Secret Hall|Old Hall|Macbeth|Editor note/)
+  })
+
   it('rejects malformed or over-budget batches before querying', async () => {
     const find = vi.spyOn(fixture.payload, 'find')
     try {
       for (const queries of [Array(21).fill(query), Array(3).fill({ ...query, limit: 80 }),
+        [{ ...query, parent: 0 }], [query, { ...query, parent: 0 }, { ...query, parent: 1 }],
+        [query, { ...query, parent: '0' }], [query, { ...query, parent: -1 }],
         [{ ...query, limit: 0 }], [{ ...query, limit: 101 }], [{}], [null], null]) {
         expect((await call(fixture.editor, { as: 'visitor', queries })).status).toBe(400)
       }

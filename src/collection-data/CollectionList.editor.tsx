@@ -4,8 +4,10 @@ import { useRef, type ReactNode } from 'react'
 import type { ComponentConfig, Fields, Plugin } from '@puckeditor/core'
 import type { PuckIntegration } from '../config/merge.js'
 import { configureEditor, type EditorSetup } from '../editor/integration.js'
+import { buttonVariantField } from '../fields/shared.js'
+import { SAMPLE, SHUFFLE } from './ordering.js'
 import { CollectionList, listFields, type CollectionListProps } from './CollectionList.js'
-import { ListCanvas, selectStyle, setupCollections, useSource, type Descriptions, type EditorOptions } from './preview.js'
+import { ListCanvas, selectStyle, setupCollections, useDescriptions, useParentSource, useSource, type Descriptions, type EditorOptions } from './preview.js'
 import { mergeCollectionLabels, orderOptions, type CollectionLabelOverrides } from './labels.js'
 
 export interface CollectionDataEditorOptions {
@@ -70,21 +72,48 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
     },
   }
 
-  const fields = (sources: Descriptions, slug: string): Fields<CollectionListProps> => {
+  function SourceSelect({ value, onChange, readOnly }: {
+    value: string; onChange(value: string): void; readOnly?: boolean
+  }) {
+    const parent = useParentSource()
+    const sources = useDescriptions(options)
+    if (!sources) return <span>{labels.loading}</span>
+    const choices = Object.entries(sources).filter(([, s]) => parent === undefined || s.parentSource === parent)
+    return <label style={{ display: 'grid', gap: 8, fontSize: 14, fontWeight: 600 }}>
+      {labels.source}
+      {parent && <span>{labels.related.replace('{source}', sources[parent]?.label ?? parent)}</span>}
+      <select aria-label={labels.source} style={selectStyle} disabled={readOnly} value={value || ''}
+        onChange={(event) => onChange(event.target.value)}>
+        <option value="">{labels.chooseSource}</option>
+        {choices.map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+      </select>
+      {parent !== undefined && !choices.length && <span>{labels.nested}</span>}
+    </label>
+  }
+  const fields = (sources: Descriptions, slug: string, more = false): Fields<CollectionListProps> => {
     const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
     return {
-      source: { type: 'select', label: labels.source, options: [
-        { value: '', label: labels.chooseSource },
-        ...Object.entries(sources).map(([value, s]) => ({ value, label: s.label })),
-      ] },
+      source: { type: 'custom', label: labels.source, render: SourceSelect },
       preset: { type: 'select', label: labels.preset, options:
         (source?.presets ?? [{ value: 'all', label: labels.presets.all }]).map(({ label, value }) =>
           ({ value, label: Object.hasOwn(labels.presets, value) ? labels.presets[value] ?? label : label })) },
       limit: { type: 'number', label: labels.limit, min: 1, max: source?.maxRecords },
       order: { type: 'select', label: labels.order, options: [
         { label: labels.orderDefault, value: 'default' },
+        { label: labels.sample, value: SAMPLE },
+        { label: labels.shuffle, value: SHUFFLE },
         ...(source?.orders ?? []),
         ...(source?.sortable ?? []).flatMap((field) => orderOptions(labels, field)),
+      ] },
+      showMore: { type: 'radio', label: labels.display, options: [
+        { label: labels.allAtOnce, value: 'no' }, { label: labels.showMore, value: 'yes' },
+      ] },
+      initiallyVisible: { type: 'number', min: 1, max: source?.maxRecords, label: labels.initiallyVisible, visible: more },
+      perClick: { type: 'number', min: 1, max: source?.maxRecords, label: labels.perClick, visible: more },
+      moreLabel: { type: 'text', label: labels.moreLabel, visible: more },
+      moreVariant: { type: 'select', options: buttonVariantField.type === 'select' ? buttonVariantField.options : [], label: labels.moreVariant, visible: more },
+      morePlacement: { type: 'select', label: labels.morePlacement, visible: more, options: [
+        { value: 'below', label: labels.below }, { value: 'item', label: labels.item },
       ] },
       emptyText: { type: 'text', label: labels.emptyText },
       ...listFields,
@@ -93,9 +122,10 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
   const editor: ComponentConfig<CollectionListProps> = {
     ...CollectionList,
     label: labels.list,
+    defaultProps: { ...CollectionList.defaultProps!, moreLabel: labels.showMore },
     fields: fields({}, ''),
     resolveFields: async ({ props }) => {
-      try { return fields(await options.describe(), props.source) }
+      try { return fields(await options.describe(), props.source, props.showMore === 'yes') }
       catch { return { ...fields({}, ''), source: { type: 'select', label: labels.loadFailed, options: [] } } }
     },
     resolveData: (data, { trigger, lastData }) => {

@@ -1,8 +1,8 @@
-import { MAX_QUERIES, MAX_ROWS, HARD_MAX_RECORDS } from './limits.js'
+import { MAX_QUERIES, HARD_MAX_RECORDS } from './limits.js'
 import type { CollectionQuery } from './expand.js'
 import type { Config, Endpoint, Payload, PayloadRequest, Plugin } from 'payload'
 import { definitionProblems, type CollectionSources } from './sources.js'
-import { describeCollectionSources, loadBatch, presetAndOrderProblems, sourceFields, type CollectionFormatOptions } from './query.js'
+import { withinBudget, describeCollectionSources, loadBatch, presetAndOrderProblems, sourceFields, type CollectionFormatOptions } from './query.js'
 
 export interface CollectionDataPluginOptions extends CollectionFormatOptions {
   /** What lists may read. Nothing else is offered. */
@@ -58,7 +58,7 @@ function validQueries(queries: unknown): queries is CollectionQuery[] {
   return Array.isArray(queries) && queries.length <= MAX_QUERIES && queries.every((q) =>
     q && [q.source, q.preset, q.order].every((v) => typeof v === 'string' && v.length > 0 && v.length <= 256) &&
     Number.isInteger(q.limit) && q.limit > 0 && q.limit <= HARD_MAX_RECORDS
-  ) && queries.reduce((total, q) => total + q.limit, 0) <= MAX_ROWS
+  ) && withinBudget(queries)
 }
 
 function rowsEndpoint(): Endpoint {

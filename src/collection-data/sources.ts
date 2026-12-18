@@ -81,6 +81,8 @@ export interface CollectionSource {
    * `fields`.
    */
   link?: { field: string; prefix?: string }
+  /** Allow lists inside this parent source. The field must be a single relationship on this collection. */
+  parent?: { source: string; field: string }
   /** Sort for the `all` preset, as Payload takes it (`-createdAt`). Defaults to the collection's. */
   sort?: string
   /**
@@ -168,6 +170,9 @@ export function definitionProblems(sources: CollectionSources): string[] {
     if (other) problems.push(`sources "${other}" and "${slug}" both use the token "${token}"`)
     tokens.set(token, slug)
     if (!source.fields || !Object.keys(source.fields).length) problems.push(`source "${slug}" lists no fields`)
+    if (source.parent && (!source.parent.field || !Object.hasOwn(sources, source.parent.source))) {
+      problems.push(`source "${slug}": parent requires an opted-in source and a relationship field`)
+    }
     if (source.link && 'url' in source.fields) {
       problems.push(`source "${slug}": a field named "url" clashes with the link placeholder {${token}.url}`)
     }

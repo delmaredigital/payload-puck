@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, createElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import type { ComponentConfig, Config, CustomField } from '@puckeditor/core'
+import type { ComponentConfig, Config, CustomField, Data } from '@puckeditor/core'
 import { createUsePuck } from '@puckeditor/core'
 import { overlayColors } from '../editor/overlayColors.js'
 import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
@@ -48,14 +48,19 @@ export function useSource(name: string, options: EditorOptions) {
     }
     return ''
   })
+  const sources = useDescriptions(options, !!slug)
+  return sources && Object.hasOwn(sources, slug) ? sources[slug] : undefined
+}
+
+export function useDescriptions(options: EditorOptions, enabled = true) {
   const [sources, setSources] = useState<Descriptions>()
   useEffect(() => {
-    if (!slug) return
+    if (!enabled) return
     let active = true
     options.describe().then((value) => { if (active) setSources(value) }, () => {})
     return () => { active = false }
-  }, [slug, options])
-  return sources && Object.hasOwn(sources, slug) ? sources[slug] : undefined
+  }, [enabled, options])
+  return sources
 }
 
 export const selectStyle = {
@@ -145,32 +150,78 @@ type CanvasProps = {
   children: ReactNode
 }
 
-/** Render one editable template. Sample data never enters Puck's history. */
+interface CanvasBatch {
+  queries: CollectionQuery[]
+  descriptions: Descriptions
+  rows: CollectionRow[][]
+}
+const Outer = createContext<CanvasBatch | 'error' | 'deep' | null | undefined>(undefined)
+
+export function useParentSource() {
+  return usePuck((state) => {
+    let item = state.selectedItem
+    while (item && item.props.id !== 'root') {
+      item = state.getParentById(item.props.id) ?? null
+      if (item?.type === 'CollectionList') return String(item.props.source ?? '')
+    }
+    return undefined
+  })
+}
+
+/** Fetch the editable template and its children together, even for random selections. */
 export function ListCanvas({ props, children, options }: CanvasProps) {
   const locale = useContext(EditorLocale)
-  const nested = useContext(Sample) !== undefined
-  const { source, limit, preset, order } = listQuery(props)
-  const [sample, setSample] = useState<{ rows: CollectionRow[]; label: string } | 'error' | null>(null)
+  const outer = useContext(Outer)
+  const query = listQuery(props)
+  const { source } = query
   const { labels } = options
+  const id = String(props.id)
+  // Only changes to the descriptors should trigger a request while typing.
+  const descriptors = usePuck((state) => {
+    if (outer !== undefined || !source || !state.getSelectorForId(id)) return ''
+    const item = state.getItemById(id)
+    if (!item) return ''
+    const data: Data = { root: {}, content: [item] }
+    const { queries } = planCollectionData(data, state.config)
+    return JSON.stringify(queries.length ? queries : [query])
+  })
+  const [batch, setBatch] = useState<CanvasBatch | 'error' | null>(null)
   useEffect(() => {
-    setSample(null)
-    if (!source || nested) return
+    setBatch(null)
+    if (!descriptors) return
+    const queries = JSON.parse(descriptors) as CollectionQuery[]
     const controller = new AbortController()
     const { signal } = controller
     Promise.all([
       options.describe(),
-      requestRows(options, [{ source, limit, preset, order }], 'editor', signal, locale),
-    ]).then(([descriptions, [rows]]) => {
-      if (!signal.aborted) setSample({ rows, label: descriptions[source]?.label ?? source })
-    }, () => { if (!signal.aborted) setSample('error') })
+      requestRows(options, queries, 'editor', signal, locale),
+    ]).then(([descriptions, rows]) => {
+      if (!signal.aborted) setBatch({ queries, rows, descriptions })
+    }, () => { if (!signal.aborted) setBatch('error') })
     return () => controller.abort()
-  }, [options, source, preset, order, limit, locale, nested])
+  }, [options, descriptors, locale])
 
-  if (nested) return <p>{labels.nested}</p>
-  const caption = !source ? labels.chooseSource : !sample ? labels.loading : sample === 'error' ? labels.loadFailed
-    : sample.label + ' · ' + (sample.rows.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(sample.rows.length)))
+  if (outer === 'deep') return <p>{labels.nested}</p>
+  const current = outer === undefined ? batch : outer
+  let caption = !source ? labels.chooseSource : current === 'error' ? labels.loadFailed : labels.loading
+  let sample: CollectionRow | undefined
+  if (source && current && current !== 'error') {
+    const { rows, queries, descriptions } = current
+    const description = descriptions[source]
+    const index = outer ? queries.findIndex((q) => q.parent === 0 && q.source === source &&
+      q.preset === query.preset && q.limit === query.limit && q.order === query.order) : 0
+    const records = outer ? rows[index]?.filter((r) => r.parentId === rows[0]?.[0]?.id) ?? [] : rows[0]
+    if (outer && description?.parentSource !== queries[0].source) caption = labels.nested
+    else {
+      sample = records[0]
+      caption = (description?.label ?? source) + ' · ' +
+        (records.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(records.length)))
+    }
+  }
   return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
     <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
-    <Sample.Provider value={sample && sample !== 'error' ? sample.rows[0] ?? null : null}>{children}</Sample.Provider>
+    <Outer.Provider value={outer === undefined ? batch : 'deep'}>
+      <Sample.Provider value={sample ?? null}>{children}</Sample.Provider>
+    </Outer.Provider>
   </div>
 }

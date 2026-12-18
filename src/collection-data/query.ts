@@ -10,6 +10,7 @@
  */
 
 import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type Payload, type TypedUser, type Where } from 'payload'
+import { SAMPLE, shuffled } from './ordering.js'
 import { MAX_QUERIES, MAX_ROWS } from './limits.js'
 import type { CollectionQuery, CollectionRow } from './expand.js'
 import {
@@ -230,6 +231,14 @@ export function presetAndOrderProblems(payload: Payload, slug: string, source: C
   const checkSort = (context: string, sort?: string | string[]) => {
     if (sort !== undefined) for (const path of orderFields({ sort })) validate(context, path, true)
   }
+  if (source.parent) {
+    const { field, source: parent } = source.parent
+    validate('parent', field, false)
+    const relation = byName.get(field)
+    if (relation?.type !== 'relationship' || relation.hasMany || relation.relationTo !== parent) {
+      problems.push(`parent: "${field}" must be a single relationship to "${parent}"`)
+    }
+  }
   checkSort('source', source.sort)
   for (const [name, order] of Object.entries(source.orders ?? {})) checkSort(`order "${name}"`, order.sort)
   for (const [name, preset] of Object.entries(source.presets ?? {})) {
@@ -297,6 +306,7 @@ export interface CollectionSourceDescription {
   label: string
   presets: { label: string; value: string }[]
   maxRecords: number
+  parentSource?: string
   placeholders: CollectionFieldDescription[]
   /** The source's own orders, by name, with their labels. */
   orders: { value: string; label: string }[]
@@ -334,7 +344,7 @@ export function describeCollectionSources(payload: Payload, sources: CollectionS
       const presets = sourcePresets(source).map((value) => ({
         value, label: ownPreset(source, value)?.label ?? (value === 'all' ? 'All' : value),
       }))
-      return [slug, { token, label: source.label ?? slug, maxRecords: sourceCap(source), presets, placeholders, orders, sortable }]
+      return [slug, { token, label: source.label ?? slug, maxRecords: sourceCap(source), parentSource: source.parent?.source, presets, placeholders, orders, sortable }]
     }),
   )
 }
@@ -358,7 +368,11 @@ export function sourceFields(payload: Payload, slug: string, source: CollectionS
  * The rows a list shows: at most the source's cap, filtered by a preset, as
  * the given user may read them. An unknown source gives no rows.
  */
-export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[]> {
+export async function loadRows(
+  options: LoadRowsOptions,
+  pool?: number,
+  parent?: { source: string; ids: string[] },
+): Promise<CollectionRow[]> {
   const { payload, sources, user, draft = false, now = new Date() } = options
   if (draft && !user) throw new Error('Collection previews require a signed-in user.')
   const slug = typeof options.source === 'string' ? options.source : ''
@@ -366,6 +380,10 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
   const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
   if (!source) return []
 
+  const relation = parent && source.parent?.source === parent.source ? source.parent.field : undefined
+  if (parent && (!relation || !parent.ids.length)) return []
+  const limit = clampLimit(options.limit, source)
+  const sample = options.order === SAMPLE
   const fields = sourceFields(payload, slug, source)
   const token = sourceToken(slug, source)
   // No preset means all. One the source does not offer (a preset that was
@@ -402,6 +420,12 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
     }
   }
   if (source.link) select[source.link.field] = true
+  if (parent && relation) {
+    conditions.push({ [relation]: { in: parent.ids } })
+    select[relation] = true
+    const projection = populate[parent.source] ??= {}
+    projection.id = true
+  }
 
   const find = () => payload.find({
     collection: slug as CollectionSlug,
@@ -413,7 +437,7 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
     where: conditions.length ? { and: conditions } : undefined,
     ...(sort ? { sort } : {}),
     select: select as never,
-    limit: clampLimit(options.limit, source),
+    limit: sample || parent ? Math.min(pool ?? sourceCap(source), sourceCap(source)) : limit,
     depth: 1,
   })
 
@@ -426,7 +450,20 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
     throw error
   }
 
-  return result.docs.map((doc) => {
+  // One bounded pool per descriptor, even for a child list under many records.
+  // Apply the display limit to each group after sampling, before formatting.
+  const counts = new Map<string, number>()
+  const selected = (sample ? shuffled(result.docs) : result.docs).flatMap((doc) => {
+    if (!relation || !parent) return [{ doc, parentId: undefined as string | undefined }]
+    const value = (doc as Record<string, unknown>)[relation]
+    const parentId = String(isRecord(value) ? value.id : value)
+    if (!parent.ids.includes(parentId)) return []
+    const count = counts.get(parentId) ?? 0
+    if (count >= limit) return []
+    counts.set(parentId, count + 1)
+    return [{ doc, parentId }]
+  })
+  return selected.slice(0, parent ? undefined : limit).map(({ doc, parentId }) => {
     const record = doc as Record<string, unknown>
     const values: Record<string, string> = {}
     for (const [name, field] of fields) {
@@ -438,8 +475,14 @@ export async function loadRows(options: LoadRowsOptions): Promise<CollectionRow[
       const target = record[source.link.field]
       values[`${token}.url`] = target === null || target === undefined || target === '' ? '' : `${source.link.prefix ?? ''}${String(target)}`
     }
-    return { id: String(record.id), values }
+    return { id: String(record.id), values, ...(parentId !== undefined ? { parentId } : {}) }
   })
+}
+
+export function withinBudget(queries: CollectionQuery[]): boolean {
+  return queries.length <= MAX_QUERIES && queries.every(({ parent }, i) => parent === undefined ||
+    (Number.isInteger(parent) && parent >= 0 && parent < i && queries[parent].parent === undefined)
+  ) && queries.reduce((sum, q) => sum + q.limit, 0) <= MAX_ROWS
 }
 
 /** One clock and one query per distinct selection, in input order for the expander. */
@@ -448,16 +491,24 @@ export async function loadBatch(
   options: Omit<LoadRowsOptions, 'source'>,
   mode: 'public' | 'preview',
 ) {
-  if (queries.length > MAX_QUERIES || queries.reduce((sum, q) => sum + q.limit, 0) > MAX_ROWS) {
-    throw new RangeError('Collection query budget exceeded.')
-  }
+  if (!withinBudget(queries)) throw new RangeError('Collection query budget exceeded.')
   const now = options.now ?? new Date()
+  // Reserve each ordinary selection first, then split unused capacity among
+  // child and random pools. Total candidates read and returned stay bounded.
+  const spare = MAX_ROWS - queries.reduce((sum, q) => sum + q.limit, 0)
+  const pools = queries.filter((q) => q.order === SAMPLE || q.parent !== undefined).length
+  const extra = pools ? Math.floor(spare / pools) : 0
   const pending = new Map<string, Promise<CollectionRow[]>>()
-  return Promise.all(queries.map(({ source, preset, order, limit }) => {
-    const key = JSON.stringify([source, preset, order, limit])
+  const results: Promise<CollectionRow[]>[] = []
+  for (const { source, preset, order, limit, parent } of queries) {
+    const key = JSON.stringify([source, preset, order, limit, parent])
     let rows = pending.get(key)
     if (!rows) {
-      rows = loadRows({ ...options, now, source, preset, order, limit })
+      const selection = { ...options, now, source, preset, order, limit }
+      rows = parent === undefined ? loadRows(selection, limit + extra)
+        : results[parent].then((parents) => loadRows(selection, limit + extra, {
+          source: queries[parent].source, ids: parents.map(({ id }) => id),
+        }))
       // A stale query should not prevent unrelated content from rendering.
       // Surface it to the editor and log it on the public route.
       if (mode === 'public') rows = rows.catch((error) => {
@@ -467,6 +518,7 @@ export async function loadBatch(
       })
       pending.set(key, rows)
     }
-    return rows
-  }))
+    results.push(rows)
+  }
+  return Promise.all(results)
 }
