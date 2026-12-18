@@ -6,6 +6,8 @@ import { isSafeUrl } from '../sanitize/values.js'
 import { isBlockHidden } from '../visibility/core.js'
 import { DEFAULT_LIMIT, HARD_MAX_RECORDS, MAX_QUERIES, MAX_ROWS } from './limits.js'
 import type { CollectionBindings } from '../config/bindings.js'
+import { COLLECTION_FIELD_KEY } from '../fields/richtext/extensions/collectionKeys.js'
+import { fillRichText, hasRecordNodes } from './richText.js'
 
 export interface CollectionRow {
   id: string
@@ -60,10 +62,17 @@ export function bindProps(props: Props, bindings: CollectionBindings, row: Colle
     if (kind === 'media') {
       if (!record(value) || typeof value.collectionField !== 'string') continue
       const field = value.collectionField
+      // Only a field key: a crafted selector must not read a field's HTML.
+      if (!COLLECTION_FIELD_KEY.test(field)) {
+        target[key] = { collectionField: '' }
+        continue
+      }
       const url = Object.hasOwn(row.values, field) ? row.values[field] : undefined
       target[key] = url && isSafeUrl(url, 'image')
         ? { url, alt: row.values[field + '.alt'] ?? '' }
         : { collectionField: field }
+    } else if (kind === 'richText') {
+      if (typeof value === 'string' && hasRecordNodes(value)) target[key] = fillRichText(value, row.values)
     } else if (typeof value === 'string' && value.includes('{')) {
       const filled = value.replace(placeholder, (_, name: string) => row.values[name] ?? '')
       target[key] = kind === 'text' || isSafeUrl(filled, kind === 'imageUrl' ? 'image' : 'link') ? filled : ''

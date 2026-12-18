@@ -129,6 +129,13 @@ export interface SanitizeRichTextOptions {
    * values can contain anything a pattern might match).
    */
   attributes?: (tag: string, attributes: [string, string][]) => [string, string][]
+  /**
+   * Called for each element that is kept, after `attributes`, to write
+   * something else in its place: return markup to write instead of the
+   * element and its contents, or `undefined` to keep it. The returned string
+   * is written as it is, so it must already be escaped or sanitized.
+   */
+  replace?: (tag: string, attributes: [string, string][]) => string | undefined
 }
 
 function serialize(nodes: ParsedNode[], depth: number, options: SanitizeRichTextOptions): string {
@@ -153,6 +160,11 @@ function serialize(nodes: ParsedNode[], depth: number, options: SanitizeRichText
     const kept = sanitizeAttributes(tag, node.attribs ?? {})
     if (!kept) continue
     const attributes = options.attributes ? options.attributes(tag, kept) : kept
+    const replacement = options.replace?.(tag, attributes)
+    if (replacement !== undefined) {
+      out += replacement
+      continue
+    }
 
     out += `<${tag}`
     for (const [name, value] of attributes) out += ` ${name}="${escapeHtmlAttribute(value)}"`

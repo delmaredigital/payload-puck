@@ -1,8 +1,10 @@
 'use client'
 
 import { createContext, createElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import type { ComponentConfig, Config, CustomField } from '@puckeditor/core'
-import { createUsePuck } from '@puckeditor/core'
+import type { ComponentConfig, Config, CustomField, RichtextField } from '@puckeditor/core'
+import { createUsePuck, RichTextMenu } from '@puckeditor/core'
+import { CollectionSample } from '../fields/richtext/extensions/CollectionNodes.js'
+import { RecordFieldSelect } from './richTextMenu.js'
 import { overlayColors } from '../editor/overlayColors.js'
 import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
 import { bindProps, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
@@ -98,6 +100,32 @@ function wrapMedia(render: MediaRender, options: EditorOptions): MediaRender {
   return wrapped
 }
 
+type MenuRender = NonNullable<RichtextField['renderMenu']>
+type MenuProps = Parameters<MenuRender>[0]
+const menuRenders = new WeakMap<EditorOptions, Map<string, WeakMap<MenuRender, MenuRender>>>()
+const PlainMenu: MenuRender = ({ children }) => <RichTextMenu>{children}</RichTextMenu>
+
+/** Adds the record field list under a bound richtext field's menu. */
+function wrapMenu(render: MenuRender | undefined, name: string, options: EditorOptions): MenuRender {
+  const original = render ?? PlainMenu
+  let byName = menuRenders.get(options)
+  if (!byName) menuRenders.set(options, byName = new Map())
+  let cache = byName.get(name)
+  if (!cache) byName.set(name, cache = new WeakMap())
+  const cached = cache.get(original)
+  if (cached) return cached
+  const wrapped: MenuRender = function RecordFieldMenu(props) {
+    const source = useSource(name, options)
+    return <>
+      {createElement(original as ComponentType<MenuProps>, props)}
+      {source && props.editor && !props.readOnly &&
+        <RecordFieldSelect editor={props.editor} source={source} labels={options.labels} style={selectStyle} />}
+    </>
+  }
+  cache.set(original, wrapped)
+  return wrapped
+}
+
 function wrapComponent(component: ComponentConfig, options: EditorOptions): ComponentConfig {
   const bindings = component.collectionBindings
   if (!bindings) return component
@@ -106,6 +134,9 @@ function wrapComponent(component: ComponentConfig, options: EditorOptions): Comp
     const field = fields[key]
     if (kind === 'media' && field?.type === 'custom') {
       fields[key] = { ...field, render: wrapMedia(field.render, options) }
+    }
+    if (kind === 'richText' && field?.type === 'richtext') {
+      fields[key] = { ...field, renderMenu: wrapMenu(field.renderMenu as MenuRender | undefined, key, options) }
     }
   }
   let cache = blockRenders.get(bindings)
@@ -171,6 +202,8 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     : sample.label + ' · ' + (sample.rows.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(sample.rows.length)))
   return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
     <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
-    <Sample.Provider value={sample && sample !== 'error' ? sample.rows[0] ?? null : null}>{children}</Sample.Provider>
+    <Sample.Provider value={sample && sample !== 'error' ? sample.rows[0] ?? null : null}>
+      <CollectionSample.Provider value={sample && sample !== 'error' ? sample.rows[0]?.values ?? null : null}>{children}</CollectionSample.Provider>
+    </Sample.Provider>
   </div>
 }

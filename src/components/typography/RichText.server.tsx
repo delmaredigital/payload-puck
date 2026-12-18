@@ -9,6 +9,7 @@
 
 import React from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
+import { richTextBindings } from '../../config/bindings.js'
 import parse from 'html-react-parser'
 import {
   cn,
@@ -58,6 +59,7 @@ const defaultProps: RichTextProps = {
 
 export const RichTextConfig: ComponentConfig<RichTextProps> = {
   label: 'Rich Text',
+  collectionBindings: richTextBindings,
   defaultProps,
   render: ({ content, alignment, textColor, dimensions, animation, margin, customPadding }) => {
     const dimensionsStyles = dimensions ? dimensionsValueToCSS(dimensions) : undefined

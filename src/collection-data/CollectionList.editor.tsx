@@ -47,7 +47,7 @@ function fieldWithInsert(options: EditorOptions) {
       <select aria-label={labels.insertField} value="" onChange={(e) => insert(e.target.value)}
         style={{ ...selectStyle, marginTop: 6, color: 'var(--puck-color-azure-04, #0056a4)' }}>
         <option value="">{labels.insertField}</option>
-        {source.placeholders.map(({ key, label, variant }) =>
+        {source.placeholders.filter(({ variant }) => variant !== 'html').map(({ key, label, variant }) =>
           <option key={key} value={key}>
             {variant === 'url' ? labels.variants.url : variant ? label + ' · ' + labels.variants[variant] : label}
           </option>)}

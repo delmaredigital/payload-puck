@@ -15,6 +15,7 @@
 
 import React, { useMemo } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
+import { richTextBindings } from '../../config/bindings.js'
 import {
   marginValueToCSS,
   paddingValueToCSS,
@@ -95,6 +96,7 @@ function RichTextRender({
 
 export const RichTextEditorConfig: ComponentConfig = {
   label: 'Rich Text',
+  collectionBindings: richTextBindings,
   fields: {
     _reset: createResetField({ defaultProps }),
     content: createRichTextField({

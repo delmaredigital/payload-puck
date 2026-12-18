@@ -1,5 +1,10 @@
 /** Shared declarations for both variants of a component. No editor dependencies. */
-export type CollectionBindings = Readonly<Record<string, 'text' | 'url' | 'imageUrl' | 'media'>>
+/**
+ * `text`, `url` and `imageUrl` fill `{token.field}` placeholders in a string.
+ * `media` fills a `{ collectionField }` selector. `richText` fills the record
+ * nodes of stored rich text (HTML), and sanitizes the result.
+ */
+export type CollectionBindings = Readonly<Record<string, 'text' | 'url' | 'imageUrl' | 'media' | 'richText'>>
 
 /** Stored in place of a fixed upload while editing a list template. */
 export interface CollectionImage {
@@ -19,3 +24,4 @@ export const textBindings = { content: 'text' } as const
 export const buttonBindings = { text: 'text', link: 'url' } as const
 export const imageBindings = { image: 'media', alt: 'text', link: 'url' } as const
 export const cardBindings = { heading: 'text', text: 'text', link: 'url', 'image.url': 'imageUrl', 'image.alt': 'text' } as const
+export const richTextBindings = { content: 'richText' } as const
