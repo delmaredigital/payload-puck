@@ -125,6 +125,15 @@ describe('public page', () => {
 })
 
 describe('order', () => {
+  it('accepts a descending source sort at startup and applies it when no order is selected', async () => {
+    const { loadRows, presetAndOrderProblems } = await import('../../src/collection-data/query.js')
+    const { sources } = await import('./fixture.js')
+    const shows = { ...sources.shows, sort: '-startsAt' }
+    expect(presetAndOrderProblems(fixture.payload, 'shows', shows)).toEqual([])
+    const rows = await loadRows({ payload: fixture.payload, sources: { shows }, source: 'shows', user: null })
+    expect(rows.map((row) => row.values['show.title'])).toEqual(['Tempest', 'Lear', 'Macbeth'])
+  })
+
   it('sorts on the server, before the cap', async () => {
     expect(titles(await resolve({ preset: 'all', order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
     expect(titles(await resolve({ preset: 'all', order: 'desc:title' }))).toEqual(['Tempest', 'Published Title', 'Othello'])
@@ -144,7 +153,6 @@ describe('order', () => {
   it('applies an order of the source, over several fields', async () => {
     expect(titles(await resolve({ preset: 'all', order: 'venueFirst' }))).toEqual(['Hamlet', 'Tempest', 'Published Title'])
   })
-
 })
 
 describe('presets of the source', () => {
@@ -242,11 +250,22 @@ describe('preview', () => {
 
 describe('editor endpoint', () => {
   const query = { source: 'shows', preset: 'all', limit: 1, order: 'asc:title' }
-  const call = async (user: unknown, body: unknown = { queries: [query], as: 'editor' }) => {
+  const call = async (user: unknown, body: unknown = { queries: [query], as: 'editor' }, locale?: string) => {
     const endpoint = (fixture.payload.config.endpoints as Endpoint[]).find((item) => item.path === '/puck-collection-data/rows')!
     expect(endpoint.method).toBe('post')
-    return endpoint.handler({ payload: fixture.payload, user, json: async () => body } as unknown as PayloadRequest)
+    return endpoint.handler({ payload: fixture.payload, user, locale, json: async () => body } as unknown as PayloadRequest)
   }
+
+  it.each([
+    { locale: 'fr', contentLocale: undefined, venue: 'Théâtre' },
+    { locale: 'fr', contentLocale: 'en', venue: 'Main <Stage> & Bar' },
+    { locale: undefined, contentLocale: undefined, venue: 'Main <Stage> & Bar' },
+  ])('uses the body, request and default locales in priority order ($locale, $contentLocale)', async ({ locale, contentLocale, venue }) => {
+    const response = await call(fixture.editor, { as: 'visitor', queries: [query], contentLocale }, locale)
+    expect(response.status).toBe(200)
+    const { rows } = await response.json()
+    expect(rows[0][0].values['show.venue']).toBe(venue)
+  })
 
   it('refuses visitors and users outside the admin collection', async () => {
     expect((await call(null)).status).toBe(401)
