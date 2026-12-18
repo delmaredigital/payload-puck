@@ -10,6 +10,7 @@ export type EditorSetup = { [configureEditor]?: (config: Config) => Config }
 export type PreviewConfig = Config & {
   [preparePreview]?: {
     load(data: Data, config: Config, locale: string | undefined, signal: AbortSignal): Promise<Data>
+    renderConfig?: (config: Config) => Config
     loading: string
     failure: string
   }

@@ -86,3 +86,17 @@ it('preserves component and media field identities across config rebuilds', () =
   expect(first?.type).toBe('custom')
   expect(first && 'render' in first && first.render).toBe(second && 'render' in second && second.render)
 })
+
+it('preserves the same sanitized rich text in visitor Preview as the public page', async () => {
+  const content = '<p><span data-collection-field="show.title">{show.title}</span></p><div data-collection-html="show.body">{show.body}</div>'
+  const data = { root: {}, content: [{ type: 'CollectionList', props: { id: 'shows', source: 'shows',
+    content: [{ type: 'RichText', props: { id: 'body', content } }] } }] } as Data
+  const config = integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
+  const values = { 'show.title': 'Opening <night>', 'html:show.body': '<table><tbody><tr><td>Schedule</td></tr></tbody></table>' }
+  vi.stubGlobal('fetch', async () => Response.json({ rows: [[{ id: 'one', values }]] }))
+  await act(async () => {
+    root.render(createElement(PreviewModal, { isOpen: true, data, config, onClose: vi.fn() }))
+  })
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Opening <night>'))
+  expect(document.querySelector('table td')?.textContent).toBe('Schedule')
+})

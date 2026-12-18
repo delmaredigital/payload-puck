@@ -312,6 +312,7 @@ const styles = {
 function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: LayoutDefinition[]; config?: PreviewConfig }) {
   const locale = useContext(EditorLocale)
   const loader = config?.[preparePreview]
+  const renderConfig = useMemo(() => config && loader?.renderConfig ? loader.renderConfig(config) : config, [config, loader])
   const [result, setResult] = useState<{ input: PuckData; output?: PuckData; config: PreviewConfig; locale?: string }>()
   useEffect(() => {
     if (!loader || !config) return
@@ -328,7 +329,7 @@ function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: L
     return <div role="status" style={styles.emptyState}>{loader.loading}</div>
   }
   if (!result.output) return <div role="alert" style={styles.emptyState}>{loader.failure}</div>
-  return <PageRenderer data={result.output} layouts={layouts} config={config} />
+  return <PageRenderer data={result.output} layouts={layouts} config={renderConfig} />
 }
 
 /**

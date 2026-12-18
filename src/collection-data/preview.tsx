@@ -3,6 +3,8 @@
 import { createContext, createElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { ComponentConfig, Config, CustomField, Data, RichtextField } from '@puckeditor/core'
 import { createUsePuck, RichTextMenu } from '@puckeditor/core'
+import { RichTextEditorConfig } from '../components/typography/RichText.editor.js'
+import { RichTextConfig } from '../components/typography/RichText.server.js'
 import { CollectionSample } from '../fields/richtext/extensions/CollectionNodes.js'
 import { RecordFieldSelect } from './richTextMenu.js'
 import { overlayColors } from '../editor/overlayColors.js'
@@ -164,6 +166,15 @@ export function setupCollections(config: Config, options: EditorOptions): Previe
   return {
     ...config, components,
     [preparePreview]: {
+      // The editor's TipTap schema can flatten sanitized record markup such
+      // as tables. Preview built-in Rich Text with its public renderer.
+      renderConfig(composed) {
+        const components = { ...composed.components }
+        for (const [name, component] of Object.entries(config.components)) {
+          if (component.render === RichTextEditorConfig.render) components[name] = RichTextConfig as ComponentConfig
+        }
+        return { ...composed, components }
+      },
       loading: options.labels.loading,
       failure: options.labels.loadFailed,
       async load(data, composed, locale, signal) {

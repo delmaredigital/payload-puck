@@ -76,7 +76,7 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   morePlacement: 'Button placement',
   below: 'Below the list',
   item: 'As a grid item',
-  related: 'For each {source}',
+  related: 'Linked to {source}',
   order: 'Order',
   orderDefault: 'Automatic',
   orderAsc: '{field}, A–Z',

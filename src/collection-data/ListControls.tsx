@@ -49,7 +49,7 @@ export function ListControls({ items, initial, step, label, variant, below, shuf
       display: 'flex', justifyContent: 'center', alignItems: 'center',
       ...(below ? { gridColumn: '1 / -1', flexBasis: '100%' } : {}),
     }}>
-      <button type="button"
+      <button type="button" style={{ minHeight: 44, paddingInline: 16, cursor: 'pointer' }}
         className={`inline-flex h-10 items-center justify-center rounded-md px-4 font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${DEFAULT_FOCUS_RING} ${DEFAULT_BUTTON_VARIANTS[style]?.classes ?? ''}`}
         onClick={() => {
           setFirstNew(visible)
