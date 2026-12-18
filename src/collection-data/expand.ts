@@ -44,7 +44,7 @@ export function listQuery(props: Props): CollectionQuery {
 const placeholder = /\{\s*([A-Za-z_][\w-]*\.[\w.-]+)\s*\}/g
 
 /** Component metadata is trusted. Page data cannot opt props into substitution. */
-export function bindProps(props: Props, bindings: CollectionBindings, row: CollectionRow, spend = fillBudget()): Props {
+export function bindProps(props: Props, bindings: CollectionBindings, row: CollectionRow, budget = fillBudget()): Props {
   const result = { ...props }
   for (const [path, kind] of Object.entries(bindings)) {
     const keys = path.split('.')
@@ -75,9 +75,9 @@ export function bindProps(props: Props, bindings: CollectionBindings, row: Colle
         ? { url, alt: row.values[field + '.alt'] ?? '' }
         : { collectionField: field }
     } else if (kind === 'richText') {
-      if (typeof value === 'string' && hasRecordNodes(value)) target[key] = fillRichText(value, row.values, spend)
+      if (typeof value === 'string' && hasRecordNodes(value)) target[key] = fillRichText(value, row.values, budget)
     } else if (typeof value === 'string' && value.includes('{')) {
-      const filled = value.replace(placeholder, (_, name: string) => spend(row.values[name] ?? ''))
+      const filled = value.replace(placeholder, (_, name: string) => budget.spend(row.values[name] ?? ''))
       target[key] = kind === 'text' || isSafeUrl(filled, kind === 'imageUrl' ? 'image' : 'link') ? filled : ''
     }
   }
@@ -89,21 +89,21 @@ type Visit = (list: List) => List
 const warnLimit = () => warnOnce('[payload-puck] Collection List reached the page limit. Reduce the list count, limits or template size.')
 
 /** Skip hidden subtrees and stop at a list. Saved rows are never inputs. */
-function walk(value: unknown, onList: Visit, config: Config, row?: CollectionRow, spend = fillBudget()): unknown {
-  if (Array.isArray(value)) return value.map((item) => walk(item, onList, config, row, spend))
+function walk(value: unknown, onList: Visit, config: Config, row?: CollectionRow, budget = fillBudget()): unknown {
+  if (Array.isArray(value)) return value.map((item) => walk(item, onList, config, row, budget))
   if (!record(value)) return value
   if (typeof value.type === 'string' && record(value.props)) {
     if (isBlockHidden(value)) return value
     if (value.type === 'CollectionList') {
       return onList({ ...value, type: value.type, props: value.props })
     }
-    const props = walk(value.props, onList, config, row, spend) as Props
+    const props = walk(value.props, onList, config, row, budget) as Props
     const bindings = config.components[value.type]?.collectionBindings
-    const filled = row && bindings ? bindProps(props, bindings, row, spend) : props
+    const filled = row && bindings ? bindProps(props, bindings, row, budget) : props
     if (row) filled.id = String(value.props.id) + ':' + row.id
     return { ...value, props: filled }
   }
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, onList, config, row, spend)]))
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, onList, config, row, budget)]))
 }
 
 export function planCollectionData<T extends Data>(data: T, config: Config) {

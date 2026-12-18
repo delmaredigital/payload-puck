@@ -63,6 +63,24 @@ describe('filling rich text', () => {
     expect(fillRichText(inline('show.title'), big)).toBe(big['show.title'])
   })
 
+  it('sanitizes a whole field once per row, and not at all once the row is full', async () => {
+    const html = await import('../../src/sanitize/html.js')
+    const sanitize = vi.spyOn(html, 'sanitizeRichTextHtml')
+    try {
+      const row = { 'html:show.body': '<p>Body</p>' }
+      const budget = fillBudget()
+      fillRichText(block('show.body') + block('show.body'), row, budget)
+      fillRichText(block('show.body'), row, budget)
+      const calls = () => sanitize.mock.calls.filter(([input]) => input === '<p>Body</p>').length
+      expect(calls()).toBe(1)
+      const full = { 'show.title': 'x'.repeat(MAX_FILLED), 'html:show.body': '<p>Late</p>' }
+      fillRichText(inline('show.title') + block('show.body'), full)
+      expect(sanitize.mock.calls.some(([input]) => input === '<p>Late</p>')).toBe(false)
+    } finally {
+      sanitize.mockRestore()
+    }
+  })
+
   it('reads rich text as plain text with entities decoded', () => {
     expect(htmlToText('<h2>Act&nbsp;I</h2><p>Fish &amp; chips<br>today</p><ul><li>One</li><li>Two</li></ul>')).toBe('Act I Fish & chips today One Two')
     expect(htmlToText(hostile)).toBe('Long storylink')

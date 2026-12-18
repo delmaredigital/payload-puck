@@ -32,8 +32,8 @@ export const MAX_FILLED = 1_000_000
 
 export function fillBudget() {
   let remaining = MAX_FILLED
-  return (value: string, escape = false) => {
-    const text = escape && value.length <= remaining ? escapeHtmlText(value) : value
+  const sanitized = new Map<string, string>()
+  function spend(text: string): string {
     if (text.length > remaining) {
       remaining = 0
       return ''
@@ -41,28 +41,32 @@ export function fillBudget() {
     remaining -= text.length
     return text
   }
+  return {
+    spend,
+    inline(raw: string) {
+      if (!remaining) return ''
+      return spend(raw.length > remaining ? raw : escapeHtmlText(raw))
+    },
+    block(key: string, raw: string) {
+      if (!remaining) return ''
+      let html = sanitized.get(key)
+      if (html === undefined) sanitized.set(key, html = sanitizeRichTextHtml(raw))
+      return spend(html)
+    },
+  }
 }
 
-/**
- * Stored rich text with its record nodes filled from one row. Unknown or
- * malformed fields become empty, and so does any node once the row's values
- * have filled `MAX_FILLED` characters. The result is sanitized.
- */
-export function fillRichText(html: string, values: Readonly<Record<string, string>>, spend = fillBudget()): string {
-  const sanitized = new Map<string, string>()
+/** Share the budget across one template copy only, even when queries repeat. */
+export function fillRichText(html: string, values: Readonly<Record<string, string>>, budget = fillBudget()): string {
   return sanitizeRichTextHtml(html, {
     replace(tag, attributes) {
       const inline = tag === 'span' ? attribute(attributes, 'data-collection-field') : undefined
       if (inline !== undefined) {
-        // A key never holds `:`, so an inline node cannot reach a field's HTML.
-        return COLLECTION_FIELD_KEY.test(inline) ? spend(value(values, inline), true) : ''
+        return COLLECTION_FIELD_KEY.test(inline) ? budget.inline(value(values, inline)) : ''
       }
       const block = tag === 'div' ? attribute(attributes, 'data-collection-html') : undefined
       if (block !== undefined) {
-        if (!COLLECTION_FIELD_KEY.test(block)) return ''
-        let html = sanitized.get(block)
-        if (html === undefined) sanitized.set(block, html = sanitizeRichTextHtml(value(values, htmlKey(block))))
-        return spend(html)
+        return COLLECTION_FIELD_KEY.test(block) ? budget.block(block, value(values, htmlKey(block))) : ''
       }
       return undefined
     },
