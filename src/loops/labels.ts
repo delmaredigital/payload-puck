@@ -1,4 +1,4 @@
-import type { LoopPreset } from './sources.js'
+import { ownPreset, type LoopBuiltInPreset, type LoopSourceDefinition } from './sources.js'
 
 /** Every word the Loop blocks show in the editor. English by default; override any of them. */
 export interface LoopLabels {
@@ -8,7 +8,11 @@ export interface LoopLabels {
   source: string
   chooseSource: string
   preset: string
-  presets: Record<LoopPreset, string>
+  /**
+   * The built-in presets, plus any of a source's own by name, which otherwise
+   * show the preset's `label`.
+   */
+  presets: Record<LoopBuiltInPreset, string> & { [name: string]: string | undefined }
   limit: string
   order: string
   orderDefault: string
@@ -19,6 +23,14 @@ export interface LoopLabels {
   /** Added to a field's label in the Insert field list. */
   variants: { weekday: string; day: string; time: string; alt: string; url: string }
   emptyText: string
+  showMore: string
+  showMoreNo: string
+  showMoreYes: string
+  moreText: string
+  /** The button's text on the page until the editor changes it. */
+  moreTextDefault: string
+  /** In the canvas caption. `{count}` is replaced by the number. */
+  moreCount: string
   /** The button under a text field of a block inside a Loop. */
   insertField: string
   /** `{count}` is replaced by the number. */
@@ -49,6 +61,12 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   orderDesc: '{field} ↓ (Z–A, latest first)',
   variants: { weekday: 'with weekday', day: 'date only', time: 'time only', alt: 'alt text', url: 'Link' },
   emptyText: 'Text when there are none',
+  showMore: '"Show more" button',
+  showMoreNo: 'No',
+  showMoreYes: 'Yes, show the next ones per click',
+  moreText: 'Button text',
+  moreTextDefault: 'Show more',
+  moreCount: '{count} more behind the button',
   insertField: '+ Insert field',
   records: '{count} records',
   loading: 'Loading…',
@@ -64,6 +82,12 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
 export type LoopLabelOverrides = Partial<Omit<LoopLabels, 'presets' | 'variants'>> & {
   presets?: Partial<LoopLabels['presets']>
   variants?: Partial<LoopLabels['variants']>
+}
+
+/** What the editor calls a preset: its label override, its own `label`, or its name. */
+export function presetLabel(labels: LoopLabels, source: LoopSourceDefinition | undefined, name: string): string {
+  const override = Object.hasOwn(labels.presets, name) ? labels.presets[name] : undefined
+  return override ?? (source && ownPreset(source, name)?.label) ?? name
 }
 
 export function mergeLoopLabels(overrides: LoopLabelOverrides = {}): LoopLabels {

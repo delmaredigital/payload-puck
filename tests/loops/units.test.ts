@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { expandTemplate, fillPlaceholders } from '../../src/loops/expand.js'
 import { enclosingLoopSources } from '../../src/loops/enclosing.js'
 import { appendToRichText } from '../../src/loops/Loop.editor.js'
-import { shuffled } from '../../src/loops/LoopShuffle.js'
-import { mergeLoopLabels } from '../../src/loops/labels.js'
+import { shuffled } from '../../src/loops/LoopList.js'
+import { mergeLoopLabels, presetLabel } from '../../src/loops/labels.js'
 import { loopsPlugin } from '../../src/loops/plugin.js'
-import { clampLimit, sourcePlaceholders } from '../../src/loops/sources.js'
+import { clampLimit, sourcePlaceholders, sourcePresets } from '../../src/loops/sources.js'
 
 const values = { 'show.title': 'Tom & <Jerry>', 'show.url': 'javascript:alert(1)', 'show.empty': '' }
 
@@ -87,6 +87,14 @@ describe('sources', () => {
   it('rejects clashing tokens and empty field lists', () => {
     expect(() => loopsPlugin({ sources: { a: { token: 'x', fields: { t: true } }, b: { token: 'x', fields: { t: true } } } })).toThrow(/both use the token "x"/)
     expect(() => loopsPlugin({ sources: { a: { fields: {} } } })).toThrow(/lists no fields/)
+  })
+
+  it('offers the built-in presets, then the source\'s own, labelled by override, label or name', () => {
+    const source = { fields: { title: true as const }, dateField: 'startsAt', presets: { soon: { label: 'Soon', where: {} }, cheap: { where: {} } } }
+    expect(sourcePresets(source)).toEqual(['all', 'upcoming', 'past', 'soon', 'cheap'])
+    expect(sourcePresets({ fields: { title: true } })).toEqual(['all'])
+    const labels = mergeLoopLabels({ presets: { cheap: 'Günstig' } })
+    expect(['soon', 'cheap', 'past', 'constructor'].map((name) => presetLabel(labels, source, name))).toEqual(['Soon', 'Günstig', 'Past', 'constructor'])
   })
 
   it('keeps English labels unless overridden', () => {

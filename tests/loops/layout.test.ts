@@ -93,3 +93,46 @@ describe('random order', () => {
     await act(async () => root.unmount())
   })
 })
+
+describe('show more', () => {
+  const withMore = (props: Record<string, unknown>) => {
+    const data = page([heading])
+    const loop = (data.content[0].props as { content: { props: Record<string, unknown> }[] }).content[0]
+    Object.assign(loop.props, { limit: 1, showMore: true, moreText: 'More shows', ...props })
+    return data
+  }
+
+  it('writes the first `limit` records and the button into the HTML, inside the grid', () => {
+    const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data: withMore({}) }))
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect([...doc.querySelectorAll('h3')].map((element) => element.textContent)).toEqual(['Hamlet'])
+    const button = doc.querySelector('[class*="puck-grid-content"] > button.puck-loop-more')
+    expect(button?.textContent).toBe('More shows')
+  })
+
+  it('has no button when the limit already shows every record, or when it is off', () => {
+    for (const data of [withMore({ limit: 3 }), withMore({ showMore: false })]) {
+      const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data }))
+      expect(html).not.toContain('puck-loop-more')
+    }
+  })
+
+  it('shows `limit` more per click and drops the button after the last', async () => {
+    const { createRoot } = await import('react-dom/client')
+    const { act } = await import('react')
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    await act(async () => root.render(createElement(ClientRender as never, { config, data: withMore({ limit: 2, moreText: '' }) })))
+    const shown = () => [...container.querySelectorAll('h3')].map((element) => element.textContent)
+    const button = () => container.querySelector<HTMLButtonElement>('button.puck-loop-more')
+    expect(shown()).toEqual(['Hamlet', 'Macbeth'])
+    // An empty text falls back to English.
+    expect(button()?.textContent).toBe('Show more')
+    await act(async () => button()!.click())
+    expect(shown()).toEqual(titles)
+    expect(button()).toBeNull()
+    await act(async () => root.unmount())
+  })
+})

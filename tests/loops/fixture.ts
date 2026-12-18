@@ -10,6 +10,9 @@ import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
 import { defineLoopSources, loopsPlugin } from '../../src/loops/index.js'
 
+export const DAY = 24 * 60 * 60 * 1000
+export const NOW = new Date('2026-06-01T12:00:00.000Z')
+
 export const sources = defineLoopSources({
   shows: {
     label: 'Shows',
@@ -19,12 +22,27 @@ export const sources = defineLoopSources({
     dateField: 'startsAt',
     sort: 'startsAt',
     maxRecords: 3,
+    presets: {
+      mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main <Stage> & Bar' } } },
+      // Built from the time the page renders; sorted latest first.
+      nextWeek: {
+        label: 'Next 7 days',
+        where: ({ now }) => ({
+          and: [
+            { startsAt: { greater_than_equal: now.toISOString() } },
+            { startsAt: { less_than: new Date(now.getTime() + 7 * DAY).toISOString() } },
+          ],
+        }),
+        sort: '-startsAt',
+      },
+      // Filters by a field that is not opted in: allowed, and never shown.
+      flagged: { where: { internal: { equals: 'Internal value' } } },
+      // Would match the newer draft title only.
+      draftTitle: { where: { or: [{ title: { equals: 'Draft Title' } }, { title: { equals: 'Unpublished Draft' } }] } },
+    },
   },
   members: { fields: { name: true } },
 })
-
-export const DAY = 24 * 60 * 60 * 1000
-export const NOW = new Date('2026-06-01T12:00:00.000Z')
 
 export interface Fixture {
   payload: Payload

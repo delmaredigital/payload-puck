@@ -123,6 +123,49 @@ describe('order', () => {
   })
 })
 
+describe('show more', () => {
+  it('loads every record up to the source cap, not just the limit', async () => {
+    expect(titles(await resolve({ preset: 'all', limit: 1, showMore: true, order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
+    expect(titles(await resolve({ preset: 'all', limit: 1, order: 'asc:title' }))).toEqual(['Hamlet'])
+  })
+})
+
+describe('presets of the source', () => {
+  it('filters by its where', async () => {
+    expect(titles(await resolve({ preset: 'mainStage' }))).toEqual(['Hamlet'])
+  })
+
+  it('builds a where function from the render time and uses its sort', async () => {
+    expect(titles(await resolve({ preset: 'nextWeek' }))).toEqual(['Macbeth', 'Published Title', 'Hamlet'])
+  })
+
+  it('may filter by a field that is not opted in, which still never appears', async () => {
+    const data = await resolve({ preset: 'flagged' })
+    expect(titles(data)).toEqual(['Hamlet'])
+    expect(JSON.stringify(data)).not.toContain('Internal value')
+  })
+
+  it('still shows published records only, even when its where reaches a draft', async () => {
+    expect(titles(await resolve({ preset: 'draftTitle' }))).toEqual([])
+    const preview = await resolve({ preset: 'draftTitle' }, { user: fixture.editor, draft: true })
+    expect(titles(preview).sort()).toEqual(['Draft Title', 'Unpublished Draft'])
+  })
+
+  it('takes the Loop order over its own sort', async () => {
+    expect(titles(await resolve({ preset: 'nextWeek', order: 'asc:title' }))).toEqual(['Hamlet', 'Macbeth', 'Published Title'])
+  })
+
+  it('shows nothing for a preset that is not defined (any more), rather than everything', async () => {
+    expect(titles(await resolve({ preset: 'removedPreset' }))).toEqual([])
+    expect(titles(await resolve({ preset: 'constructor' }))).toEqual([])
+    expect(titles(await resolve({ source: 'members', preset: 'upcoming' }, { user: fixture.editor }))).toEqual([])
+  })
+
+  it('treats a missing preset as all', async () => {
+    expect(titles(await resolve({ preset: undefined, order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
+  })
+})
+
 describe('dates', () => {
   it('writes a day-only date without time, and offers it with a weekday', async () => {
     const { loadRows } = await import('../../src/loops/query.js')
@@ -175,18 +218,28 @@ describe('editor endpoint', () => {
   it('reads with the editor’s access, without drafts, and is never cached', async () => {
     const response = await call(fixture.editor, 'source=shows&preset=all&limit=50')
     expect(response.headers.get('Cache-Control')).toBe('private, no-store')
-    const body = (await response.json()) as { count: number; sample: { values: Record<string, string> } }
-    expect(body.count).toBe(3)
+    const body = (await response.json()) as { rows: { values: Record<string, string> }[] }
+    expect(body.rows).toHaveLength(3)
     const text = JSON.stringify(body)
     expect(text).not.toContain('Unpublished Draft')
     expect(text).not.toContain('Internal value')
   })
 
-  it('sends the count and one record, not every record', async () => {
-    const response = await call(fixture.editor, 'source=shows&preset=all&limit=50')
-    const body = (await response.json()) as Record<string, unknown>
-    expect(Object.keys(body).sort()).toEqual(['count', 'sample'])
-    expect((body.sample as { values: Record<string, string> }).values['show.title']).toBe('Othello')
+  it('reads as a visitor for the Preview: no field a visitor may not read', async () => {
+    const editor = (await (await call(fixture.editor, 'source=shows&preset=all&order=asc:title&limit=1')).json()) as { rows: { values: Record<string, string> }[] }
+    const visitor = (await (await call(fixture.editor, 'source=shows&preset=all&order=asc:title&limit=1&as=visitor')).json()) as typeof editor
+    expect(editor.rows[0].values['show.notes']).toBe('Editor note')
+    expect(visitor.rows[0].values['show.notes']).toBe('')
+    expect((await call(null, 'source=shows&as=visitor')).status).toBe(401)
+  })
+
+  it('sends the records the page would show, with their opted-in values only', async () => {
+    const response = await call(fixture.editor, 'source=shows&preset=all&order=asc:title&limit=2')
+    const body = (await response.json()) as { rows: { id: string; values: Record<string, string> }[] }
+    expect(Object.keys(body)).toEqual(['rows'])
+    expect(body.rows.map((row) => row.values['show.title'])).toEqual(['Hamlet', 'Lear'])
+    expect(Object.keys(body.rows[0])).toEqual(['id', 'values'])
+    expect(JSON.stringify(body)).not.toContain('Internal value')
   })
 })
 
@@ -212,7 +265,7 @@ describe('fields endpoint', () => {
 })
 
 describe('start-up', () => {
-  const start = (fields: Record<string, true>) =>
+  const start = (fields: Record<string, true>, presets?: Record<string, unknown>) =>
     import('payload').then(async ({ buildConfig, getPayload }) => {
       const { sqliteAdapter } = await import('@payloadcms/db-sqlite')
       const { loopsPlugin } = await import('../../src/loops/index.js')
@@ -220,10 +273,19 @@ describe('start-up', () => {
         secret: 'x',
         telemetry: false,
         db: sqliteAdapter({ client: { url: ':memory:' } }),
-        collections: [{ slug: 'things', fields: [{ name: 'title', type: 'text' }, { name: 'data', type: 'json' }] }],
-        plugins: [loopsPlugin({ sources: { things: { fields } } })],
+        collections: [
+          {
+            slug: 'things',
+            fields: [
+              { name: 'title', type: 'text' },
+              { name: 'data', type: 'json' },
+              { name: 'secret', type: 'text', access: { read: ({ req }) => Boolean(req.user) } },
+            ],
+          },
+        ],
+        plugins: [loopsPlugin({ sources: { things: { fields, presets: presets as never } } })],
       })
-      return getPayload({ config, key: `start-${Object.keys(fields).join()}` } as never)
+      return getPayload({ config, key: `start-${Object.keys(fields).join()}-${Object.keys(presets ?? {}).join()}` } as never)
     })
 
   it('fails on a field that does not exist', async () => {
@@ -232,5 +294,20 @@ describe('start-up', () => {
 
   it('fails on a field a Loop cannot show', async () => {
     await expect(start({ data: true })).rejects.toThrow(/json field/)
+  })
+
+  it('fails on a preset that filters by a field that does not exist', async () => {
+    await expect(start({ title: true }, { typo: { where: { titel: { equals: 'x' } } } })).rejects.toThrow(/preset "typo": field "titel" does not exist/)
+  })
+
+  it('fails on a preset that filters by a field with a read rule of its own, also inside a function', async () => {
+    await expect(
+      start({ title: true }, { hidden: { where: () => ({ or: [{ title: { exists: true } }, { 'secret.value': { equals: 'x' } }] }) } }),
+    ).rejects.toThrow(/preset "hidden": field "secret" has a read rule/)
+  })
+
+  it('fails on a preset named like a built-in one, or without a where', async () => {
+    await expect(start({ title: true }, { upcoming: { where: {} } })).rejects.toThrow(/clashes with the built-in preset/)
+    await expect(start({ title: true }, { empty: { label: 'Empty' } })).rejects.toThrow(/preset "empty" has no where/)
   })
 })

@@ -3,10 +3,13 @@
  *
  * `loopsPlugin` records which collections and fields Loops may read, checks
  * that definition against the collections when Payload starts, and adds one
- * endpoint the editor uses for its preview: how many records a Loop shows, and
- * the first of them, which the canvas fills the Loop's blocks with:
+ * endpoint the editor uses for its preview: the records a Loop shows, which
+ * the canvas fills the Loop's blocks with:
  *
  *   GET /api/puck-loops/rows?source=shows&preset=upcoming&limit=6
+ *
+ * With `&as=visitor` it reads as a visitor (published records, public fields):
+ * the editor's Preview shows what the live page will.
  *
  * and one that lists each source's placeholders and sort fields, read from the
  * Payload config, as only the server knows which fields are dates:
@@ -20,7 +23,7 @@
 
 import type { Config, Endpoint, Payload, Plugin } from 'payload'
 import { definitionProblems, type LoopSources } from './sources.js'
-import { describeLoopSources, loadRows, sourceFields, type LoopFormatOptions } from './query.js'
+import { describeLoopSources, loadRows, presetProblems, sourceFields, type LoopFormatOptions } from './query.js'
 
 export interface LoopsPluginOptions extends LoopFormatOptions {
   /** What Loops may read. Nothing else is offered. */
@@ -71,12 +74,13 @@ function rowsEndpoint(): Endpoint {
         preset: params.get('preset'),
         limit: params.get('limit'),
         order: params.get('order'),
-        user: req.user,
+        // The editor's Preview asks for what a visitor sees; the canvas reads with the user's access.
+        user: params.get('as') === 'visitor' ? null : req.user,
         draft: false,
         ...format,
       })
-      // Only what the canvas shows: the count and one record.
-      return Response.json({ count: rows.length, sample: rows[0] ?? null }, { headers: NO_STORE })
+      // What the canvas shows: the records the page would show, opted-in values only.
+      return Response.json({ rows }, { headers: NO_STORE })
     },
   }
 }
@@ -106,6 +110,8 @@ export function loopsPlugin(options: LoopsPluginOptions): Plugin {
           if (source.link && !all.has(source.link.field)) {
             throw new Error(`[payload-puck] loops: source "${slug}": link field "${source.link.field}" does not exist`)
           }
+          const [problem] = presetProblems(payload, slug, source)
+          if (problem) throw new Error(`[payload-puck] loops: source "${slug}": ${problem}`)
         }
         await previousOnInit?.(payload)
       },

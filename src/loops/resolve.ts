@@ -13,7 +13,7 @@ import type { Payload, TypedUser } from 'payload'
 import { expandTemplate } from './expand.js'
 import { readLoopsConfig } from './plugin.js'
 import { loadRows } from './query.js'
-import { sourceToken } from './sources.js'
+import { HARD_MAX_RECORDS, sourceToken } from './sources.js'
 
 export interface ResolveLoopsOptions {
   payload: Payload
@@ -53,10 +53,12 @@ export async function resolveLoops<T extends Data>(data: T, options: ResolveLoop
   const queries = new Map<string, ReturnType<typeof loadRows>>()
 
   const rowsFor = (props: Record<string, unknown>) => {
-    const key = JSON.stringify([props.source, props.preset, props.limit, props.order])
+    // With "Show more" every record up to the source's cap; the browser reveals them.
+    const limit = props.showMore === true ? HARD_MAX_RECORDS : props.limit
+    const key = JSON.stringify([props.source, props.preset, limit, props.order])
     let rows = queries.get(key)
     if (!rows) {
-      rows = loadRows({ payload, sources, source: props.source as string, preset: props.preset, limit: props.limit, order: props.order, user, draft, now, ...format })
+      rows = loadRows({ payload, sources, source: props.source as string, preset: props.preset, limit, order: props.order, user, draft, now, ...format })
       queries.set(key, rows)
     }
     return rows

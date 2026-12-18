@@ -9,13 +9,15 @@
  * this file.
  */
 
-import { Forbidden, type CollectionSlug, type FlattenedField, type Payload, type TypedUser, type Where } from 'payload'
+import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type Payload, type TypedUser, type Where } from 'payload'
 import type { LoopRow } from './expand.js'
 import {
   clampLimit,
+  ownPreset,
   sourcePresets,
   sourceToken,
   type LoopPreset,
+  type LoopPresetDefinition,
   type LoopSourceDefinition,
   type LoopSources,
 } from './sources.js'
@@ -42,7 +44,7 @@ export interface LoadRowsOptions extends LoopFormatOptions {
    * preview the user asked for; never for a cached or public response.
    */
   draft?: boolean
-  /** What `upcoming` and `past` are measured against. Default: now. */
+  /** What `upcoming`, `past` and a preset's `where` function are measured against. Default: now. */
   now?: Date
 }
 
@@ -147,16 +149,73 @@ function formatField(
   }
 }
 
-/** The query for a preset. `upcoming` reads soonest first, `past` newest first. */
+/** A preset's `where`, built for `now` when it is a function. */
+function presetWhere(preset: LoopPresetDefinition, now: Date): Where {
+  return typeof preset.where === 'function' ? preset.where({ now }) : preset.where
+}
+
+/**
+ * The query for a preset. `upcoming` reads soonest first, `past` newest first,
+ * a source's own preset as it says. `undefined` for a preset the source does
+ * not offer.
+ */
 function presetQuery(
   source: LoopSourceDefinition,
   preset: LoopPreset,
   now: Date,
-): { where?: Where; sort?: string } {
+): { where?: Where; sort?: string } | undefined {
+  if (!sourcePresets(source).includes(preset)) return undefined
+  const own = ownPreset(source, preset)
+  if (own) return { where: presetWhere(own, now), sort: own.sort ?? source.sort }
   const dateField = source.dateField
   if (!dateField || preset === 'all') return { sort: source.sort }
   if (preset === 'upcoming') return { where: { [dateField]: { greater_than_equal: now.toISOString() } }, sort: dateField }
   return { where: { [dateField]: { less_than: now.toISOString() } }, sort: `-${dateField}` }
+}
+
+/** The field names a `where` reads: the first part of each path. */
+function wherePaths(where: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(where)) {
+    for (const item of where) wherePaths(item, into)
+    return into
+  }
+  if (!isRecord(where)) return into
+  for (const [key, value] of Object.entries(where)) {
+    if (key === 'and' || key === 'or') wherePaths(value, into)
+    else into.add(key.split('.')[0])
+  }
+  return into
+}
+
+/**
+ * Why a source's own presets cannot run, checked when Payload starts: a
+ * preset may filter by a field that does not exist, or by one with a read
+ * rule of its own, which would tell visitors something about its values. A
+ * `where` function is called with the current time to find its fields.
+ */
+export function presetProblems(payload: Payload, slug: string, source: LoopSourceDefinition): string[] {
+  const collection = payload.collections[slug as CollectionSlug]?.config
+  if (!collection) return []
+  const byName = new Map(collection.flattenedFields.map((field) => [field.name, field]))
+  const problems: string[] = []
+  for (const [name, preset] of Object.entries(source.presets ?? {})) {
+    let where: Where
+    try {
+      where = presetWhere(preset, new Date())
+    } catch (error) {
+      problems.push(`preset "${name}": its where function threw: ${(error as Error).message}`)
+      continue
+    }
+    for (const path of wherePaths(where)) {
+      if (path === 'id' || path === 'createdAt' || path === 'updatedAt') continue
+      const field = byName.get(path)
+      if (!field) problems.push(`preset "${name}": field "${path}" does not exist`)
+      else if ((field as { access?: { read?: unknown } }).access?.read) {
+        problems.push(`preset "${name}": field "${path}" has a read rule of its own, so a preset may not filter by it`)
+      }
+    }
+  }
+  return problems
 }
 
 const SORTABLE = new Set(['text', 'textarea', 'email', 'number', 'date', 'select', 'radio'])
@@ -258,8 +317,13 @@ export async function loadRows(options: LoadRowsOptions): Promise<LoopRow[]> {
 
   const fields = sourceFields(payload, slug, source)
   const token = sourceToken(slug, source)
-  const preset = sourcePresets(source).includes(options.preset as LoopPreset) ? (options.preset as LoopPreset) : 'all'
-  const { where, sort: presetSort } = presetQuery(source, preset, now)
+  // No preset means all. One the source does not offer (a preset that was
+  // removed from the code) shows nothing: what it was meant to hide must not
+  // appear because it is gone.
+  const preset = options.preset === undefined || options.preset === null || options.preset === '' ? 'all' : String(options.preset)
+  const query = presetQuery(source, preset, now)
+  if (!query) return []
+  const { where, sort: presetSort } = query
   const sort = orderSort(payload, slug, source, options.order) ?? presetSort
 
   const collection = payload.collections[slug as CollectionSlug].config
@@ -289,8 +353,9 @@ export async function loadRows(options: LoadRowsOptions): Promise<LoopRow[]> {
   try {
     result = await find()
   } catch (error) {
-    // The collection's read rule turned this reader away: show nothing.
-    if (error instanceof Forbidden) return []
+    // The collection's read rule turned this reader away, or a preset's where
+    // reaches a field the reader may not read (through a relationship): show nothing.
+    if (error instanceof Forbidden || error instanceof QueryError) return []
     throw error
   }
 

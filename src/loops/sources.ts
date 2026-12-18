@@ -4,14 +4,42 @@
  * Nothing is offered by default: the site developer lists every collection and
  * every field. The same definition is read by the Payload plugin, which
  * enforces it on the server, and by the editor, which only uses it for labels
- * and the placeholder list. It holds no functions, so one module can be
- * imported from `payload.config.ts` and from a client component.
+ * and the placeholder list. One module can be imported from
+ * `payload.config.ts` and from a client component. Import it there: do not
+ * pass it from a server component as a prop, as a preset's `where` may be a
+ * function.
  *
  * No React or Payload runtime code in this file.
  */
 
-/** A preset filter. `upcoming` and `past` need a `dateField`. */
-export type LoopPreset = 'all' | 'upcoming' | 'past'
+import type { Where } from 'payload'
+
+/** A built-in preset. `upcoming` and `past` need a `dateField`. */
+export type LoopBuiltInPreset = 'all' | 'upcoming' | 'past'
+
+/** A built-in preset or the name of one the source defines in `presets`. */
+export type LoopPreset = LoopBuiltInPreset | (string & {})
+
+export const BUILT_IN_PRESETS: readonly LoopBuiltInPreset[] = ['all', 'upcoming', 'past']
+
+/**
+ * A filter the site developer writes, which editors pick by its label. The
+ * editor cannot change it: Loops offer no query of the editor's own.
+ */
+export interface LoopPresetDefinition {
+  /** Shown in the editor's select. Defaults to the preset's name. */
+  label?: string
+  /**
+   * A Payload `where`, or a function that builds one from the time the page
+   * is rendered (for "this week" and the like). It is combined with "published
+   * only" and runs with the reader's access like every Loop query. It may use
+   * any field of the collection without a read rule of its own, opted in or
+   * not: what it filters by is never shown unless it is opted in.
+   */
+  where: Where | ((context: { now: Date }) => Where)
+  /** Sort, as Payload takes it (`-startsAt`). Defaults to the source's `sort`. */
+  sort?: string
+}
 
 export interface LoopFieldDefinition {
   /** Shown in the editor's placeholder list. Defaults to the field name. */
@@ -48,6 +76,13 @@ export interface LoopSourceDefinition {
   dateField?: string
   /** Sort for the `all` preset, as Payload takes it (`-createdAt`). Defaults to the collection's. */
   sort?: string
+  /**
+   * Presets of the site's own, by name, offered after the built-in ones:
+   * `{ mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } } }`.
+   * Names may hold letters, digits, `_` and `-`, and may not be `all`,
+   * `upcoming` or `past`.
+   */
+  presets?: Record<string, LoopPresetDefinition>
   /** The most records one Loop may show. Default 24, never more than 100. */
   maxRecords?: number
 }
@@ -83,9 +118,17 @@ export function clampLimit(limit: unknown, source: LoopSourceDefinition): number
   return Math.min(value, sourceCap(source))
 }
 
-/** The presets a source supports. */
+/** The presets a source supports: the built-in ones, then its own. */
 export function sourcePresets(source: LoopSourceDefinition): LoopPreset[] {
-  return source.dateField ? ['all', 'upcoming', 'past'] : ['all']
+  const builtIn: LoopPreset[] = source.dateField ? ['all', 'upcoming', 'past'] : ['all']
+  return [...builtIn, ...Object.keys(source.presets ?? {}).filter((name) => !BUILT_IN_PRESETS.includes(name as never))]
+}
+
+/** A preset the source defines itself, or `undefined`. */
+export function ownPreset(source: LoopSourceDefinition, name: unknown): LoopPresetDefinition | undefined {
+  if (typeof name !== 'string' || BUILT_IN_PRESETS.includes(name as never)) return undefined
+  // Only own keys: a preset named "constructor" must not reach Object.prototype.
+  return source.presets && Object.hasOwn(source.presets, name) ? source.presets[name] : undefined
 }
 
 export interface LoopPlaceholder {
@@ -121,6 +164,13 @@ export function definitionProblems(sources: LoopSources): string[] {
     if (!source.fields || !Object.keys(source.fields).length) problems.push(`source "${slug}" lists no fields`)
     if (source.link && 'url' in source.fields) {
       problems.push(`source "${slug}": a field named "url" clashes with the link placeholder {${token}.url}`)
+    }
+    for (const [name, preset] of Object.entries(source.presets ?? {})) {
+      if (BUILT_IN_PRESETS.includes(name as never)) problems.push(`source "${slug}": preset "${name}" clashes with the built-in preset`)
+      else if (!TOKEN.test(name)) problems.push(`source "${slug}": preset "${name}" may only hold letters, digits, _ and -`)
+      if (!preset || (typeof preset.where !== 'function' && (typeof preset.where !== 'object' || preset.where === null))) {
+        problems.push(`source "${slug}": preset "${name}" has no where`)
+      }
     }
   }
   return problems

@@ -9,6 +9,11 @@
  * give each of them several drop targets. The page itself renders one copy per
  * record, see `Loop.server.tsx`.
  *
+ * Outside the canvas, in the editor's Preview, the page data has no `rows`:
+ * `resolveLoops` runs on the server for the real page only. There a Loop reads
+ * its records as a visitor would see them and repeats its blocks once per
+ * record, filled the same way, so the Preview shows what the live page will.
+ *
  * Text fields of blocks inside a Loop get an "Insert field" button, which puts
  * a placeholder such as `{show.title}` where the cursor is. Rich text fields
  * get it too; there it goes at the end of the last paragraph, as the editor's
@@ -16,15 +21,17 @@
  */
 
 import { createUsePuck, type ComponentConfig, type Fields, type Plugin } from '@puckeditor/core'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PuckIntegration } from '../config/merge.js'
 import { enclosingLoopSources } from './enclosing.js'
 import type { LoopRow } from './expand.js'
+import { LoopList } from './LoopList.js'
 import type { LoopSourceDescription } from './query.js'
-import { mergeLoopLabels, type LoopLabelOverrides, type LoopLabels } from './labels.js'
+import { mergeLoopLabels, presetLabel, type LoopLabelOverrides, type LoopLabels } from './labels.js'
 import { LoopPreviewProvider, useLoopPreviewProps } from './preview.js'
 import {
   LOOP_CATEGORY,
+  firstStep,
   LoopServerConfig,
   loopDefaultProps,
   loopImageDefaultProps,
@@ -34,8 +41,10 @@ import {
 } from './Loop.server.js'
 import {
   DEFAULT_LIMIT,
+  HARD_MAX_RECORDS,
   sourceCap,
   sourcePlaceholders,
+  BUILT_IN_PRESETS,
   sourcePresets,
   sourceToken,
   type LoopPlaceholder,
@@ -221,36 +230,60 @@ function makeRichTextWithInsert(sources: LoopSources, labels: LoopLabels, apiPat
 
 /* --------------------------------------------------------------- the canvas */
 
-type Preview = { state: 'idle' | 'loading' | 'failed' } | { state: 'done'; count: number; sample: LoopRow | null }
+type Preview = { state: 'idle' | 'loading' | 'failed' } | { state: 'done'; rows: LoopRow[] }
 
-/** How many records the page will show and the first of them, read with the editor's own access. */
-function useLoopPreview(apiPath: string, source: string, preset: string, limit: number, order: string): Preview {
+interface PreviewQuery {
+  source: string
+  preset: string
+  limit: number
+  order: string
+  /** Read as a visitor would, for the Preview; otherwise with the editor's own access. Never drafts. */
+  visitor?: boolean
+}
+
+/** The records a Loop shows, from the editor's endpoint. */
+function useLoopRows(apiPath: string, { source, preset, limit, order, visitor = false }: PreviewQuery): Preview {
   const [preview, setPreview] = useState<Preview>({ state: 'idle' })
   useEffect(() => {
     if (!source) return setPreview({ state: 'idle' })
     const controller = new AbortController()
     setPreview({ state: 'loading' })
-    const query = new URLSearchParams({ source, preset, limit: String(limit), order })
+    const query = new URLSearchParams({ source, preset, limit: String(limit), order, ...(visitor ? { as: 'visitor' } : {}) })
     fetch(`${apiPath}/puck-loops/rows?${query}`, { credentials: 'include', signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status))
-        const body = (await response.json()) as { count: number; sample: LoopRow | null }
-        setPreview({ state: 'done', count: body.count, sample: body.sample })
+        const body = (await response.json()) as { rows: LoopRow[] }
+        setPreview({ state: 'done', rows: Array.isArray(body.rows) ? body.rows : [] })
       })
       .catch(() => {
         if (!controller.signal.aborted) setPreview({ state: 'failed' })
       })
     return () => controller.abort()
-  }, [apiPath, source, preset, limit, order])
+  }, [apiPath, source, preset, limit, order, visitor])
   return preview
+}
+
+/** The query for a Loop: with "Show more" every record up to the cap, as the page loads them. */
+function loopQuery(props: LoopProps, sources: LoopSources, visitor = false): PreviewQuery {
+  const known = Object.hasOwn(sources, props.source)
+  return {
+    source: known ? props.source : '',
+    preset: props.preset,
+    limit: props.showMore ? HARD_MAX_RECORDS : firstStep(props.limit),
+    order: props.order ?? 'default',
+    visitor,
+  }
 }
 
 function LoopCanvas({ props, sources, labels, apiPath }: { props: LoopProps; sources: LoopSources; labels: LoopLabels; apiPath: string }) {
   const Content = props.content as Slot
   const source = Object.hasOwn(sources, props.source) ? sources[props.source] : undefined
   // Random shows the first record; the page shuffles in the visitor's browser.
-  const preview = useLoopPreview(apiPath, source ? props.source : '', props.preset, props.limit, props.order ?? 'default')
-  const sample = preview.state === 'done' ? preview.sample : null
+  const step = firstStep(props.limit)
+  const preview = useLoopRows(apiPath, loopQuery(props, sources))
+  const rows = preview.state === 'done' ? preview.rows : []
+  const hidden = props.showMore ? Math.max(0, rows.length - step) : 0
+  const sample = rows[0] ?? null
   const selectedId = usePuck((state) => state.selectedItem?.props.id)
   const frame = useMemo(
     () => (source && sample ? { token: sourceToken(props.source, source), values: sample.values } : null),
@@ -259,10 +292,11 @@ function LoopCanvas({ props, sources, labels, apiPath }: { props: LoopProps; sou
 
   let status = labels.chooseSource
   if (source) {
-    const parts = [source.label ?? props.source, labels.presets[props.preset as keyof LoopLabels['presets']] ?? props.preset]
+    const parts = [source.label ?? props.source, presetLabel(labels, source, props.preset)]
     if (preview.state === 'loading') parts.push(labels.loading)
     if (preview.state === 'failed') parts.push(labels.loadFailed)
-    if (preview.state === 'done') parts.push(labels.records.replace('{count}', String(preview.count)))
+    if (preview.state === 'done') parts.push(labels.records.replace('{count}', String(rows.length - hidden)))
+    if (hidden) parts.push(labels.moreCount.replace('{count}', String(hidden)))
     status = parts.join(' · ')
   }
 
@@ -274,7 +308,48 @@ function LoopCanvas({ props, sources, labels, apiPath }: { props: LoopProps; sou
       <LoopPreviewProvider frame={frame} selectedId={selectedId}>
         <Content />
       </LoopPreviewProvider>
+      {hidden ? (
+        // What the page shows after the records; not clickable here.
+        <button type="button" className="puck-loop-more" tabIndex={-1} style={{ pointerEvents: 'none', margin: 6 }}>
+          {props.moreText?.trim() || labels.moreTextDefault}
+        </button>
+      ) : null}
     </div>
+  )
+}
+
+/** A slot rendered without an element of its own, as on the page. */
+const Bare = ({ children }: { children?: ReactNode }) => <>{children}</>
+
+/**
+ * A Loop in the editor's Preview: every record a visitor would see, each a
+ * copy of the Loop's blocks filled by `withLoopPreview`, in the layout around
+ * the Loop. Random order and "Show more" as on the page.
+ */
+function LoopLivePreview({ props, sources, apiPath }: { props: LoopProps; sources: LoopSources; apiPath: string }) {
+  const Content = props.content as Slot
+  const source = Object.hasOwn(sources, props.source) ? sources[props.source] : undefined
+  const preview = useLoopRows(apiPath, loopQuery(props, sources, true))
+  if (!source || preview.state !== 'done') return <></>
+  const { rows } = preview
+  if (!rows.length) return props.emptyText ? <p className="puck-loop-empty">{props.emptyText}</p> : <></>
+  const token = sourceToken(props.source, source)
+  const copies = rows.map((row) => (
+    <Fragment key={row.id}>
+      <LoopPreviewProvider frame={{ token, values: row.values }} selectedId={null}>
+        <Content as={Bare} />
+      </LoopPreviewProvider>
+    </Fragment>
+  ))
+  const step = firstStep(props.limit)
+  return (
+    <LoopList
+      random={props.order === 'random'}
+      step={props.showMore && rows.length > step ? step : 0}
+      moreText={props.moreText?.trim() || 'Show more'}
+    >
+      {copies}
+    </LoopList>
   )
 }
 
@@ -304,7 +379,7 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
     preset: {
       type: 'select',
       label: labels.preset,
-      options: (['all', 'upcoming', 'past'] as const).map((value) => ({ label: labels.presets[value], value })),
+      options: BUILT_IN_PRESETS.map((value) => ({ label: labels.presets[value], value })),
     },
     limit: { type: 'number', label: labels.limit, min: 1 },
     order: {
@@ -316,6 +391,15 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       ],
     },
     emptyText: { type: 'text', label: labels.emptyText },
+    showMore: {
+      type: 'radio',
+      label: labels.showMore,
+      options: [
+        { label: labels.showMoreNo, value: false },
+        { label: labels.showMoreYes, value: true },
+      ],
+    },
+    moreText: { type: 'text', label: labels.moreText },
     content: { type: 'slot' },
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
   } as unknown as Fields<LoopProps>
@@ -323,7 +407,7 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
   const Loop: ComponentConfig<LoopProps> = {
     label: labels.loop,
     fields: baseFields,
-    defaultProps: { ...loopDefaultProps, source: slugs[0] ?? '', limit: DEFAULT_LIMIT },
+    defaultProps: { ...loopDefaultProps, source: slugs[0] ?? '', limit: DEFAULT_LIMIT, moreText: labels.moreTextDefault },
     resolveFields: async (data) => {
       const slug = data.props.source
       const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
@@ -335,16 +419,22 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
         ...sortable.map(({ value, label }) => ({ label: labels.orderAsc.replace('{field}', label), value: `asc:${value}` })),
         ...sortable.map(({ value, label }) => ({ label: labels.orderDesc.replace('{field}', label), value: `desc:${value}` })),
       ]
+      // The button text only matters with the button.
+      const { moreText, ...rest } = baseFields as Record<string, unknown>
       return {
-        ...baseFields,
+        ...rest,
+        ...(data.props.showMore ? { moreText } : {}),
         order: { ...(baseFields.order as object), options: orderOptions },
-        preset: { ...(baseFields.preset as object), options: presets.map((value) => ({ label: labels.presets[value as 'all'], value })) },
+        preset: { ...(baseFields.preset as object), options: presets.map((value) => ({ label: presetLabel(labels, source, value), value })) },
         limit: { ...(baseFields.limit as object), max: source ? sourceCap(source) : undefined },
       } as unknown as Fields<LoopProps>
     },
     render: (props) => {
-      if (!props.puck?.isEditing) return LoopServerConfig.render(props as never)
-      return <LoopCanvas props={props as never} sources={sources} labels={labels} apiPath={apiPath} />
+      if (props.puck?.isEditing) return <LoopCanvas props={props as never} sources={sources} labels={labels} apiPath={apiPath} />
+      // On a page `resolveLoops` filled: as the page renders it.
+      if (Array.isArray(props.rows)) return LoopServerConfig.render(props as never)
+      // The editor's Preview: no rows, so read them in the browser.
+      return <LoopLivePreview props={props as never} sources={sources} apiPath={apiPath} />
     },
   }
 

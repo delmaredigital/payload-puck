@@ -12,7 +12,8 @@
 import type { ComponentConfig } from '@puckeditor/core'
 import { Fragment, type ReactNode } from 'react'
 import { isUnsafeUrl } from './expand.js'
-import { LoopShuffle } from './LoopShuffle.js'
+import { LoopList } from './LoopList.js'
+import { DEFAULT_LIMIT } from './sources.js'
 import { warnOnce } from '../config/merge.js'
 import type { PuckIntegration } from '../config/merge.js'
 
@@ -25,6 +26,13 @@ export interface LoopProps {
   order: string
   /** Shown in place of the records when there are none. Empty shows nothing. */
   emptyText: string
+  /**
+   * Load every record up to the source's cap and show `limit` of them, with a
+   * button that shows `limit` more per click.
+   */
+  showMore?: boolean
+  /** The button's text. Default `Show more`. */
+  moreText?: string
   /** The blocks that show one record. */
   content: unknown
   /** Set by `resolveLoops`: one filled copy of `content` per record. */
@@ -37,7 +45,15 @@ export const loopDefaultProps: LoopProps = {
   limit: 6,
   order: 'default',
   emptyText: '',
+  showMore: false,
+  moreText: 'Show more',
   content: [],
+}
+
+/** How many records a Loop shows at first: its `limit`, as a whole number of at least 1. */
+export function firstStep(limit: unknown): number {
+  const value = Math.floor(Number(limit))
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_LIMIT
 }
 
 /** A slot rendered without an element of its own, so its blocks join the parent layout. */
@@ -52,7 +68,7 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
     rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
   } as never,
   defaultProps: loopDefaultProps,
-  render: ({ rows, emptyText, order }) => {
+  render: ({ rows, emptyText, order, limit, showMore, moreText }) => {
     if (!Array.isArray(rows)) {
       warnOnce('[payload-puck] loops: a Loop rendered without rows. Run resolveLoops() on the page data before rendering it.')
       return <></>
@@ -67,7 +83,15 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
       )
     })
     // Random: the server writes the natural order, the browser shuffles it.
-    return order === 'random' ? <LoopShuffle>{copies}</LoopShuffle> : <>{copies}</>
+    const random = order === 'random'
+    // Show more: all records up to the cap are here, the browser shows `limit` at a time.
+    const step = showMore === true && rows.length > firstStep(limit) ? firstStep(limit) : 0
+    if (!random && !step) return <>{copies}</>
+    return (
+      <LoopList random={random} step={step} moreText={(typeof moreText === 'string' && moreText.trim()) || 'Show more'}>
+        {copies}
+      </LoopList>
+    )
   },
 }
 

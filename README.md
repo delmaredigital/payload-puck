@@ -184,6 +184,10 @@ A Loop block lists records from a Payload collection. It holds the blocks that s
 
 A Loop sorts by any opted-in field (on the server, before the cap) or randomly: the page is written in the natural order and the visitor's browser shuffles it, so the cached HTML stays the same. Dates come in four spellings: `{show.startsAt}`, `.weekday`, `.day` and `.time`. Fields with a read rule of their own cannot be sorted by, as the order would give their values away.
 
+Editors pick a filter from presets: all, upcoming and past (with a `dateField`), plus any the site defines with a Payload `where`, which may also be a function of the render time. Editors cannot write a query of their own. A preset is combined with "published only" and runs with the reader's access; one that filters by a field with a read rule of its own, or a field that doesn't exist, stops Payload at start-up. A Loop whose preset was removed from the code shows nothing rather than everything.
+
+With **Show more** on, the page holds every record up to the source's `maxRecords` and shows the Loop's maximum of them, plus a button (its text set in the editor, `Show more` by default) that shows that many more per click. Like the random order this happens in the visitor's browser, so the page stays one cached HTML; style it with `.puck-loop-more`.
+
 Nothing is offered by default. List each collection and field a Loop may read, once, and share it:
 
 ```ts
@@ -197,6 +201,13 @@ export const loopSources = defineLoopSources({
     link: { field: 'slug', prefix: '/shows/' },   // {show.url}
     dateField: 'startsAt',                        // enables the upcoming and past presets
     maxRecords: 24,                               // the server never returns more
+    presets: {                                    // offered after all, upcoming and past
+      mainStage: { label: 'Main Stage', where: { venue: { equals: 'Main Stage' } } },
+      thisWeek: {
+        label: 'This week',
+        where: ({ now }) => ({ startsAt: { greater_than_equal: now, less_than: addDays(now, 7) } }),
+      },
+    },
   },
 })
 ```
@@ -216,7 +227,7 @@ const integrations = [loopsPuckEditor({ sources: loopSources /*, labels: { loop:
 const data = await resolveLoops(page.puckData, { payload })   // a visitor: published records, public fields
 ```
 
-Every query runs with `overrideAccess: false`, so the collection's and each field's read rules apply. `resolveLoops` reads as a visitor unless you pass `user`; pass the signed-in user, and `draft: true`, only for a preview that is not cached. In the editor a Loop is one element: its blocks, editable, filled with the first record it would show; the sidebar keeps the placeholders. Rich text is shown filled until you select its block, then Puck's inline editor shows the placeholders; its Insert field button adds to the end of the last paragraph. The editor's endpoints, `GET /api/puck-loops/rows` (the record count and that first record) and `GET /api/puck-loops/fields` (each source's placeholders and sort fields), answer signed-in users only, never read drafts and send `Cache-Control: private, no-store`. See [examples/loops](examples/loops).
+Every query runs with `overrideAccess: false`, so the collection's and each field's read rules apply. `resolveLoops` reads as a visitor unless you pass `user`; pass the signed-in user, and `draft: true`, only for a preview that is not cached. In the editor a Loop is one element: its blocks, editable, filled with the first record it would show; the sidebar keeps the placeholders. Rich text is shown filled until you select its block, then Puck's inline editor shows the placeholders; its Insert field button adds to the end of the last paragraph. The editor's **Preview** shows every record a visitor would see, laid out as on the live page: there a Loop reads its records in the browser with `as=visitor`. The editor's endpoints, `GET /api/puck-loops/rows` (the records a Loop shows, opted-in values only; with `as=visitor` as a visitor reads them) and `GET /api/puck-loops/fields` (each source's placeholders and sort fields), answer signed-in users only, never read drafts and send `Cache-Control: private, no-store`. See [examples/loops](examples/loops).
 
 ## Showing and hiding blocks
 
