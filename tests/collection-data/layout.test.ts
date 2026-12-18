@@ -57,6 +57,13 @@ describe.each([
     expect(children).toHaveLength(titles.length * 2)
   })
 
+  it('keeps the same responsive CSS selectors across server render and hydration', () => {
+    const card = { type: 'Flex', props: { id: 'card', content: [heading, { type: 'Spacer', props: { id: 'spacer' } }] } }
+    const data = page([card])
+    const markup = () => renderToStaticMarkup(createElement(Render as never, { config, data }))
+    expect(markup()).toBe(markup())
+  })
+
   it('makes one grid cell per record when the list holds one Flex', () => {
     const card = { type: 'Flex', props: { id: 'card', content: [heading] } }
     const { children } = grid(page([card]))

@@ -11,14 +11,9 @@
  * - visibility: Show/hide at different breakpoints
  */
 
+import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import { cn, visibilityValueToCSS, type VisibilityValue } from '../../fields/shared.js'
-
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `sp${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-}
 
 // Tailwind height classes for predefined spacing options
 const heightMap: Record<string, string> = {
@@ -63,7 +58,7 @@ export const SpacerConfig: ComponentConfig<SpacerProps> = {
   defaultProps,
   render: ({ size, direction, visibility }) => {
     // Generate unique ID for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const wrapperClass = `puck-spacer-${uniqueId}`
 
     // Visibility media queries

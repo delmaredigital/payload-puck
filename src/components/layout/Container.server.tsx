@@ -17,6 +17,7 @@
  * - visibility: Show/hide at different breakpoints
  */
 
+import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   dimensionsValueToCSS,
@@ -36,12 +37,6 @@ import {
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
-
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `c${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-}
 
 export type ContainerSemanticElement = 'div' | 'article' | 'aside' | 'section'
 
@@ -91,7 +86,7 @@ export const ContainerConfig: ComponentConfig = {
     const Wrapper = safeElementName(semanticElement, SEMANTIC_ELEMENTS, 'div') as React.ElementType
 
     // Generate unique ID for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const containerClass = `puck-container-${uniqueId}`
 
     // Collect all media query CSS

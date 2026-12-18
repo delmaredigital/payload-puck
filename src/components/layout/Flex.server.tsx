@@ -14,6 +14,7 @@
  * - visibility: Show/hide at different breakpoints
  */
 
+import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   cn,
@@ -36,12 +37,6 @@ import {
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
-
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `f${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-}
 
 // Inline type definitions to avoid importing from client-only FlexAlignmentField
 export type JustifyContent = 'flex-start' | 'center' | 'flex-end' | 'space-between' | 'space-around'
@@ -126,8 +121,7 @@ export const FlexConfig: ComponentConfig = {
     // The tag comes from stored data: only a known layout element
     const Wrapper = safeElementName(semanticElement, SEMANTIC_ELEMENTS, 'div') as React.ElementType
 
-    // Generate unique IDs for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const wrapperClass = `puck-flex-${uniqueId}`
     const contentClass = `puck-flex-content-${uniqueId}`
 

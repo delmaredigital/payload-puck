@@ -15,6 +15,7 @@
  * editor version with fields, use Columns.tsx
  */
 
+import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   dimensionsValueToCSS,
@@ -81,12 +82,6 @@ const defaultProps: ColumnsProps = {
   visibility: null,
 }
 
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `c${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-}
-
 /**
  * Resolve the `grid-template-columns` value from the column count and the
  * distribution preset. Falls back to equal widths when the ratio doesn't match.
@@ -129,8 +124,7 @@ export const ColumnsConfig: ComponentConfig = {
   }) => {
     const safeCount = Math.min(Math.max(Math.round(count) || 2, 1), MAX_COLUMNS)
 
-    // Generate unique IDs for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const wrapperClass = `puck-columns-${uniqueId}`
     const contentClass = `puck-columns-content-${uniqueId}`
 

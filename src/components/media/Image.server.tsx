@@ -6,6 +6,7 @@
  * Safe for use in server components.
  */
 
+import { useId } from 'react'
 import { imageBindings, type CollectionImage } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
@@ -36,12 +37,6 @@ const DEFAULT_PADDING: PaddingValue = {
   left: 16,
   unit: 'px',
   linked: true,
-}
-
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `i${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
 export interface ImageProps {
@@ -82,7 +77,7 @@ export const ImageConfig: ComponentConfig<ImageProps> = {
   defaultProps,
   render: ({ image, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {
     // Generate unique ID for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const wrapperClass = `puck-image-${uniqueId}`
 
     // Visibility media queries

@@ -13,6 +13,7 @@
  * - visibility: Show/hide at different breakpoints
  */
 
+import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   cn,
@@ -26,12 +27,6 @@ import {
   type ResponsiveValue,
   type VisibilityValue,
 } from '../../fields/shared.js'
-
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `t${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-}
 
 // =============================================================================
 // Types
@@ -83,8 +78,7 @@ export const TemplateServerConfig: ComponentConfig = {
   },
   defaultProps,
   render: ({ content: Content, dimensions, customPadding, margin, visibility }) => {
-    // Generate unique IDs for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const wrapperClass = `puck-template-${uniqueId}`
     const contentClass = `puck-template-content-${uniqueId}`
 

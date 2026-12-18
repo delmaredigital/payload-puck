@@ -16,6 +16,7 @@
  * - visibility: Show/hide at different breakpoints
  */
 
+import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   cn,
@@ -36,12 +37,6 @@ import {
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
-
-// Simple ID generator for server-side rendering
-let idCounter = 0
-function generateUniqueId(): string {
-  return `s${(++idCounter).toString(36)}${Math.random().toString(36).slice(2, 6)}`
-}
 
 // Default section padding - standard vertical spacing for sections
 const DEFAULT_SECTION_PADDING: PaddingValue = {
@@ -134,8 +129,7 @@ export const SectionConfig: ComponentConfig = {
     // Dynamic element based on semanticElement prop
     // The tag comes from stored data: only a known layout element
     const Wrapper = safeElementName(semanticElement, SEMANTIC_ELEMENTS, 'section') as React.ElementType
-    // Generate unique IDs for CSS targeting (server-safe)
-    const uniqueId = generateUniqueId()
+    const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const sectionClass = `puck-section-${uniqueId}`
     const contentClass = `puck-section-content-${uniqueId}`
 
