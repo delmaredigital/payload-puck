@@ -17,7 +17,8 @@
  */
 
 import type { ComponentConfig, Config } from '@puckeditor/core'
-import { createContext, createElement, isValidElement, useContext, useMemo, type ReactElement, type ReactNode } from 'react'
+import parse from 'html-react-parser'
+import { createContext, createElement, Fragment, isValidElement, useContext, useMemo, type ReactElement, type ReactNode } from 'react'
 import { sanitizeRichTextHtml } from '../sanitize/html.js'
 import { fillPlaceholders } from './expand.js'
 
@@ -93,7 +94,9 @@ export function useLoopPreviewProps<T>(props: T): T {
  */
 export function richTextHtml(value: unknown): string | undefined {
   if (!isValidElement(value)) return undefined
-  const props = value.props as { value?: unknown; content?: unknown; field?: { type?: unknown } }
+  const props = value.props as { value?: unknown; content?: unknown; field?: { type?: unknown }; children?: unknown }
+  // Puck's client Render (the editor's Preview) wraps the read-only view in a Suspense.
+  if (props.field === undefined && isValidElement(props.children)) return richTextHtml(props.children)
   if (props.field?.type !== 'richtext') return undefined
   const html = typeof props.value === 'string' ? props.value : props.content
   return typeof html === 'string' ? html : undefined
@@ -108,10 +111,8 @@ export function fillRichText<T extends Record<string, unknown>>(props: T, frames
     const filled = fillProps(html, frames)
     if (filled === html) continue
     next ??= { ...props }
-    next[key] = createElement('div', {
-      className: 'puck-loop-richtext',
-      dangerouslySetInnerHTML: { __html: sanitizeRichTextHtml(filled) },
-    }) as ReactElement
+    // The HTML's own elements, without a wrapper, as the RichText block renders stored HTML.
+    next[key] = createElement(Fragment, null, parse(sanitizeRichTextHtml(filled))) as ReactElement
   }
   return (next ?? props) as T
 }

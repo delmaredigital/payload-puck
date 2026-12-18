@@ -118,6 +118,20 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
   },
 }
 
+/*
+ * Record Image: a TEMPORARY WORKAROUND.
+ *
+ * The core Image block already renders a record's picture when its `image`
+ * holds placeholders ({ url: '{show.image}', alt: '{show.image.alt}' }): the
+ * Loop fills strings at any depth. Two things in payload-puck itself stand in
+ * the way, and are meant for a separate pull request:
+ *  - MediaField (a custom field) offers no way to put a placeholder in, and its
+ *    URL tab rejects `{show.image}` as an invalid URL;
+ *  - the Image block draws "No image selected" on the live page when a record
+ *    has no picture.
+ * Once that is merged, Loops use the core Image and this block goes away.
+ */
+
 export interface LoopImageProps {
   /** A placeholder such as `{show.image}`, or any image URL. */
   src: string

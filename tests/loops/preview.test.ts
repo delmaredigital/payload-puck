@@ -4,7 +4,7 @@
  * saved props keep their placeholders.
  */
 
-import { createElement, type ReactNode } from 'react'
+import { createElement, Suspense, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { fillProps, fillRichText, LoopPreviewProvider, richTextHtml, withLoopPreview } from '../../src/loops/preview.js'
@@ -69,11 +69,16 @@ describe('rich text in the canvas', () => {
     expect(richTextHtml(html)).toBeUndefined()
   })
 
+  it('reads the HTML inside the Suspense Puck’s client Render (the Preview) puts around it', () => {
+    const view = createElement(Suspense, { fallback: null, children: createElement('div', { content: html, field }) })
+    expect(richTextHtml(view)).toBe(html)
+  })
+
   it('shows rich text with placeholders filled, sanitized and read-only', () => {
     const editor = createElement('div', { value: '<p onclick="x()">{show.title} &amp; co</p>', field })
     const props = fillRichText({ id: 'r', content: editor, other: 'kept' }, [{ token: 'show', values: { 'show.title': '<b>Tom</b>' } }])
     expect(props.other).toBe('kept')
-    expect(renderToStaticMarkup(props.content as never)).toBe('<div class="puck-loop-richtext"><p>&lt;b&gt;Tom&lt;/b&gt; &amp; co</p></div>')
+    expect(renderToStaticMarkup(props.content as never)).toBe('<p>&lt;b&gt;Tom&lt;/b&gt; &amp; co</p>')
   })
 
   it('leaves rich text without placeholders as Puck’s editor', () => {
@@ -101,7 +106,7 @@ describe('rich text of a block inside a Loop', () => {
     )
 
   it('is filled while the block is not selected', () => {
-    expect(block()).toBe('<section><div class="puck-loop-richtext"><p>Hamlet</p></div></section>')
+    expect(block()).toBe('<section><p>Hamlet</p></section>')
   })
 
   it('is Puck’s editor, placeholders and all, once the block is selected', () => {

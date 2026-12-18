@@ -180,7 +180,7 @@ The editor applies integrations without `exclude`, so to opt out of an integrati
 
 ### Loops (experimental)
 
-A Loop block lists records from a Payload collection. It holds the blocks that show one record and adds one copy of them per record to the layout it sits in, with no element of its own: put a Flex inside the Loop, and in a Grid every record is one cell. Blocks inside a Loop use placeholders such as `{show.title}` in text, links and rich text; an **Insert field** button under each of their text fields lists the fields. The Record Image block takes `{show.image}`.
+A Loop block lists records from a Payload collection. It holds the blocks that show one record and adds one copy of them per record to the layout it sits in, with no element of its own: put a Flex inside the Loop, and in a Grid every record is one cell. Blocks inside a Loop use placeholders such as `{show.title}` in text, links and rich text; an **Insert field** button under each of their text fields lists the fields. The Record Image block takes `{show.image}`; it is a temporary workaround until the core Image block can take a record's picture (a separate change to its media field), and will then be removed.
 
 A Loop sorts by any opted-in field (on the server, before the cap) or randomly: the page is written in the natural order and the visitor's browser shuffles it, so the cached HTML stays the same. Dates come in four spellings: `{show.startsAt}`, `.weekday`, `.day` and `.time`. Fields with a read rule of their own cannot be sorted by, as the order would give their values away.
 

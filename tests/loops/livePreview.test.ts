@@ -18,7 +18,7 @@ const sources = defineLoopSources({ shows: { token: 'show', fields: { title: tru
 const config = applyIntegrations(withLoopPreview(baseConfig), [loopsPuckEditor({ sources })])
 const records = ['Hamlet', 'Macbeth', 'Lear'].map((title, index) => ({ id: String(index), values: { 'show.title': title } }))
 
-const page = (loop: Record<string, unknown>) =>
+const page = (loop: Record<string, unknown>, blocks: unknown[] = [{ type: 'Heading', props: { id: 'h', text: '{show.title}', level: 'h3' } }]) =>
   ({
     root: { props: {} },
     content: [
@@ -32,7 +32,7 @@ const page = (loop: Record<string, unknown>) =>
               type: 'Loop',
               props: {
                 id: 'loop', source: 'shows', preset: 'all', limit: 6, order: 'default', emptyText: '', ...loop,
-                content: [{ type: 'Heading', props: { id: 'h', text: '{show.title}', level: 'h3' } }],
+                content: blocks,
               },
             },
           ],
@@ -44,13 +44,13 @@ const page = (loop: Record<string, unknown>) =>
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-async function preview(loop: Record<string, unknown>) {
+async function preview(loop: Record<string, unknown>, blocks?: unknown[]) {
   const fetch = vi.fn(async () => Response.json({ rows: records }))
   vi.stubGlobal('fetch', fetch)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
-  await act(async () => root.render(createElement(Render as never, { config, data: page(loop) })))
+  await act(async () => root.render(createElement(Render as never, { config, data: page(loop, blocks) })))
   await act(async () => {})
   return { container, fetch, root }
 }
@@ -76,6 +76,15 @@ describe('a Loop in the editor’s Preview', () => {
     expect(titles()).toEqual(['Hamlet', 'Macbeth'])
     await act(async () => container.querySelector<HTMLButtonElement>('button.puck-loop-more')!.click())
     expect(titles()).toEqual(['Hamlet', 'Macbeth', 'Lear'])
+    await act(async () => root.unmount())
+  })
+
+  it('fills rich text and renders it as the page does, not as Puck’s editor', async () => {
+    const rich = { type: 'RichText', props: { id: 'r', content: '<p>At <strong>{show.title}</strong>, see <a href="/x">more</a></p>' } }
+    const { container, root } = await preview({ limit: 1 }, [rich])
+    const prose = container.querySelector('.prose')!
+    expect(prose.innerHTML).toBe('<p>At <strong>Hamlet</strong>, see <a href="/x">more</a></p>')
+    expect(container.querySelector('.rich-text')).toBeNull()
     await act(async () => root.unmount())
   })
 })
