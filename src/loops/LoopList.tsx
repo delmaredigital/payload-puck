@@ -15,8 +15,9 @@
  * the cap are never loaded: raise `maxRecords` to offer more.
  *
  * The button sits in a cell of its own after the records, as one more item of
- * the layout. The cell holds an invisible copy of the next record, so it is as
- * large as a record's cell would be, and the button in its middle.
+ * the layout. As `text` the cell is just the button; as `card` it holds an
+ * invisible copy of the next record, so it is as large as a record's cell
+ * would be, with the button in its middle.
  */
 
 import { Children, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -38,14 +39,18 @@ export interface LoopListProps {
   step?: number
   /** The button's text. */
   moreText?: string
+  /** `text`: the button at its own size; `card` (default): as large as a record. */
+  more?: 'text' | 'card'
 }
 
 /** The button's cell: the invisible record and the button on top of each other. */
 const CELL_STYLE: CSSProperties = { display: 'grid' }
+/** As text: only as large as the button, at the start of its place. */
+const TEXT_CELL_STYLE: CSSProperties = { justifySelf: 'start', alignSelf: 'start' }
 const GHOST_STYLE: CSSProperties = { gridArea: '1 / 1', visibility: 'hidden', minWidth: 0 }
 const BUTTON_STYLE: CSSProperties = { gridArea: '1 / 1', placeSelf: 'center' }
 
-export function LoopList({ children, random = false, step = 0, moreText = 'Show more' }: LoopListProps) {
+export function LoopList({ children, random = false, step = 0, moreText = 'Show more', more = 'card' }: LoopListProps) {
   const items = Children.toArray(children)
   const count = items.length
   const [order, setOrder] = useState<number[] | null>(null)
@@ -72,15 +77,17 @@ export function LoopList({ children, random = false, step = 0, moreText = 'Show 
     <>
       {visible}
       {step > 0 && shown < count ? (
-        <div key="more" className="puck-loop-more-cell" style={CELL_STYLE}>
-          <div className="puck-loop-more-size" style={GHOST_STYLE} aria-hidden="true" inert>
-            {ordered[shown]}
-          </div>
+        <div key="more" className={`puck-loop-more-cell puck-loop-more-cell--${more}`} style={more === 'card' ? CELL_STYLE : TEXT_CELL_STYLE}>
+          {more === 'card' ? (
+            <div className="puck-loop-more-size" style={GHOST_STYLE} aria-hidden="true" inert>
+              {ordered[shown]}
+            </div>
+          ) : null}
           <button
             ref={button}
             type="button"
             className="puck-loop-more"
-            style={BUTTON_STYLE}
+            style={more === 'card' ? BUTTON_STYLE : undefined}
             onClick={() => {
               clicked.current = true
               setShown((current) => current + step)

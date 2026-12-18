@@ -94,6 +94,19 @@ export const DEFAULT_MAX_RECORDS = 24
 export const HARD_MAX_RECORDS = 100
 export const DEFAULT_LIMIT = 6
 
+/**
+ * The "Show more" button: `no` none, `text` the button alone after the
+ * records, at its own size, `card` a cell as large as a record's with the
+ * button in its middle.
+ */
+export type LoopMoreMode = 'no' | 'text' | 'card'
+
+/** A Loop's `showMore` as a mode. `true`, from before there were modes, is `card`. */
+export function moreMode(value: unknown): LoopMoreMode {
+  if (value === 'text' || value === 'card') return value
+  return value === true ? 'card' : 'no'
+}
+
 /** Identity, for type checking a shared definition. */
 export function defineLoopSources<T extends LoopSources>(sources: T): T {
   return sources

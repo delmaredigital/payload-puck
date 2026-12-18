@@ -13,7 +13,7 @@ import type { Payload, TypedUser } from 'payload'
 import { expandTemplate } from './expand.js'
 import { readLoopsConfig } from './plugin.js'
 import { loadRows } from './query.js'
-import { HARD_MAX_RECORDS, sourceToken } from './sources.js'
+import { HARD_MAX_RECORDS, moreMode, sourceToken } from './sources.js'
 
 export interface ResolveLoopsOptions {
   payload: Payload
@@ -54,7 +54,7 @@ export async function resolveLoops<T extends Data>(data: T, options: ResolveLoop
 
   const rowsFor = (props: Record<string, unknown>) => {
     // With "Show more" every record up to the source's cap; the browser reveals them.
-    const limit = props.showMore === true ? HARD_MAX_RECORDS : props.limit
+    const limit = moreMode(props.showMore) !== 'no' ? HARD_MAX_RECORDS : props.limit
     const key = JSON.stringify([props.source, props.preset, limit, props.order])
     let rows = queries.get(key)
     if (!rows) {

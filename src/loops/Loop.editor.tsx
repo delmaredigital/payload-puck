@@ -7,7 +7,10 @@
  * with the first record it would show (see `preview.tsx`), and a caption
  * saying how many records the page will show. Repeating the blocks there would
  * give each of them several drop targets. The page itself renders one copy per
- * record, see `Loop.server.tsx`.
+ * record, see `Loop.server.tsx`. With "Show more" and more records than the
+ * maximum, the button's cell follows as a second item of the layout, as large
+ * as the first record's, as on the page; the Loop is `inline` so that it, not
+ * a wrapper of Puck's, is the first item.
  *
  * Outside the canvas, in the editor's Preview, the page data has no `rows`:
  * `resolveLoops` runs on the server for the real page only. There a Loop reads
@@ -21,7 +24,7 @@
  */
 
 import { createUsePuck, type ComponentConfig, type Fields, type Plugin } from '@puckeditor/core'
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { PuckIntegration } from '../config/merge.js'
 import { enclosingLoopSources } from './enclosing.js'
 import type { LoopRow } from './expand.js'
@@ -42,6 +45,7 @@ import {
 import {
   DEFAULT_LIMIT,
   HARD_MAX_RECORDS,
+  moreMode,
   sourceCap,
   sourcePlaceholders,
   BUILT_IN_PRESETS,
@@ -269,20 +273,47 @@ function loopQuery(props: LoopProps, sources: LoopSources, visitor = false): Pre
   return {
     source: known ? props.source : '',
     preset: props.preset,
-    limit: props.showMore ? HARD_MAX_RECORDS : firstStep(props.limit),
+    limit: moreMode(props.showMore) !== 'no' ? HARD_MAX_RECORDS : firstStep(props.limit),
     order: props.order ?? 'default',
     visitor,
   }
 }
 
-function LoopCanvas({ props, sources, labels, apiPath }: { props: LoopProps; sources: LoopSources; labels: LoopLabels; apiPath: string }) {
+/** An element's size, kept up to date, for the button's cell to match. */
+function useSize(): [(element: HTMLElement | null) => void, { width: number; height: number } | null] {
+  const [element, setElement] = useState<HTMLElement | null>(null)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  useEffect(() => {
+    if (!element) return
+    const measure = () => {
+      const width = element.offsetWidth
+      const height = element.offsetHeight
+      setSize((current) => (current && current.width === width && current.height === height ? current : { width, height }))
+    }
+    measure()
+    // The canvas is an iframe: its own ResizeObserver.
+    const Observer = element.ownerDocument.defaultView?.ResizeObserver
+    if (!Observer) return
+    const observer = new Observer(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [element])
+  return [setElement, size]
+}
+
+const OUTLINE: CSSProperties = { outline: '1px dashed #94a3b8', outlineOffset: 2 }
+
+type CanvasProps = LoopProps & { puck?: { dragRef?: ((element: Element | null) => void) | null } }
+
+function LoopCanvas({ props, sources, labels, apiPath }: { props: CanvasProps; sources: LoopSources; labels: LoopLabels; apiPath: string }) {
   const Content = props.content as Slot
   const source = Object.hasOwn(sources, props.source) ? sources[props.source] : undefined
   // Random shows the first record; the page shuffles in the visitor's browser.
   const step = firstStep(props.limit)
   const preview = useLoopRows(apiPath, loopQuery(props, sources))
   const rows = preview.state === 'done' ? preview.rows : []
-  const hidden = props.showMore ? Math.max(0, rows.length - step) : 0
+  const more = moreMode(props.showMore)
+  const hidden = more !== 'no' ? Math.max(0, rows.length - step) : 0
   const sample = rows[0] ?? null
   const selectedId = usePuck((state) => state.selectedItem?.props.id)
   const frame = useMemo(
@@ -300,21 +331,47 @@ function LoopCanvas({ props, sources, labels, apiPath }: { props: LoopProps; sou
     status = parts.join(' · ')
   }
 
+  const [sizeRef, size] = useSize()
+  const dragRef = props.puck?.dragRef
+  const ref = useCallback(
+    (element: HTMLDivElement | null) => {
+      sizeRef(element)
+      dragRef?.(element)
+    },
+    [sizeRef, dragRef],
+  )
+
   return (
-    <div className="puck-loop-editor" style={{ outline: '1px dashed #94a3b8', outlineOffset: 2 }}>
-      <div style={{ fontSize: 11, lineHeight: '16px', padding: '2px 6px', color: '#475569', background: '#f1f5f9' }}>
-        {labels.loop}: {status}
+    <>
+      <div ref={ref} className="puck-loop-editor" style={OUTLINE}>
+        <div style={{ fontSize: 11, lineHeight: '16px', padding: '2px 6px', color: '#475569', background: '#f1f5f9' }}>
+          {labels.loop}: {status}
+        </div>
+        <LoopPreviewProvider frame={frame} selectedId={selectedId}>
+          <Content />
+        </LoopPreviewProvider>
       </div>
-      <LoopPreviewProvider frame={frame} selectedId={selectedId}>
-        <Content />
-      </LoopPreviewProvider>
       {hidden ? (
-        // What the page shows after the records; not clickable here.
-        <button type="button" className="puck-loop-more" tabIndex={-1} style={{ pointerEvents: 'none', margin: 6 }}>
-          {props.moreText?.trim() || labels.moreTextDefault}
-        </button>
+        // The next item of the layout, as on the page; not clickable here.
+        <div
+          className={`puck-loop-more-cell puck-loop-more-cell--${more}`}
+          aria-hidden="true"
+          style={{
+            ...OUTLINE,
+            // Puck hides any element of a drop zone that is not a block, without !important.
+            opacity: 1,
+            pointerEvents: 'none',
+            ...(more === 'card'
+              ? { display: 'grid', placeItems: 'center', boxSizing: 'border-box', width: size?.width, height: size?.height }
+              : { justifySelf: 'start', alignSelf: 'start' }),
+          }}
+        >
+          <button type="button" className="puck-loop-more" tabIndex={-1}>
+            {props.moreText?.trim() || labels.moreTextDefault}
+          </button>
+        </div>
       ) : null}
-    </div>
+    </>
   )
 }
 
@@ -345,7 +402,8 @@ function LoopLivePreview({ props, sources, apiPath }: { props: LoopProps; source
   return (
     <LoopList
       random={props.order === 'random'}
-      step={props.showMore && rows.length > step ? step : 0}
+      step={moreMode(props.showMore) !== 'no' && rows.length > step ? step : 0}
+      more={moreMode(props.showMore) === 'text' ? 'text' : 'card'}
       moreText={props.moreText?.trim() || 'Show more'}
     >
       {copies}
@@ -395,8 +453,9 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       type: 'radio',
       label: labels.showMore,
       options: [
-        { label: labels.showMoreNo, value: false },
-        { label: labels.showMoreYes, value: true },
+        { label: labels.showMoreNo, value: 'no' },
+        { label: labels.showMoreText, value: 'text' },
+        { label: labels.showMoreCard, value: 'card' },
       ],
     },
     moreText: { type: 'text', label: labels.moreText },
@@ -406,6 +465,9 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
 
   const Loop: ComponentConfig<LoopProps> = {
     label: labels.loop,
+    // The Loop's own element is its item in the layout, so the "Show more"
+    // cell can follow it as the next item.
+    inline: true,
     fields: baseFields,
     defaultProps: { ...loopDefaultProps, source: slugs[0] ?? '', limit: DEFAULT_LIMIT, moreText: labels.moreTextDefault },
     resolveFields: async (data) => {
@@ -423,7 +485,7 @@ export function loopsPuckEditor(options: LoopsPuckEditorOptions): PuckIntegratio
       const { moreText, ...rest } = baseFields as Record<string, unknown>
       return {
         ...rest,
-        ...(data.props.showMore ? { moreText } : {}),
+        ...(moreMode(data.props.showMore) !== 'no' ? { moreText } : {}),
         order: { ...(baseFields.order as object), options: orderChoices },
         preset: { ...(baseFields.preset as object), options: presets.map((value) => ({ label: presetLabel(labels, source, value), value })) },
         limit: { ...(baseFields.limit as object), max: source ? sourceCap(source) : undefined },

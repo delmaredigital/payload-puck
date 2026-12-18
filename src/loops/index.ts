@@ -13,7 +13,7 @@
  */
 
 export { defineLoopSources, DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS } from './sources.js'
-export type { LoopBuiltInPreset, LoopFieldDefinition, LoopPreset, LoopPresetDefinition, LoopSourceDefinition, LoopSources } from './sources.js'
+export type { LoopBuiltInPreset, LoopFieldDefinition, LoopMoreMode, LoopPreset, LoopPresetDefinition, LoopSourceDefinition, LoopSources } from './sources.js'
 export { loopsPlugin } from './plugin.js'
 export type { LoopsPluginOptions } from './plugin.js'
 export { resolveLoops } from './resolve.js'

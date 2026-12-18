@@ -13,7 +13,7 @@ import type { ComponentConfig } from '@puckeditor/core'
 import { Fragment, type ReactNode } from 'react'
 import { isUnsafeUrl } from './expand.js'
 import { LoopList } from './LoopList.js'
-import { DEFAULT_LIMIT } from './sources.js'
+import { DEFAULT_LIMIT, moreMode, type LoopMoreMode } from './sources.js'
 import { warnOnce } from '../config/merge.js'
 import type { PuckIntegration } from '../config/merge.js'
 
@@ -28,9 +28,10 @@ export interface LoopProps {
   emptyText: string
   /**
    * Load every record up to the source's cap and show `limit` of them, with a
-   * button that shows `limit` more per click.
+   * button that shows `limit` more per click: `text` the button alone after
+   * the records, `card` in a cell as large as a record's. Default `no`.
    */
-  showMore?: boolean
+  showMore?: LoopMoreMode
   /** The button's text. Default `Show more`. */
   moreText?: string
   /** The blocks that show one record. */
@@ -45,7 +46,7 @@ export const loopDefaultProps: LoopProps = {
   limit: 6,
   order: 'default',
   emptyText: '',
-  showMore: false,
+  showMore: 'no',
   moreText: 'Show more',
   content: [],
 }
@@ -85,10 +86,11 @@ export const LoopServerConfig: ComponentConfig<LoopProps> = {
     // Random: the server writes the natural order, the browser shuffles it.
     const random = order === 'random'
     // Show more: all records up to the cap are here, the browser shows `limit` at a time.
-    const step = showMore === true && rows.length > firstStep(limit) ? firstStep(limit) : 0
+    const more = moreMode(showMore)
+    const step = more !== 'no' && rows.length > firstStep(limit) ? firstStep(limit) : 0
     if (!random && !step) return <>{copies}</>
     return (
-      <LoopList random={random} step={step} moreText={(typeof moreText === 'string' && moreText.trim()) || 'Show more'}>
+      <LoopList random={random} step={step} more={more === 'text' ? 'text' : 'card'} moreText={(typeof moreText === 'string' && moreText.trim()) || 'Show more'}>
         {copies}
       </LoopList>
     )

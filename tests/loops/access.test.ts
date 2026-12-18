@@ -125,6 +125,9 @@ describe('order', () => {
 
 describe('show more', () => {
   it('loads every record up to the source cap, not just the limit', async () => {
+    expect(titles(await resolve({ preset: 'all', limit: 1, showMore: 'card', order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
+    expect(titles(await resolve({ preset: 'all', limit: 1, showMore: 'text', order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
+    // Saved before there were three choices.
     expect(titles(await resolve({ preset: 'all', limit: 1, showMore: true, order: 'asc:title' }))).toEqual(['Hamlet', 'Lear', 'Macbeth'])
     expect(titles(await resolve({ preset: 'all', limit: 1, order: 'asc:title' }))).toEqual(['Hamlet'])
   })

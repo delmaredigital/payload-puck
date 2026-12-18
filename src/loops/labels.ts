@@ -33,7 +33,8 @@ export interface LoopLabels {
   emptyText: string
   showMore: string
   showMoreNo: string
-  showMoreYes: string
+  showMoreText: string
+  showMoreCard: string
   moreText: string
   /** The button's text on the page until the editor changes it. */
   moreTextDefault: string
@@ -75,7 +76,8 @@ export const DEFAULT_LOOP_LABELS: LoopLabels = {
   emptyText: 'Text when there are none',
   showMore: '"Show more" button',
   showMoreNo: 'No',
-  showMoreYes: 'Yes, show the next ones per click',
+  showMoreText: 'As text after the records',
+  showMoreCard: 'As a card, the size of a record',
   moreText: 'Button text',
   moreTextDefault: 'Show more',
   moreCount: '{count} more behind the button',

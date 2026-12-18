@@ -5,7 +5,7 @@ import { appendToRichText } from '../../src/loops/Loop.editor.js'
 import { shuffled } from '../../src/loops/LoopList.js'
 import { mergeLoopLabels, orderOptions, presetLabel } from '../../src/loops/labels.js'
 import { loopsPlugin } from '../../src/loops/plugin.js'
-import { clampLimit, sourcePlaceholders, sourcePresets } from '../../src/loops/sources.js'
+import { clampLimit, moreMode, sourcePlaceholders, sourcePresets } from '../../src/loops/sources.js'
 
 const values = { 'show.title': 'Tom & <Jerry>', 'show.url': 'javascript:alert(1)', 'show.empty': '' }
 
@@ -104,6 +104,10 @@ describe('sources', () => {
     expect(words('date')).toEqual(['Field, earliest first', 'Field, latest first'])
     expect(words('number')).toEqual(['Field, lowest first', 'Field, highest first'])
     expect(orderOptions(labels, { value: 'f', label: 'Field', kind: 'date' }).map((option) => option.value)).toEqual(['asc:f', 'desc:f'])
+  })
+
+  it('reads the Show more choice, with true from older pages as card', () => {
+    expect([undefined, false, 'no', 'text', 'card', true, 'other'].map(moreMode)).toEqual(['no', 'no', 'no', 'text', 'card', 'card', 'no'])
   })
 
   it('keeps English labels unless overridden', () => {

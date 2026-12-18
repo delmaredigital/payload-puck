@@ -98,7 +98,7 @@ describe('show more', () => {
   const withMore = (props: Record<string, unknown>) => {
     const data = page([heading])
     const loop = (data.content[0].props as { content: { props: Record<string, unknown> }[] }).content[0]
-    Object.assign(loop.props, { limit: 1, showMore: true, moreText: 'More shows', ...props })
+    Object.assign(loop.props, { limit: 1, showMore: 'card', moreText: 'More shows', ...props })
     return data
   }
 
@@ -110,7 +110,7 @@ describe('show more', () => {
     expect(cells).toHaveLength(2)
     expect(cells[0].tagName).toBe('H3')
     expect(cells[0].textContent).toBe('Hamlet')
-    expect(cells[1].className).toBe('puck-loop-more-cell')
+    expect(cells[1].className).toBe('puck-loop-more-cell puck-loop-more-cell--card')
     expect(cells[1].querySelector('button.puck-loop-more')?.textContent).toBe('More shows')
     // Sized by the next record, which is invisible and out of reach.
     const ghost = cells[1].querySelector('.puck-loop-more-size') as HTMLElement
@@ -120,8 +120,19 @@ describe('show more', () => {
     expect(ghost.style.visibility).toBe('hidden')
   })
 
+  it('as text, puts only the button in the next cell, at its own size', () => {
+    const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data: withMore({ showMore: 'text' }) }))
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const grid = doc.querySelector('[class*="puck-grid-content"]')!
+    const cell = [...grid.children].filter((child) => child.tagName !== 'STYLE')[1] as HTMLElement
+    expect(cell.className).toBe('puck-loop-more-cell puck-loop-more-cell--text')
+    expect(cell.querySelector('.puck-loop-more-size')).toBeNull()
+    expect(cell.textContent).toBe('More shows')
+    expect(cell.style.justifySelf).toBe('start')
+  })
+
   it('has no button when the limit already shows every record, or when it is off', () => {
-    for (const data of [withMore({ limit: 3 }), withMore({ showMore: false })]) {
+    for (const data of [withMore({ limit: 3 }), withMore({ showMore: 'no' }), withMore({ showMore: false })]) {
       const html = renderToStaticMarkup(createElement(ServerRender as never, { config, data }))
       expect(html).not.toContain('puck-loop-more')
     }
