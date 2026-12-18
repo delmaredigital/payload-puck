@@ -176,6 +176,24 @@ describe('presets of the source', () => {
   })
 })
 
+describe('related records', () => {
+  const stages = async (options: { user?: typeof fixture.editor | null; draft?: boolean; preset?: string } = {}) => {
+    const { loadRows } = await import('../../src/loops/query.js')
+    const { sources } = await import('./fixture.js')
+    const rows = await loadRows({ payload: fixture.payload, sources, source: 'shows', preset: options.preset ?? 'all', order: 'asc:title', user: options.user ?? null, draft: options.draft, now: NOW })
+    return Object.fromEntries(rows.map((row) => [row.values['show.title'], row.values['show.stage']]))
+  }
+
+  // Payload leaves the trashed one out itself; the test keeps that in view.
+  it('shows a published related record, never a draft-only or trashed one', async () => {
+    expect(await stages()).toEqual({ Hamlet: 'Big Hall', Lear: '', Macbeth: '' })
+  })
+
+  it('shows a draft-only related record in a draft preview', async () => {
+    expect(await stages({ user: fixture.editor, draft: true, preset: 'nextWeek' })).toMatchObject({ Hamlet: 'Big Hall', Macbeth: 'Secret Hall' })
+  })
+})
+
 describe('dates', () => {
   it('writes a day-only date without time, and offers it with a weekday', async () => {
     const { loadRows } = await import('../../src/loops/query.js')

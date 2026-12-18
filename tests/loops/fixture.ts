@@ -17,7 +17,7 @@ export const sources = defineLoopSources({
   shows: {
     label: 'Shows',
     token: 'show',
-    fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: { sortable: false }, image: true, notes: true, venue: true },
+    fields: { title: { label: 'Title' }, startsAt: true, doorsOpen: { sortable: false }, image: true, notes: true, venue: true, stage: true },
     link: { field: 'slug', prefix: '/shows/' },
     sort: 'startsAt',
     maxRecords: 3,
@@ -74,6 +74,15 @@ export async function createFixture(): Promise<Fixture> {
         fields: [{ name: 'alt', type: 'text' }],
       },
       {
+        // A related collection with drafts and a trash, readable by anyone.
+        slug: 'stages',
+        versions: { drafts: true },
+        trash: true,
+        access: { read: () => true },
+        admin: { useAsTitle: 'name' },
+        fields: [{ name: 'name', type: 'text' }],
+      },
+      {
         slug: 'shows',
         versions: { drafts: true },
         // Anyone may read: the public filter on drafts must come from the Loop.
@@ -85,6 +94,7 @@ export async function createFixture(): Promise<Fixture> {
           { name: 'doorsOpen', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'image', type: 'upload', relationTo: 'media' },
           { name: 'venue', type: 'text' },
+          { name: 'stage', type: 'relationship', relationTo: 'stages' },
           // Editors only.
           { name: 'notes', type: 'text', access: { read: ({ req }) => Boolean(req.user) } },
           // Readable, but not opted in.
@@ -117,13 +127,22 @@ export async function createFixture(): Promise<Fixture> {
     file: { data: png, mimetype: 'image/png', name: 'stage.png', size: png.length },
   })
 
+  const stage = async (name: string, state: 'published' | 'draft' | 'trashed') => {
+    const created = await payload.create({ collection: 'stages', data: { name, _status: state === 'draft' ? 'draft' : 'published' }, draft: state === 'draft' })
+    if (state === 'trashed') await payload.update({ collection: 'stages', id: created.id, data: { deletedAt: new Date().toISOString() } })
+    return created.id
+  }
+  const bigHall = await stage('Big Hall', 'published')
+  const secretHall = await stage('Secret Hall', 'draft')
+  const oldHall = await stage('Old Hall', 'trashed')
+
   const show = (data: Record<string, unknown>, draft = false) =>
     payload.create({ collection: 'shows', data: { ...data, _status: draft ? 'draft' : 'published' }, draft })
 
-  await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', notes: 'Editor note', internal: 'Internal value', doorsOpen: '2026-06-03T19:30:00.000Z' })
-  await show({ title: 'Macbeth', slug: 'macbeth', startsAt: new Date(NOW.getTime() + 5 * DAY).toISOString() })
+  await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', stage: bigHall, notes: 'Editor note', internal: 'Internal value', doorsOpen: '2026-06-03T19:30:00.000Z' })
+  await show({ title: 'Macbeth', slug: 'macbeth', startsAt: new Date(NOW.getTime() + 5 * DAY).toISOString(), stage: secretHall })
   await show({ title: 'Othello', slug: 'othello', startsAt: new Date(NOW.getTime() - 3 * DAY).toISOString() })
-  await show({ title: 'Lear', slug: 'lear', startsAt: new Date(NOW.getTime() + 9 * DAY).toISOString() })
+  await show({ title: 'Lear', slug: 'lear', startsAt: new Date(NOW.getTime() + 9 * DAY).toISOString(), stage: oldHall })
   await show({ title: 'Tempest', slug: 'tempest', startsAt: new Date(NOW.getTime() + 12 * DAY).toISOString() })
   // Never published.
   await show({ title: 'Unpublished Draft', slug: 'draft', startsAt: new Date(NOW.getTime() + 1 * DAY).toISOString() }, true)

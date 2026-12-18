@@ -102,12 +102,26 @@ function hasTime(field: FlattenedField): boolean {
   return appearance === 'dayAndTime' || appearance === 'timeOnly'
 }
 
+/**
+ * A related record (relationship or upload) as Payload populated it, or
+ * `undefined` when the Loop must not show it. Payload loads related records
+ * by id with the reader's access, but without the Loop's own "published only"
+ * filter: a draft that was never published is left out here, except in a
+ * draft preview. (Payload itself leaves out records in the trash.)
+ */
+function shownRelated(value: unknown, draft: boolean): Record<string, unknown> | undefined {
+  // Not populated means the reader may not read the related record.
+  if (!isRecord(value)) return undefined
+  if (!draft && value._status === 'draft') return undefined
+  return value
+}
+
 /** A field's value as text, plus extra values such as an upload's alt text. */
 function formatField(
   payload: Payload,
   field: FlattenedField,
   value: unknown,
-  { locale = 'en-US', timeZone }: LoopFormatOptions,
+  { locale = 'en-US', timeZone, draft = false }: LoopFormatOptions & { draft?: boolean },
 ): { text: string; extra?: Record<string, string> } {
   if (value === null || value === undefined || value === '') return { text: '' }
 
@@ -132,18 +146,19 @@ function formatField(
       return { text: write('full'), extra: { weekday: write('weekday'), day: write('day'), time: write('time') } }
     }
     case 'upload': {
-      // Not populated means the reader may not read the file's record.
-      if (!isRecord(value)) return { text: '' }
+      const file = shownRelated(value, draft)
+      if (!file) return { text: '', extra: { alt: '' } }
       return {
-        text: typeof value.url === 'string' ? value.url : '',
-        extra: { alt: typeof value.alt === 'string' ? value.alt : '' },
+        text: typeof file.url === 'string' ? file.url : '',
+        extra: { alt: typeof file.alt === 'string' ? file.alt : '' },
       }
     }
     case 'relationship': {
-      if (!isRecord(value)) return { text: '' }
+      const record = shownRelated(value, draft)
+      if (!record) return { text: '' }
       const related = payload.collections[field.relationTo as CollectionSlug]?.config
       const titleField = related?.admin?.useAsTitle ?? 'id'
-      const title = value[titleField]
+      const title = record[titleField]
       return { text: title === null || title === undefined ? '' : String(title) }
     }
     default:
