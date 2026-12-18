@@ -204,13 +204,31 @@ describe('limits', () => {
     expect(rowsOf(node)).toEqual([])
   })
 
-  it('adds at most MAX_LOOP_BLOCKS blocks to a page, keeping the first Loops’ records', async () => {
-    // 3 records × 4000 blocks is more than 10 000: the first Loop gets two, the second none.
-    const big = (id: string) => loop(id, Array.from({ length: 4000 }, (_, index) => heading(`${id}-${index}`)))
+  it('adds at most MAX_LOOP_SIZE to a page, keeping the first Loops’ records', async () => {
+    // A heading costs 17, so 20 000 of them about 340 000 a copy: the first Loop gets two, the second none.
+    const big = (id: string) => loop(id, Array.from({ length: 20_000 }, (_, index) => heading(`${id}-${index}`)))
     const data = await run(page(big('a'), big('b')))
     const [first, second] = data.content as unknown as LoopNode[]
     expect(rowsOf(first)).toHaveLength(2)
     expect(rowsOf(second)).toEqual([])
+  })
+
+  it('counts everything a copy holds, not just its blocks', async () => {
+    const block = (extra: unknown) => ({ type: 'Heading', props: { id: 'h', text: '{show.title}', level: 'h3', extra } })
+    const data = await run(
+      page(
+        // A long string without a placeholder is shared by every copy: it costs one.
+        loop('plain', [block('x'.repeat(400_000))]),
+        // A prop no field declares is copied with the block: 3 × 400 000 is too much, two fit.
+        loop('array', [block(new Array(400_000).fill(0))]),
+        // A string with a placeholder is new in every copy: nothing is left for it.
+        loop('filled', [block(`{show.title}${'x'.repeat(400_000)}`)]),
+      ),
+    )
+    const [plain, array, filled] = data.content as unknown as LoopNode[]
+    expect(rowsOf(plain)).toHaveLength(3)
+    expect(rowsOf(array)).toHaveLength(2)
+    expect(rowsOf(filled)).toEqual([])
   })
 })
 

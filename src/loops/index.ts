@@ -16,7 +16,7 @@ export { defineLoopSources, DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS
 export type { LoopBuiltInPreset, LoopFieldDefinition, LoopMoreMode, LoopOrderDefinition, LoopPreset, LoopPresetDefinition, LoopSourceDefinition, LoopSources } from './sources.js'
 export { loopsPlugin } from './plugin.js'
 export type { LoopsPluginOptions } from './plugin.js'
-export { MAX_LOOP_BLOCKS, MAX_LOOP_DEPTH, resolveLoops } from './resolve.js'
+export { MAX_LOOP_DEPTH, MAX_LOOP_SIZE, resolveLoops } from './resolve.js'
 export type { ResolveLoopsOptions } from './resolve.js'
 export { loopsPuck } from './Loop.server.js'
 export type { LoopProps, LoopImageProps } from './Loop.server.js'

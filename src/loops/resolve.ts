@@ -9,8 +9,9 @@
  *
  * Page data is untrusted, and every Loop multiplies the blocks inside it, a
  * Loop inside a Loop many times over. So a page gets two limits: how deep
- * Loops may sit inside each other, and how many blocks all its Loops together
- * may add. Past either, Loops show fewer records or none, in page order.
+ * Loops may sit inside each other, and how much all its Loops together may
+ * add, every copied value counted. Past either, Loops show fewer records or
+ * none, in page order.
  */
 
 import type { Data } from '@puckeditor/core'
@@ -24,8 +25,13 @@ import { HARD_MAX_RECORDS, moreMode, sourceToken } from './sources.js'
 /** How many Loops may sit inside each other. A Loop inside that many shows no records. */
 export const MAX_LOOP_DEPTH = 3
 
-/** The most blocks the Loops of one page may add to it, every copy counted. */
-export const MAX_LOOP_BLOCKS = 10_000
+/**
+ * How much the Loops of one page may add to it, every copy counted: one for
+ * each object, array and value a copy holds, and for a string that holds a
+ * placeholder (a new string in every copy) its length. A card of a few blocks
+ * is a few hundred.
+ */
+export const MAX_LOOP_SIZE = 1_000_000
 
 export interface ResolveLoopsOptions {
   payload: Payload
@@ -51,12 +57,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isNode = (value: unknown): value is Node =>
   isRecord(value) && typeof value.type === 'string' && isRecord(value.props)
 
-/** How many blocks `value` holds, at any depth. */
-function countBlocks(value: unknown): number {
-  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + countBlocks(item), 0)
-  if (!isRecord(value)) return 0
-  if (isNode(value)) return 1 + countBlocks(value.props)
-  return Object.values(value).reduce((sum: number, item) => sum + countBlocks(item), 0)
+/**
+ * What one copy of `value` costs, as `MAX_LOOP_SIZE` counts it. Block props
+ * that no field declares are copied too, so everything is counted, not blocks.
+ */
+function copySize(value: unknown): number {
+  if (typeof value === 'string') return value.includes('{') ? Math.max(1, value.length) : 1
+  if (Array.isArray(value)) return value.reduce((sum: number, item) => sum + copySize(item), 1)
+  if (isRecord(value)) return Object.values(value).reduce((sum: number, item) => sum + copySize(item), 1)
+  return 1
 }
 
 /**
@@ -88,8 +97,8 @@ function mapLoops(
 /**
  * A copy of `data` in which every Loop carries its rows. Loops inside a Loop
  * are filled too, up to `MAX_LOOP_DEPTH` deep; an outer Loop's placeholders
- * work inside them. All Loops together add at most `MAX_LOOP_BLOCKS` blocks:
- * a Loop that would add more shows only the records that fit.
+ * work inside them. All Loops together add at most `MAX_LOOP_SIZE`: a Loop
+ * that would add more shows only the records that fit.
  *
  * The result is for rendering only: each Loop's own blocks are emptied, as the
  * rows replace them. Do not save it.
@@ -119,15 +128,18 @@ export async function resolveLoops<T extends Data>(data: T, options: ResolveLoop
   const loaded = new Map(await Promise.all([...queries].map(async ([key, rows]) => [key, await rows] as const)))
 
   // Then the copies, in page order, so the same page always gets the same records.
-  let budget = MAX_LOOP_BLOCKS
+  let budget = MAX_LOOP_SIZE
   return mapLoops(data, componentName, (props, depth) => {
     if (depth >= MAX_LOOP_DEPTH && props.source) warnOnce(`[payload-puck] loops: a Loop inside ${MAX_LOOP_DEPTH} others shows no records.`)
     const found = sourceOf(props, depth)
     const template = Array.isArray(props.content) ? props.content : []
     const rows = found ? (loaded.get(keyOf(props)) ?? []) : []
-    const size = Math.max(1, countBlocks(template))
-    const fits = Math.min(rows.length, Math.floor(budget / size))
-    if (fits < rows.length) warnOnce(`[payload-puck] loops: the Loops of a page may add at most ${MAX_LOOP_BLOCKS} blocks; some show fewer records.`)
+    // Measured only when there is something to copy: Loops past the depth limit
+    // have no rows, and measuring each one's whole template would cost the
+    // square of a long chain of them.
+    const size = rows.length && budget > 0 ? copySize(template) : 0
+    const fits = size ? Math.min(rows.length, Math.floor(budget / size)) : 0
+    if (fits < rows.length) warnOnce(`[payload-puck] loops: the Loops of a page may add at most ${MAX_LOOP_SIZE} values; some show fewer records.`)
     budget -= fits * size
     const token = found ? sourceToken(found.slug, found.source) : ''
     return { ...props, content: [], rows: rows.slice(0, fits).map((row) => ({ content: expandTemplate(template, token, row) })) }
