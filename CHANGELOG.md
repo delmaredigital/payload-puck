@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Collection List (experimental)** lets editors display Payload records in existing blocks. The optional `/collection-data` integration renders published records in the initial HTML and uses the same templates in Preview. Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for the original design and implementation in [#78](https://github.com/delmaredigital/payload-puck/pull/78).
+
 ## [0.12.8] - 2026-12-17
 
 ### Security

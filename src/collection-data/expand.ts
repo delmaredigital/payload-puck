@@ -1,0 +1,151 @@
+/** Shared by the route and unsaved Preview. Never import Payload or editor code here. */
+import type { Config, Data } from '@puckeditor/core'
+import { listBlock } from './CollectionList.js'
+import { warnOnce } from '../config/merge.js'
+import { isSafeUrl } from '../sanitize/values.js'
+import { isBlockHidden } from '../visibility/core.js'
+import { DEFAULT_LIMIT, HARD_MAX_RECORDS, MAX_QUERIES, MAX_ROWS } from './limits.js'
+import type { CollectionBindings } from '../config/bindings.js'
+
+export interface CollectionRow {
+  id: string
+  values: Record<string, string>
+}
+
+export interface CollectionQuery {
+  source: string
+  preset: string
+  order: string
+  limit: number
+}
+
+// Count template copies as well as query results. Many lists can share one query.
+const MAX_COPY_SIZE = 1_000_000
+
+type Props = Record<string, unknown>
+const record = (v: unknown): v is Props => !!v && typeof v === 'object' && !Array.isArray(v)
+const nonempty = (v: unknown, fallback: string) => typeof v === 'string' && v ? v : fallback
+
+export function listQuery(props: Props): CollectionQuery {
+  const limit = typeof props.limit === 'number' ? Math.floor(props.limit) : 0
+  return {
+    source: nonempty(props.source, ''),
+    preset: nonempty(props.preset, 'all'),
+    order: nonempty(props.order, 'default'),
+    limit: limit > 0 ? Math.min(limit, HARD_MAX_RECORDS) : DEFAULT_LIMIT,
+  }
+}
+
+const placeholder = /\{\s*([A-Za-z_][\w-]*\.[\w.-]+)\s*\}/g
+
+/** Component metadata is trusted. Page data cannot opt props into substitution. */
+export function bindProps(props: Props, bindings: CollectionBindings, row: CollectionRow): Props {
+  const result = { ...props }
+  for (const [path, kind] of Object.entries(bindings)) {
+    const keys = path.split('.')
+    const key = keys.pop()!
+    let target: Props | undefined = result
+    for (const part of keys) {
+      const child: unknown = target[part]
+      if (!Object.hasOwn(target, part) || !record(child)) {
+        target = undefined
+        break
+      }
+      const copy = { ...child }
+      target[part] = copy
+      target = copy
+    }
+    if (!target || !Object.hasOwn(target, key)) continue
+    const value = target[key]
+    if (kind === 'media') {
+      if (!record(value) || typeof value.collectionField !== 'string') continue
+      const field = value.collectionField
+      const url = Object.hasOwn(row.values, field) ? row.values[field] : undefined
+      target[key] = url && isSafeUrl(url, 'image')
+        ? { url, alt: row.values[field + '.alt'] ?? '' }
+        : { collectionField: field }
+    } else if (typeof value === 'string' && value.includes('{')) {
+      const filled = value.replace(placeholder, (_, name: string) => row.values[name] ?? '')
+      target[key] = kind === 'text' || isSafeUrl(filled, kind === 'imageUrl' ? 'image' : 'link') ? filled : ''
+    }
+  }
+  return result
+}
+
+type List = { type: string; props: Props }
+type Visit = (list: List) => List
+const warnLimit = () => warnOnce('[payload-puck] Collection List reached the page limit. Reduce the list count, limits or template size.')
+
+/** Skip hidden subtrees and stop at a list. Saved rows are never inputs. */
+function walk(value: unknown, onList: Visit, config: Config, row?: CollectionRow): unknown {
+  if (Array.isArray(value)) return value.map((item) => walk(item, onList, config, row))
+  if (!record(value)) return value
+  if (typeof value.type === 'string' && record(value.props)) {
+    if (isBlockHidden(value)) return value
+    if (value.type === 'CollectionList') {
+      // Nested lists are unsupported, including via paste or a parent container.
+      if (row) return { ...value, props: { id: String(value.props.id) + ':' + row.id, content: [], rows: [] } }
+      return onList({ ...value, type: value.type, props: value.props })
+    }
+    const props = walk(value.props, onList, config, row) as Props
+    const bindings = config.components[value.type]?.collectionBindings
+    const filled = row && bindings ? bindProps(props, bindings, row) : props
+    if (row) filled.id = String(value.props.id) + ':' + row.id
+    return { ...value, props: filled }
+  }
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, onList, config, row)]))
+}
+
+export function planCollectionData<T extends Data>(data: T, config: Config) {
+  const queries: CollectionQuery[] = []
+  const component = config.components.CollectionList
+  if (!component || !(listBlock in component)) return { queries, expand: (_results: CollectionRow[][]) => data }
+  const indices = new Map<string, number>()
+  let remaining = MAX_ROWS
+  const keyFor = (list: List) => JSON.stringify(listQuery(list.props))
+  walk(data, (list) => {
+    const query = listQuery(list.props)
+    const key = keyFor(list)
+    if (!query.source || !Array.isArray(list.props.content) || !list.props.content.length || indices.has(key)) return list
+    if (remaining < query.limit || queries.length >= MAX_QUERIES) warnLimit()
+    if (remaining && queries.length < MAX_QUERIES) {
+      query.limit = Math.min(query.limit, remaining)
+      remaining -= query.limit
+      indices.set(key, queries.length)
+      queries.push(query)
+    }
+    return list
+  }, config)
+
+  return {
+    queries,
+    expand(results: CollectionRow[][]): T {
+      let budget = MAX_COPY_SIZE
+      let copies = MAX_ROWS
+      return walk(data, (list) => {
+        const index = indices.get(keyFor(list))
+        const template = Array.isArray(list.props.content) ? list.props.content : []
+        const rows: { content: unknown }[] = []
+        if (index !== undefined && template.length) {
+          const cost = JSON.stringify(template).length
+          for (const row of (results[index] ?? []).slice(0, queries[index].limit)) {
+            if (!copies || cost > budget) {
+              warnLimit()
+              break
+            }
+            const content = walk(template, () => list, config, row)
+            const size = Math.max(cost, JSON.stringify(content).length)
+            if (size > budget) {
+              warnLimit()
+              break
+            }
+            budget -= size
+            copies--
+            rows.push({ content })
+          }
+        }
+        return { ...list, props: { ...list.props, content: [], rows } }
+      }, config) as T
+    },
+  }
+}

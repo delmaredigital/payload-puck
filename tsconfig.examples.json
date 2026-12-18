@@ -60,6 +60,15 @@
       "@delmaredigital/payload-puck/visibility": [
         "./src/visibility/index.ts"
       ],
+      "@delmaredigital/payload-puck/collection-data": [
+        "./src/collection-data/index.ts"
+      ],
+      "@delmaredigital/payload-puck/collection-data/config": [
+        "./src/collection-data/config.ts"
+      ],
+      "@delmaredigital/payload-puck/collection-data/editor": [
+        "./src/collection-data/editor.ts"
+      ],
       "@/*": [
         "./examples/*"
       ]

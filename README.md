@@ -178,6 +178,10 @@ Create the integration array once at module scope: a new array per render rebuil
 
 The editor applies integrations without `exclude`, so to opt out of an integration's component, omit that integration from the provider or define your own component under the same key, which wins.
 
+### Collection data (experimental)
+
+Add a **Collection List** to repeat a group of blocks for each published record. Developers choose the sources, fields, filters and limits. Editors can insert fields into text and links and choose a record image in the Image block. See the [collection data guide](https://plugins.delmaredigital.com/docs/puck/guides/collection-data) and [example](examples/collection-data).
+
 ## Showing and hiding blocks
 
 Every block can be hidden from the live page, or only on phone, tablet or desktop, while staying editable (grayed out) in the editor. Nothing to set up. See [Showing and hiding blocks](https://plugins.delmaredigital.com/docs/puck/guides/show-hide).

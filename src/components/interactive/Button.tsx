@@ -4,6 +4,7 @@
  * CTA button with customizable styling and link support.
  */
 
+import { buttonBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   buttonVariantField,
@@ -81,6 +82,7 @@ const defaultProps: ButtonProps = {
 }
 
 export const ButtonConfig: ComponentConfig = {
+  collectionBindings: buttonBindings,
   label: 'Button',
   fields: {
     _reset: createResetField({ defaultProps }),

@@ -20,6 +20,7 @@ These are starting points to adapt, not a standalone application. Merge the `puc
 | `components/CustomBanner.tsx` | Custom component using the public field helpers. |
 | `puck/custom-config.ts` | Adds the banner to the built-in editor config. |
 | `styles/puck-theme.css` | CSS variables for apps without an existing shadcn/ui theme. |
+| [`collection-data/`](collection-data) | List records with the Collection List block. Includes server-only sources, plugin setup, editor and render configs, and a dynamic Next.js route. |
 
 For the built-in admin editor and endpoints, start with the [quick start](https://plugins.delmaredigital.com/docs/puck/quick-start); you only need plugin configuration, a `PuckConfigProvider` and a frontend route. Copy the standalone editor and API routes when you need to replace the built-in flows. Set `enableEndpoints: false` when replacing the plugin's endpoints with these custom routes. The routes preserve Payload's authenticated user as `payloadUser`, so collection and field access checks retain their authentication context.
 

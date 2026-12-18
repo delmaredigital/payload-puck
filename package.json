@@ -96,6 +96,21 @@
       "import": "./dist/visibility/index.js",
       "types": "./dist/visibility/index.d.ts",
       "default": "./dist/visibility/index.js"
+    },
+    "./collection-data": {
+      "import": "./dist/collection-data/index.js",
+      "types": "./dist/collection-data/index.d.ts",
+      "default": "./dist/collection-data/index.js"
+    },
+    "./collection-data/config": {
+      "import": "./dist/collection-data/config.js",
+      "types": "./dist/collection-data/config.d.ts",
+      "default": "./dist/collection-data/config.js"
+    },
+    "./collection-data/editor": {
+      "import": "./dist/collection-data/editor.js",
+      "types": "./dist/collection-data/editor.d.ts",
+      "default": "./dist/collection-data/editor.js"
     }
   },
   "files": [
@@ -166,6 +181,7 @@
     "lucide-react": "^1.89.0"
   },
   "devDependencies": {
+    "@payloadcms/db-sqlite": "^3.95.0",
     "@payloadcms/next": "^3.95.0",
     "@payloadcms/ui": "^3.95.0",
     "@puckeditor/core": "^0.24.3",

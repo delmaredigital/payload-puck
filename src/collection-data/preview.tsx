@@ -1,0 +1,176 @@
+'use client'
+
+import { createContext, createElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import type { ComponentConfig, Config, CustomField } from '@puckeditor/core'
+import { createUsePuck } from '@puckeditor/core'
+import { overlayColors } from '../editor/overlayColors.js'
+import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
+import { bindProps, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
+import type { CollectionBindings } from '../config/bindings.js'
+import type { CollectionLabels } from './labels.js'
+import type { CollectionSourceDescription } from './query.js'
+
+export type Descriptions = Record<string, CollectionSourceDescription>
+export interface EditorOptions {
+  url: string
+  labels: CollectionLabels
+  contentLocale?: string
+  describe: () => Promise<Descriptions>
+}
+
+async function requestRows(options: EditorOptions, queries: CollectionQuery[], as: 'editor' | 'visitor', signal: AbortSignal, locale?: string) {
+  if (!queries.length) return []
+  const response = await fetch(options.url + '/rows', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ queries, as, contentLocale: options.contentLocale ?? locale }),
+    signal,
+  })
+  if (!response.ok) throw new Error(options.labels.loadFailed)
+  const { rows } = await response.json() as { rows: CollectionRow[][] }
+  if (!Array.isArray(rows) || rows.length !== queries.length || !rows.every(Array.isArray)) throw new Error(options.labels.loadFailed)
+  return rows
+}
+
+const usePuck = createUsePuck()
+const Sample = createContext<CollectionRow | null | undefined>(undefined)
+
+/** Puck already tracks the parent chain. Avoid scanning every block for every field. */
+export function useSource(name: string, options: EditorOptions) {
+  const slug = usePuck((state) => {
+    const selected = state.selectedItem
+    if (!selected || !state.config.components[selected.type]?.collectionBindings?.[name]) return ''
+    let parent = state.getParentById(selected.props.id)
+    while (parent) {
+      if (parent.type === 'CollectionList') return String(parent.props.source ?? '')
+      parent = state.getParentById(parent.props.id)
+    }
+    return ''
+  })
+  const [sources, setSources] = useState<Descriptions>()
+  useEffect(() => {
+    if (!slug) return
+    let active = true
+    options.describe().then((value) => { if (active) setSources(value) }, () => {})
+    return () => { active = false }
+  }, [slug, options])
+  return sources && Object.hasOwn(sources, slug) ? sources[slug] : undefined
+}
+
+export const selectStyle = {
+  width: '100%', minWidth: 0, padding: '8px 10px', fontSize: 14, fontFamily: 'inherit',
+  borderRadius: 4, border: '1px solid var(--theme-elevation-200, #ddd)',
+  color: overlayColors.text, backgroundColor: overlayColors.inputBackground, cursor: 'pointer',
+}
+
+type MediaRender = CustomField<unknown>['render']
+
+// Keep component and field identities stable across editor config rebuilds.
+const mediaRenders = new WeakMap<EditorOptions, WeakMap<MediaRender, MediaRender>>()
+const blockRenders = new WeakMap<CollectionBindings, WeakMap<ComponentConfig['render'], ComponentConfig['render']>>()
+
+function wrapMedia(render: MediaRender, options: EditorOptions): MediaRender {
+  let cache = mediaRenders.get(options)
+  if (!cache) mediaRenders.set(options, cache = new WeakMap())
+  const cached = cache.get(render)
+  if (cached) return cached
+  const wrapped: MediaRender = function RecordMedia(props) {
+    const source = useSource(props.name, options)
+    const images = source?.placeholders.filter((field) => field.variant === 'alt') ?? []
+    const selected = (props.value as { collectionField?: string } | null)?.collectionField
+    if (!images.length && !selected) return createElement(render, props)
+    return <>
+      {!selected && createElement(render, props)}
+      <label style={{ display: 'grid', gap: 8, marginTop: 6, fontSize: 14, fontWeight: 600 }}>
+        {props.field.label ?? 'Image'} · {options.labels.fromRecord}
+        <select value={selected ?? ''} disabled={props.readOnly} style={selectStyle}
+          onChange={(e) => props.onChange(e.target.value ? { collectionField: e.target.value } : null)}>
+          <option value="">{options.labels.fixedImage}</option>
+          {selected && !images.some(({ key }) => key === selected + '.alt') &&
+            <option value={selected} disabled>{selected}</option>}
+          {images.map(({ key, label }) => <option key={key} value={key.slice(0, -4)}>{label}</option>)}
+        </select>
+      </label>
+    </>
+  }
+  cache.set(render, wrapped)
+  return wrapped
+}
+
+function wrapComponent(component: ComponentConfig, options: EditorOptions): ComponentConfig {
+  const bindings = component.collectionBindings
+  if (!bindings) return component
+  const fields = { ...component.fields }
+  for (const [key, kind] of Object.entries(bindings)) {
+    const field = fields[key]
+    if (kind === 'media' && field?.type === 'custom') {
+      fields[key] = { ...field, render: wrapMedia(field.render, options) }
+    }
+  }
+  let cache = blockRenders.get(bindings)
+  if (!cache) blockRenders.set(bindings, cache = new WeakMap())
+  let render = cache.get(component.render)
+  if (!render) {
+    const Render = component.render as ComponentType<Record<string, unknown>>
+    render = function BoundComponent(props) {
+      const sample = useContext(Sample)
+      return createElement(Render, sample ? bindProps(props, bindings, sample) : props)
+    }
+    cache.set(component.render, render)
+  }
+  return { ...component, fields, render }
+}
+
+export function setupCollections(config: Config, options: EditorOptions): PreviewConfig {
+  const components = Object.fromEntries(Object.entries(config.components).map(([key, component]) =>
+    [key, wrapComponent(component, options)]))
+  return {
+    ...config, components,
+    [preparePreview]: {
+      loading: options.labels.loading,
+      failure: options.labels.loadFailed,
+      async load(data, composed, locale, signal) {
+        const plan = planCollectionData(data, composed)
+        const rows = await requestRows(options, plan.queries, 'visitor', signal, locale)
+        return plan.expand(rows)
+      },
+    },
+  }
+}
+
+type CanvasProps = {
+  options: EditorOptions
+  props: Record<string, unknown>
+  children: ReactNode
+}
+
+/** Render one editable template. Sample data never enters Puck's history. */
+export function ListCanvas({ props, children, options }: CanvasProps) {
+  const locale = useContext(EditorLocale)
+  const nested = useContext(Sample) !== undefined
+  const { source, limit, preset, order } = listQuery(props)
+  const [sample, setSample] = useState<{ rows: CollectionRow[]; label: string } | 'error' | null>(null)
+  const { labels } = options
+  useEffect(() => {
+    setSample(null)
+    if (!source || nested) return
+    const controller = new AbortController()
+    const { signal } = controller
+    Promise.all([
+      options.describe(),
+      requestRows(options, [{ source, limit, preset, order }], 'editor', signal, locale),
+    ]).then(([descriptions, [rows]]) => {
+      if (!signal.aborted) setSample({ rows, label: descriptions[source]?.label ?? source })
+    }, () => { if (!signal.aborted) setSample('error') })
+    return () => controller.abort()
+  }, [options, source, preset, order, limit, locale, nested])
+
+  if (nested) return <p>{labels.nested}</p>
+  const caption = !source ? labels.chooseSource : !sample ? labels.loading : sample === 'error' ? labels.loadFailed
+    : sample.label + ' · ' + (sample.rows.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(sample.rows.length)))
+  return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
+    <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
+    <Sample.Provider value={sample && sample !== 'error' ? sample.rows[0] ?? null : null}>{children}</Sample.Provider>
+  </div>
+}

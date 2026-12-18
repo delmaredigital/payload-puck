@@ -6,6 +6,7 @@
  */
 
 import { createElement } from 'react'
+import { headingBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   headingLevelMap,
@@ -47,6 +48,7 @@ const defaultProps: HeadingProps = {
 }
 
 export const HeadingConfig: ComponentConfig<HeadingProps> = {
+  collectionBindings: headingBindings,
   label: 'Heading',
   defaultProps,
   render: ({ text, level, alignment, textColor, dimensions, animation, margin, customPadding }) => {

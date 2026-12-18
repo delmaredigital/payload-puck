@@ -1,0 +1,132 @@
+// @vitest-environment happy-dom
+
+import { act, createElement, Fragment, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { useGetPuck, type Data } from '@puckeditor/core'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
+import { memoryStorage } from '../clipboard/memoryStorage.js'
+
+const auth = vi.hoisted(() => ({ user: { id: 'user-1' } as { id: string } | null }))
+
+vi.mock('next/dynamic', () => ({
+  default: (load: () => Promise<ComponentType<any>>) => {
+    const Lazy = lazy(() => load().then((component) => ({ default: component })))
+    return (props: Record<string, unknown>) => createElement(Suspense, null, createElement(Lazy, props))
+  },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: () => ({ user: auth.user }) }))
+
+const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
+
+const { editorConfig } = await import('../../src/config/config.editor.js')
+const initialData = {
+  root: { props: {} },
+  content: [{ type: 'CollectionList', props: {
+    id: 'list', source: 'shows', limit: 3, preset: 'all', order: 'default',
+    content: [
+      { type: 'Heading', props: { id: 'one', text: '{show.title}', level: 'h3' } },
+      { type: 'Image', props: { id: 'picture', image: null } },
+      { type: 'Poster', props: { id: 'poster', label: '{show.title}' } },
+    ],
+  } }],
+} as Data
+
+let root: Root
+let container: HTMLDivElement
+let getPuck: ReturnType<typeof useGetPuck>
+function Capture() {
+  getPuck = useGetPuck()
+  return null
+}
+
+const overrides = { puck: ({ children }: { children: ReactNode }) => createElement(Fragment, null, createElement(Capture), children) }
+
+const editorProps = (props: Record<string, unknown>) => ({
+  pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config: editorConfig, overrides, ...props,
+})
+
+async function mount(props: Record<string, unknown> = {}) {
+  await act(async () => {
+    root.render(createElement(PuckEditor, editorProps(props)))
+  })
+  // The editor is loaded lazily; the first load in a busy run can take a while
+  await vi.waitFor(() => expect(getPuck).toBeDefined(), { timeout: 10_000 })
+  // Select only once the canvas iframe shows the page: a block selected
+  // before then never gets its action bar
+  await vi.waitFor(
+    () => expect(documents().some((doc) => doc.querySelector('[data-puck-component="one"]'))).toBe(true),
+    { timeout: 10_000 },
+  )
+}
+
+function select(id: string) {
+  act(() => {
+    getPuck().dispatch({ type: 'setUi', ui: { itemSelector: getPuck().getSelectorForId(id)! } })
+  })
+}
+
+/** The editor's document and the canvas iframe's: the action bar lives in the iframe. */
+const documents = () => [document, ...[...document.querySelectorAll('iframe')].flatMap((frame) => frame.contentDocument ? [frame.contentDocument] : [])]
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('localStorage', memoryStorage())
+  vi.stubGlobal('sessionStorage', memoryStorage())
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+})
+
+it('samples records after composition and keeps the template editable in the real editor', async () => {
+  const rows = [[{ id: '1', values: { 'show.title': 'Hamlet', 'show.image': '/stage.png' } }]]
+  const sources = { shows: {
+    label: 'Shows', token: 'show', presets: [{ label: 'All', value: 'all' }], maxRecords: 12,
+    placeholders: [
+      { key: 'show.title', label: 'Title' }, { key: 'show.image', label: 'Photo' },
+      { key: 'show.image.alt', label: 'Photo', variant: 'alt' },
+    ],
+  } }
+  const fetch = vi.fn(async (url: string, _init: RequestInit) => {
+    if (url.endsWith('/fields')) return Response.json({ sources })
+    if (url.endsWith('/rows')) return Response.json({ rows })
+    return new Response('{}', { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  await mount({ integrations: [collectionDataPuckEditor(), {
+    name: 'poster',
+    components: { Poster: {
+      collectionBindings: { label: 'text' },
+      render: ({ label }: { label: string }) => createElement('strong', null, label),
+    } },
+  }] })
+  const canvas = documents().find((doc) => doc.querySelector('[data-puck-component="one"]'))!
+  await vi.waitFor(() => expect(canvas.querySelector('h3')?.textContent).toBe('Hamlet'))
+  expect(canvas.querySelector('[data-puck-component="poster"]')?.textContent).toContain('Hamlet')
+  expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/rows'))![1].body))).toMatchObject({
+    as: 'editor', contentLocale: 'en',
+  })
+  expect(JSON.stringify(getPuck().appState.data)).not.toContain('Hamlet')
+  select('one')
+  const field = () => document.querySelector<HTMLSelectElement>('select[aria-label="+ Insert field"]')
+  await vi.waitFor(() => expect(field()?.textContent).toContain('Title'))
+  act(() => {
+    field()!.value = 'show.title'
+    field()!.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props.text).toBe('{show.title}{show.title}'))
+  select('picture')
+  const photo = () => document.querySelector<HTMLOptionElement>('option[value="show.image"]')?.closest('select')
+  await vi.waitFor(() => expect(photo()?.textContent).toContain('Choose a fixed image'))
+  act(() => {
+    photo()!.value = 'show.image'
+    photo()!.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props.image).toEqual({ collectionField: 'show.image' }))
+  expect(canvas.querySelector('[data-puck-component="picture"] img')?.getAttribute('src')).toBe('/stage.png')
+}, 30000)

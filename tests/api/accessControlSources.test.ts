@@ -38,6 +38,7 @@ const GUARDED_FILES = [
   'ai/plugins/promptApiRoutes.ts',
   'ai/tools/index.ts',
   'views/PuckEditorView.tsx',
+  'collection-data/query.ts',
 ]
 
 /**
@@ -136,7 +137,7 @@ describe('access-control invariant across all request-facing sources', () => {
     // found the fourth route factory (ai/plugins/promptApiRoutes.ts) and the
     // AI tool reads, neither of which any advisory named.
     const discovered: string[] = []
-    for (const dir of ['api', 'endpoints', 'ai', 'plugin', 'views']) {
+    for (const dir of ['api', 'endpoints', 'ai', 'plugin', 'views', 'collection-data']) {
       const walk = (rel: string) => {
         for (const entry of readdirSync(join(SRC, rel), { withFileTypes: true })) {
           const next = `${rel}/${entry.name}`

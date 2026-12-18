@@ -4,6 +4,7 @@
  * Content card with image, heading, and text.
  */
 
+import { cardBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   shadowField,
@@ -80,6 +81,7 @@ const defaultProps: CardProps = {
 }
 
 export const CardConfig: ComponentConfig = {
+  collectionBindings: cardBindings,
   label: 'Card',
   fields: {
     _reset: createResetField({ defaultProps }),

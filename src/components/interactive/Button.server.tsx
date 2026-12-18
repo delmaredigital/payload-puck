@@ -6,6 +6,7 @@
  * Safe for use in server components.
  */
 
+import { buttonBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   cn,
@@ -73,6 +74,7 @@ const defaultProps: ButtonProps = {
 }
 
 export const ButtonConfig: ComponentConfig<ButtonProps> = {
+  collectionBindings: buttonBindings,
   label: 'Button',
   defaultProps,
   render: ({ text, link, variant, size, openInNewTab, alignment, margin, customBackgroundColor, customTextColor, customBorder, transform, animation, customPadding }) => {

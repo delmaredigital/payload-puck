@@ -6,6 +6,7 @@
  */
 
 import type React from 'react'
+import { textBindings } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   textSizeMap,
@@ -46,6 +47,7 @@ const defaultProps: TextProps = {
 }
 
 export const TextConfig: ComponentConfig<TextProps> = {
+  collectionBindings: textBindings,
   label: 'Text',
   defaultProps,
   render: ({ content, size, alignment, textColor, dimensions, animation, margin, customPadding }) => {

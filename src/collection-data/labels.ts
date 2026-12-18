@@ -1,0 +1,94 @@
+/** Every word the collection lists show in the editor. English by default; override any of them. */
+export interface CollectionLabels {
+  category: string
+  list: string
+  source: string
+  chooseSource: string
+  preset: string
+  /**
+   * The built-in presets, plus any of a source's own by name, which otherwise
+   * show the preset's `label`.
+   */
+  presets: Record<'all', string> & { [name: string]: string | undefined }
+  limit: string
+  order: string
+  orderDefault: string
+  /**
+   * The two directions of a sort field, by its type. `{field}` is replaced by
+   * the field's label. Text (and choices) A–Z, dates earliest or latest first,
+   * numbers lowest or highest first.
+   */
+  orderAsc: string
+  orderDesc: string
+  orderEarliest: string
+  orderLatest: string
+  orderLowest: string
+  orderHighest: string
+  /** Added to a field's label in the Insert field list. */
+  variants: { weekday: string; day: string; time: string; alt: string; url: string }
+  emptyText: string
+  fromRecord: string
+  fixedImage: string
+  nested: string
+  /** The button under a text field of a block inside a list. */
+  insertField: string
+  /** `{count}` is replaced by the number. */
+  records: string
+  oneRecord: string
+  loading: string
+  loadFailed: string
+}
+
+export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
+  category: 'Collections',
+  list: 'Collection List',
+  source: 'Source',
+  chooseSource: 'Choose a source',
+  preset: 'Records',
+  presets: { all: 'All' },
+  limit: 'Maximum',
+  order: 'Order',
+  orderDefault: 'Automatic',
+  orderAsc: '{field}, A–Z',
+  orderDesc: '{field}, Z–A',
+  orderEarliest: '{field}, earliest first',
+  orderLatest: '{field}, latest first',
+  orderLowest: '{field}, lowest first',
+  orderHighest: '{field}, highest first',
+  variants: { weekday: 'with weekday', day: 'date only', time: 'time only', alt: 'alt text', url: 'Link' },
+  emptyText: 'Text when there are none',
+  fromRecord: 'From record',
+  fixedImage: 'Choose a fixed image',
+  nested: 'Move this list outside the other collection list.',
+  insertField: '+ Insert field',
+  records: '{count} records',
+  oneRecord: '1 record',
+  loading: 'Loading…',
+  loadFailed: 'Could not load the records',
+}
+
+export type CollectionLabelOverrides = Partial<Omit<CollectionLabels, 'presets' | 'variants'>> & {
+  presets?: Partial<CollectionLabels['presets']>
+  variants?: Partial<CollectionLabels['variants']>
+}
+
+/** The two order options of a sort field, ascending first, worded for its type. */
+export function orderOptions(labels: CollectionLabels, field: { value: string; label: string; kind?: string }): { label: string; value: string }[] {
+  const [up, down] =
+    field.kind === 'date' ? [labels.orderEarliest, labels.orderLatest]
+    : field.kind === 'number' ? [labels.orderLowest, labels.orderHighest]
+    : [labels.orderAsc, labels.orderDesc]
+  return [
+    { label: up.replace('{field}', field.label), value: `asc:${field.value}` },
+    { label: down.replace('{field}', field.label), value: `desc:${field.value}` },
+  ]
+}
+
+export function mergeCollectionLabels(overrides: CollectionLabelOverrides = {}): CollectionLabels {
+  return {
+    ...DEFAULT_COLLECTION_LABELS,
+    ...overrides,
+    presets: { ...DEFAULT_COLLECTION_LABELS.presets, ...overrides.presets },
+    variants: { ...DEFAULT_COLLECTION_LABELS.variants, ...overrides.variants },
+  }
+}
