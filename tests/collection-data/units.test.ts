@@ -81,6 +81,16 @@ describe('planning a page', () => {
     expect(json.match(/Data: A Musical/g)).toHaveLength(1)
   })
 
+  it('keeps an index for a child sample when the page budget clamps its limit', () => {
+    const child = list('child', { source: 'shows', limit: 70 })
+    const outer = list('parent', { source: 'stages', limit: 100, content: [
+      list('a', { source: 'artists', limit: 90 }), child,
+    ] })
+    const prepared = plan(outer)
+    expect(prepared.queries.map((q) => q.limit)).toEqual([100, 90, 10])
+    expect(prepared.indexFor(child.props, 0)).toBe(2)
+  })
+
   it('never substitutes inside rich text or an undeclared component', () => {
     const content = ['RichText', 'Other'].map((type) => ({ type, props: { id: type, content: '{show.title}' } }))
     const json = JSON.stringify(plan(list('a', { content })).expand([[row]]))

@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, createElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import type { ComponentConfig, Config, CustomField, Data, RichtextField } from '@puckeditor/core'
 import { createUsePuck, RichTextMenu } from '@puckeditor/core'
 import { RichTextEditorConfig } from '../components/typography/RichText.editor.js'
@@ -197,7 +197,8 @@ interface CanvasBatch {
   descriptions: Descriptions
   rows: CollectionRow[][]
 }
-const Outer = createContext<CanvasBatch | 'error' | 'deep' | null | undefined>(undefined)
+type ParentSample = CanvasBatch & { indexFor: ReturnType<typeof planCollectionData>['indexFor'] }
+const Outer = createContext<ParentSample | 'error' | 'deep' | null | undefined>(undefined)
 
 export function useParentSource() {
   return usePuck((state) => {
@@ -219,14 +220,15 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
   const { labels } = options
   const id = String(props.id)
   // Only changes to the descriptors should trigger a request while typing.
-  const descriptors = usePuck((state) => {
-    if (outer !== undefined || !source || !state.getSelectorForId(id)) return ''
-    const item = state.getItemById(id)
-    if (!item) return ''
+  const item = usePuck((state) => outer === undefined && source && state.getSelectorForId(id)
+    ? state.getItemById(id) : undefined)
+  const config = usePuck((state) => state.config)
+  const plan = useMemo(() => {
+    if (!item) return
     const data: Data = { root: {}, content: [item] }
-    const { queries } = planCollectionData(data, state.config)
-    return JSON.stringify(queries.length ? queries : [query])
-  })
+    return planCollectionData(data, config)
+  }, [item, config])
+  const descriptors = plan ? JSON.stringify(plan.queries.length ? plan.queries : [query]) : ''
   const [batch, setBatch] = useState<CanvasBatch | 'error' | null>(null)
   useEffect(() => {
     setBatch(null)
@@ -250,8 +252,7 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
   if (source && current && current !== 'error') {
     const { rows, queries, descriptions } = current
     const description = descriptions[source]
-    const index = outer ? queries.findIndex((q) => q.parent === 0 && q.source === source &&
-      q.preset === query.preset && q.limit === query.limit && q.order === query.order) : 0
+    const index = outer && outer !== 'error' ? outer.indexFor(props, 0) ?? -1 : 0
     const records = outer ? rows[index]?.filter((r) => r.parentId === rows[0]?.[0]?.id) ?? [] : rows[0]
     if (outer && description?.parentSource !== queries[0].source) caption = labels.nested
     else {
@@ -260,9 +261,11 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
         (records.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(records.length)))
     }
   }
+  const parentSample = plan && batch && batch !== 'error' ? { ...batch, indexFor: plan.indexFor }
+    : batch === 'error' ? 'error' : null
   return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
     <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
-    <Outer.Provider value={outer === undefined ? batch : 'deep'}>
+    <Outer.Provider value={outer === undefined ? parentSample : 'deep'}>
       <Sample.Provider value={sample ?? null}>
         <CollectionSample.Provider value={sample?.values ?? null}>{children}</CollectionSample.Provider>
       </Sample.Provider>

@@ -108,9 +108,10 @@ function walk(value: unknown, onList: Visit, config: Config, row?: CollectionRow
 
 export function planCollectionData<T extends Data>(data: T, config: Config) {
   const queries: CollectionQuery[] = []
-  const component = config.components.CollectionList
-  if (!component || !(listBlock in component)) return { queries, expand: (_results: CollectionRow[][]) => data }
   const indices = new Map<string, number>()
+  const indexFor = (props: Props, parent?: number) => indices.get(JSON.stringify({ ...listQuery(props), parent }))
+  const component = config.components.CollectionList
+  if (!component || !(listBlock in component)) return { queries, indexFor, expand: (_results: CollectionRow[][]) => data }
   let remaining = MAX_ROWS
   const describe = (list: List, parent?: number) => ({ ...listQuery(list.props), parent })
   const collect = (list: List, parent?: number): List => {
@@ -134,12 +135,12 @@ export function planCollectionData<T extends Data>(data: T, config: Config) {
   walk(data, collect, config)
 
   return {
-    queries,
+    queries, indexFor,
     expand(results: CollectionRow[][]): T {
       let budget = MAX_COPY_SIZE
       let copies = MAX_ROWS
       function fill(list: List, parent?: number, parentId?: string): List {
-        const index = indices.get(JSON.stringify(describe(list, parent)))
+        const index = indexFor(list.props, parent)
         const template = Array.isArray(list.props.content) ? list.props.content : []
         const rows: { content: unknown }[] = []
         if (index !== undefined && template.length) {
