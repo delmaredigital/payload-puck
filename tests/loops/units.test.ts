@@ -40,6 +40,28 @@ describe('fillPlaceholders', () => {
     expect(fillPlaceholders('<a href="{show.b}">x</a>', 'show', { 'show.b': '&#106;avascript:x' })).toBe('<a href="&amp;#106;avascript:x">x</a>')
     // Safe links, and text that only mentions a scheme, stay.
     expect(fillPlaceholders('<a href="/shows/{show.title}" data-x="javascript:">{show.url}</a>', 'show', { ...values, 'show.title': 'hamlet' })).toBe('<a href="/shows/hamlet" data-x="javascript:">javascript:alert(1)</a>')
+    // Browsers also take a / before an attribute name.
+    expect(fillPlaceholders('<a/href="{show.url}">x</a>', 'show', values)).toBe('<a/href="">x</a>')
+  })
+
+  it('writes a value for where it sits in markup', () => {
+    const attack = { 'show.x': 'x onmouseover=alert(1)', 'show.code': '"; alert(1); "', 'show.title': 'Tom & <Jerry>' }
+    // Quoted attributes: escaped, as in text.
+    expect(fillPlaceholders('<img alt="{show.title}" title=\'{show.title}\'>', 'show', attack)).toBe('<img alt="Tom &amp; &lt;Jerry&gt;" title=\'Tom &amp; &lt;Jerry&gt;\'>')
+    // Unquoted: a space would start an attribute of the value's own.
+    expect(fillPlaceholders('<a title={show.x}>t</a>', 'show', attack)).toBe('<a title=x&#32;onmouseover&#61;alert(1)>t</a>')
+    expect(fillPlaceholders('<a title = {show.x}>t</a>', 'show', attack)).toBe('<a title = x&#32;onmouseover&#61;alert(1)>t</a>')
+    // Where attribute names go, in event handlers, srcdoc, script and style: nothing.
+    expect(fillPlaceholders('<a {show.x}>t</a>', 'show', attack)).toBe('<a >t</a>')
+    expect(fillPlaceholders('<b onclick="go(\'{show.code}\')" ONMOUSEOVER={show.code}>t</b>', 'show', attack)).toBe('<b onclick="go(\'\')" ONMOUSEOVER=>t</b>')
+    expect(fillPlaceholders('<iframe srcdoc="{show.title}"></iframe>', 'show', attack)).toBe('<iframe srcdoc=""></iframe>')
+    expect(fillPlaceholders('<script>var t = "{show.code}"</script><style>a{content:"{show.code}"}</style><p>{show.title}</p>', 'show', attack)).toBe(
+      '<script>var t = ""</script><style>a{content:""}</style><p>Tom &amp; &lt;Jerry&gt;</p>',
+    )
+    // A > inside a quoted value does not end the tag.
+    expect(fillPlaceholders('<a title="a>b" onclick="{show.code}">t</a>', 'show', attack)).toBe('<a title="a>b" onclick="">t</a>')
+    // A comment is text.
+    expect(fillPlaceholders('<!-- {show.title} --><p>x</p>', 'show', attack)).toBe('<!-- Tom &amp; &lt;Jerry&gt; --><p>x</p>')
   })
 })
 
