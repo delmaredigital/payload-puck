@@ -168,8 +168,7 @@ it('shares one canvas sample between the parent and its nested list and offers o
   await vi.waitFor(() => expect(document.querySelector('select[aria-label="Source"]')?.textContent).toContain('Shows'))
   expect(document.querySelector('select[aria-label="Source"]')?.textContent).not.toContain('Stages')
   expect(document.body.textContent).toContain('Records per click')
-  // A pre-inline template has no layout or separator in its stored props.
-  await vi.waitFor(() => expect(getPuck().selectedItem?.props).toMatchObject({ layout: 'blocks', separator: ' · ' }))
+  expect(getPuck().selectedItem?.props.layout).toBeUndefined()
 }, 30000)
 
 it('inserts inline fields from the list itself and shows the separator without a slot', async () => {
@@ -199,4 +198,30 @@ it('inserts inline fields from the list itself and shows the separator without a
   expect(calls).toHaveLength(1)
   expect(JSON.parse(calls[0]).queries[0].limit).toBe(113)
   expect(JSON.stringify(getPuck().appState.data)).not.toContain('Hamlet')
+}, 30000)
+
+it('shows Blocks on pre-inline lists without dirtying the page or calling onChange on open', async () => {
+  const sources = { shows: { label: 'Shows', presets: [], maxRecords: 12, placeholders: [] } }
+  vi.stubGlobal('fetch', async (url: string) => Response.json(
+    url.endsWith('/fields') ? { sources } : url.endsWith('/rows') ? { rows: [[]] } : { docs: [] },
+  ))
+  const changed = vi.fn()
+  const props = { id: 'old', source: 'shows', limit: 3, preset: 'all', order: 'default',
+    content: [{ type: 'Heading', props: { id: 'one', text: '{show.title}', level: 'h3' } }] }
+  await mount({ integrations: [collectionDataPuckEditor()], onChange: changed,
+    initialData: { root: { props: {} }, content: [{ type: 'CollectionList', props }] } })
+  select('old')
+  const option = (label: string) => [...document.querySelectorAll<HTMLInputElement>('input[type=radio]')]
+    .find((radio) => radio.closest('label')?.textContent === label)
+  await vi.waitFor(() => expect(option('Blocks')?.checked).toBe(true))
+  expect(changed).not.toHaveBeenCalled()
+  expect(getPuck().selectedItem?.props.layout).toBeUndefined()
+  expect(getPuck().selectedItem?.props.separator).toBeUndefined()
+  const leave = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(leave)
+  expect(leave.defaultPrevented).toBe(false)
+  act(() => option('Inline')!.click())
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props).toMatchObject({ layout: 'inline', separator: ' · ' }))
+  act(() => option('Blocks')!.click())
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props).toMatchObject({ layout: 'blocks', content: props.content }))
 }, 30000)

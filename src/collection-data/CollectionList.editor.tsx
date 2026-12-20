@@ -91,7 +91,8 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       {parent !== undefined && !choices.length && <span>{labels.nested}</span>}
     </label>
   }
-  const fields = (sources: Descriptions, slug: string, more = false, inline = false): Fields<CollectionListProps> => {
+  const fields = (sources: Descriptions, slug: string, more = false, layout?: string): Fields<CollectionListProps> => {
+    const inline = layout === 'inline'
     const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
     return {
       source: { type: 'custom', label: labels.source, render: SourceSelect },
@@ -107,7 +108,10 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
         ...(source?.sortable ?? []).flatMap((field) => orderOptions(labels, field)),
       ] },
       layout: { type: 'radio', label: labels.layout, options: [
-        { label: labels.blocks, value: 'blocks' }, { label: labels.inline, value: 'inline' },
+        // A missing layout is Blocks on older pages. Reflect its actual value
+        // so opening the sidebar never writes new props to the template.
+        { label: labels.blocks, value: layout === undefined ? undefined : 'blocks' },
+        { label: labels.inline, value: 'inline' },
       ] },
       itemText: { type: 'text', label: labels.itemText, visible: inline },
       itemLink: { type: 'text', label: labels.itemLink, visible: inline },
@@ -134,21 +138,18 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
     defaultProps: { ...CollectionList.defaultProps!, moreLabel: labels.showMore },
     fields: fields({}, ''),
     resolveFields: async ({ props }) => {
-      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes', props.layout === 'inline') }
-      catch { return { ...fields({}, ''), source: { type: 'select', label: labels.loadFailed, options: [] } } }
+      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes', props.layout) }
+      catch { return { ...fields({}, '', props.showMore === 'yes', props.layout), source: { type: 'select', label: labels.loadFailed, options: [] } } }
     },
     resolveData: (data, { trigger, lastData }) => {
-      // Puck only applies defaultProps to newly inserted lists. Existing
-      // block templates should show the active layout and the real separator.
-      const props = data.props
-      const changedSource = trigger === 'replace' && lastData && lastData.props.source !== props.source
-      if (!changedSource && props.layout !== undefined && props.separator !== undefined) return data
-      return { props: {
-        ...props,
-        layout: props.layout ?? 'blocks',
-        separator: props.separator ?? inlineDefaults.separator,
-        ...(changedSource ? { preset: 'all', order: 'default' } : {}),
-      } }
+      if (trigger !== 'replace' || !lastData) return data
+      if (lastData.props.source !== data.props.source) {
+        return { props: { ...data.props, preset: 'all', order: 'default' } }
+      }
+      if (data.props.layout === 'inline' && lastData.props.layout !== 'inline' && data.props.separator === undefined) {
+        return { props: { ...data.props, separator: inlineDefaults.separator } }
+      }
+      return data
     },
     render: (props) => {
       const Content = props.content
