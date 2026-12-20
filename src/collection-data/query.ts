@@ -289,8 +289,9 @@ export function presetAndOrderProblems(payload: Payload, slug: string, source: C
     const { field, source: parent } = source.parent
     validate('parent', field, false)
     const relation = byName.get(field)
-    if (relation?.type !== 'relationship' || relation.hasMany || relation.relationTo !== parent) {
-      problems.push(`parent: "${field}" must be a single relationship to "${parent}"`)
+    // Single or hasMany: a record linked to several parents is listed under each of them.
+    if (relation?.type !== 'relationship' || relation.relationTo !== parent) {
+      problems.push(`parent: "${field}" must be a relationship to "${parent}"`)
     }
   }
   checkSort('source', source.sort)
@@ -521,20 +522,27 @@ export async function loadRows(
         group.push({ doc })
         continue
       }
+      // A hasMany relationship holds several parents: the record belongs under each of them.
       const value = (doc as Record<string, unknown>)[relation]
-      const id = isRecord(value) ? value.id : value
-      if (id == null || !parent.ids.includes(String(id))) continue
-      const parentId = String(id)
-      const count = counts.get(parentId) ?? 0
-      if (count >= limit) continue
-      counts.set(parentId, count + 1)
-      group.push({ doc, parentId })
+      const linked = new Set((Array.isArray(value) ? value : [value])
+        .map((item) => (isRecord(item) ? item.id : item))
+        .filter((id) => id != null)
+        .map(String))
+      for (const parentId of linked) {
+        // One record can fill several parents' lists: the rows, not the records read, stay within capacity.
+        if (group.length >= capacity) return
+        if (!parent.ids.includes(parentId)) continue
+        const count = counts.get(parentId) ?? 0
+        if (count >= limit) continue
+        counts.set(parentId, count + 1)
+        group.push({ doc, parentId })
+      }
     }
   }
   try {
     const result = await find(first)
     collect(result.docs)
-    if (parent && relation && result.hasNextPage && first < capacity) {
+    if (parent && relation && result.hasNextPage && first < capacity && group.length < capacity) {
       const missing = parent.ids.filter((id) => (counts.get(id) ?? 0) < limit)
       if (missing.length) {
         const rest = await find(Math.min(capacity - first, cap * missing.length), [

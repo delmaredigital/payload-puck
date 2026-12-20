@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Related lists** can link through a hasMany relationship as well as a single one. A record linked to several parents, such as a show playing on two stages, appears once under each parent the visitor may read. Read rules, drafts and per-parent limits apply as before, and the rows a child list returns stay within the same capacity. Polymorphic relationships are still refused. Nothing to change in your code.
+
 ## [0.13.2] - 2026-12-19
 
 ### Added

@@ -55,10 +55,10 @@ it('groups by parent in a single child read, limits each group and never queries
 
 it('refuses unauthorised relationships, undeclared sources and fields with read rules', () => {
   const invalid = { ...sources.shows, parent: { field: 'notes', source: 'stages' } }
-  expect(presetAndOrderProblems(fixture.payload, 'shows', invalid).join(' ')).toMatch(/read rule.*single relationship/)
+  expect(presetAndOrderProblems(fixture.payload, 'shows', invalid).join(' ')).toMatch(/read rule.*must be a relationship to "stages"/)
   expect(definitionProblems({ shows: invalid }).join(' ')).toMatch(/opted-in source/)
   const wrongTarget = { ...sources.shows, parent: { field: 'stage', source: 'members' } }
-  expect(presetAndOrderProblems(fixture.payload, 'shows', wrongTarget).join(' ')).toMatch(/single relationship/)
+  expect(presetAndOrderProblems(fixture.payload, 'shows', wrongTarget).join(' ')).toMatch(/must be a relationship to "members"/)
 })
 
 it('samples before limiting to one and leaves visit shuffling to the browser', async () => {

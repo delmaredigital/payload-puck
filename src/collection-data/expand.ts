@@ -183,10 +183,13 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
             const before = budget
             budget -= cost
             copies--
+            // A record linked to several parents is copied under each: its block ids carry the parent too.
+            // The parent id's length keeps "north" + "west-hamlet" apart from "north-west" + "hamlet".
+            const copy = parentId === undefined ? row : { ...row, id: `${parentId.length}-${parentId}-${row.id}` }
             const content = walk(template, (child) => {
               if (parent === undefined) return fill(child, index, row.id)
-              return { ...child, props: { id: String(child.props.id) + ':' + row.id, content: [], rows: [] } }
-            }, config, row)
+              return { ...child, props: { id: String(child.props.id) + ':' + copy.id, content: [], rows: [] } }
+            }, config, copy)
             // Child rows have already paid for their part of this copy.
             budget = Math.min(budget, before - JSON.stringify(content).length)
             if (budget < 0) {
