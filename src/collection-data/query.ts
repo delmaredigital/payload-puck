@@ -23,7 +23,9 @@ import {
   sourceToken,
   type PresetName,
   type CollectionPreset,
+  type CollectionDateFormat,
   type CollectionField,
+  type DateShape,
   type CollectionSource,
   type CollectionSources,
 } from './sources.js'
@@ -60,9 +62,43 @@ export interface LoadRowsOptions extends CollectionFormatOptions {
 
 const SUPPORTED = new Set(['text', 'textarea', 'email', 'number', 'checkbox', 'select', 'radio', 'date', 'upload', 'relationship'])
 
+/** What one line of an array field may hold. */
+const ITEMS = new Set(['text', 'textarea', 'email', 'number', 'select', 'radio', 'date'])
+
+const arrayItem = (field: FlattenedField, own?: CollectionField | true): FlattenedField | undefined =>
+  field.type === 'array' && own && own !== true ? field.flattenedFields.find(({ name }) => name === own.item) : undefined
+
+/** The spellings a date field offers, its plain placeholder first. */
+const dateShapes = (field: FlattenedField): DateShape[] => (hasTime(field) ? ['full', 'weekday', 'day', 'time'] : ['day', 'weekday'])
+
+function dateFormatProblem(field: FlattenedField, name: string, own: CollectionField): string | undefined {
+  if (!own.dateFormats) return undefined
+  const date = field.type === 'array' ? arrayItem(field, own) : field
+  if (date?.type !== 'date') return `field "${name}" has \`dateFormats\` but holds no date`
+  const shapes = field.type === 'array' ? dateShapes(date).slice(0, 1) : dateShapes(date)
+  for (const [shape, format] of Object.entries(own.dateFormats)) {
+    if (!shapes.includes(shape as DateShape)) return `field "${name}": \`dateFormats\` may only hold ${shapes.join(', ')}, not "${shape}"`
+    try {
+      formatDate(new Date(0), shape as DateShape, {}, format)
+    } catch (error) {
+      return `field "${name}": \`dateFormats.${shape}\`: ${(error as Error).message}`
+    }
+  }
+  return undefined
+}
+
 /** Why an opted-in field cannot be read, or `undefined` when it can. */
 export function fieldProblem(field: FlattenedField | undefined, name: string, own?: CollectionField | true): string | undefined {
   if (!field) return `field "${name}" does not exist`
+  const options = own && own !== true ? own : {}
+  if (options.item !== undefined && field.type !== 'array') return `field "${name}" has an \`item\` but is a ${field.type} field, not an array`
+  if (field.type === 'array') {
+    if (!options.item) return `field "${name}" is an array field, which needs an \`item\`: the subfield to show`
+    const item = arrayItem(field, own)
+    if (!item) return `field "${name}" has no subfield "${options.item}"`
+    if (!ITEMS.has(item.type)) return `field "${name}": subfield "${options.item}" is a ${item.type} field, which a list cannot show`
+    return dateFormatProblem(field, name, options)
+  }
   if (field.type === 'richText') {
     return own && own !== true && typeof own.html === 'function' ? undefined : `field "${name}" is a richText field, which needs an \`html\` converter`
   }
@@ -72,7 +108,7 @@ export function fieldProblem(field: FlattenedField | undefined, name: string, ow
   if ((field.type === 'upload' || field.type === 'relationship') && (many || typeof relationTo !== 'string')) {
     return `field "${name}" relates to more than one record, which a list cannot show yet`
   }
-  return undefined
+  return dateFormatProblem(field, name, options)
 }
 
 const labelText = (label: unknown, fallback: string): string => {
@@ -88,12 +124,6 @@ const labelText = (label: unknown, fallback: string): string => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
-/**
- * How a date is written: `full` with weekday and time, `weekday` without the
- * time, `day` with neither, `time` alone.
- */
-export type DateShape = 'full' | 'weekday' | 'day' | 'time'
-
 const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric' }
 const TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
 const SHAPES: Record<DateShape, Intl.DateTimeFormatOptions> = {
@@ -103,8 +133,14 @@ const SHAPES: Record<DateShape, Intl.DateTimeFormatOptions> = {
   time: TIME,
 }
 
-export function formatDate(date: Date, shape: DateShape, { locale = 'en-US', timeZone }: CollectionFormatOptions = {}): string {
-  return new Intl.DateTimeFormat(locale, { ...SHAPES[shape], ...(timeZone ? { timeZone } : {}) }).format(date)
+export function formatDate(
+  date: Date,
+  shape: DateShape,
+  { locale = 'en-US', timeZone }: CollectionFormatOptions = {},
+  format: CollectionDateFormat = SHAPES[shape],
+): string {
+  // The zone comes last: a format must not move a calendar date to another day.
+  return new Intl.DateTimeFormat(locale, { ...format, timeZone: timeZone || undefined }).format(date)
 }
 
 /** A date field whose picker sets the time as well as the day. */
@@ -134,10 +170,17 @@ function formatField(
   field: FlattenedField,
   value: unknown,
   { locale = 'en-US', timeZone, draft = false }: CollectionFormatOptions & { draft?: boolean },
+  own?: CollectionField | true,
 ): { text: string; extra?: Record<string, string> } {
   if (value === null || value === undefined || value === '') return { text: '' }
 
   switch (field.type) {
+    case 'array': {
+      const item = arrayItem(field, own)
+      if (!item || !Array.isArray(value)) return { text: '' }
+      const lines = value.map((entry) => isRecord(entry) ? formatField(payload, item, entry[item.name], { locale, timeZone, draft }, own).text : '')
+      return { text: lines.filter((line) => line.trim()).join('\n') }
+    }
     case 'number':
       return { text: Array.isArray(value) ? value.join(', ') : new Intl.NumberFormat(locale).format(Number(value)) }
     case 'checkbox':
@@ -155,7 +198,7 @@ function formatField(
       if (Number.isNaN(date.getTime())) return { text: '' }
       // Day-only values represent calendar dates, independent of the display zone.
       const zone = hasTime(field) ? timeZone : 'UTC'
-      const write = (shape: DateShape) => formatDate(date, shape, { locale, timeZone: zone })
+      const write = (shape: DateShape) => formatDate(date, shape, { locale, timeZone: zone }, own && own !== true ? own.dateFormats?.[shape] : undefined)
       if (!hasTime(field)) return { text: write('day'), extra: { weekday: write('weekday') } }
       return { text: write('full'), extra: { weekday: write('weekday'), day: write('day'), time: write('time') } }
     }
@@ -421,6 +464,7 @@ export async function loadRows(
   const linked = [...fields.values()].some((field) => field.type === 'upload' || field.type === 'relationship')
   const richText = [...fields].filter(([, field]) => field.type === 'richText').map(([name]) => name)
   for (const [name, field] of fields) {
+    // Arrays are read whole: a subfield's read rule may look at its siblings.
     if (field.type !== 'richText' || !linked) select[name] = true
     if ((field.type !== 'upload' && field.type !== 'relationship') || typeof field.relationTo !== 'string') continue
     const related = payload.collections[field.relationTo].config
@@ -506,7 +550,7 @@ export async function loadRows(
     const record = doc as Record<string, unknown>
     const values: Record<string, string> = {}
     for (const [name, field] of fields) {
-      const { text, extra } = formatField(payload, field, record[name], options)
+      const { text, extra } = formatField(payload, field, record[name], options, source.fields[name])
       values[`${token}.${name}`] = text
       for (const [key, value] of Object.entries(extra ?? {})) values[`${token}.${name}.${key}`] = value
     }

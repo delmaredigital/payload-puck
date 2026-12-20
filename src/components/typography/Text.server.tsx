@@ -26,6 +26,8 @@ import type { Alignment } from '../../fields/AlignmentField.js'
 
 export interface TextProps {
   content: string
+  /** `keep` shows the line breaks in `content`. */
+  lineBreaks?: 'ignore' | 'keep'
   size: string
   alignment: Alignment | null
   textColor: ColorValue | null
@@ -37,6 +39,7 @@ export interface TextProps {
 
 const defaultProps: TextProps = {
   content: 'Enter your text here...',
+  lineBreaks: 'ignore',
   size: 'base',
   alignment: null,
   textColor: null,
@@ -50,7 +53,7 @@ export const TextConfig: ComponentConfig<TextProps> = {
   collectionBindings: textBindings,
   label: 'Text',
   defaultProps,
-  render: ({ content, size, alignment, textColor, dimensions, animation, margin, customPadding }) => {
+  render: ({ content, lineBreaks, size, alignment, textColor, dimensions, animation, margin, customPadding }) => {
     const dimensionsStyles = dimensions ? dimensionsValueToCSS(dimensions) : undefined
 
     const style: React.CSSProperties = {
@@ -68,6 +71,10 @@ export const TextConfig: ComponentConfig<TextProps> = {
     const colorCSS = colorValueToCSS(textColor)
     if (colorCSS) {
       style.color = colorCSS
+    }
+
+    if (lineBreaks === 'keep') {
+      style.whiteSpace = 'pre-line'
     }
 
     const alignmentValue = alignment ?? 'left'

@@ -3,6 +3,8 @@ export { defineCollectionSources } from './sources.js'
 export type {
   CollectionSources,
   CollectionSource,
+  CollectionField,
+  CollectionDateFormat,
   CollectionPreset,
   CollectionOrder,
 } from './sources.js'

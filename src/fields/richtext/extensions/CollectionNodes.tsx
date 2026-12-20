@@ -50,7 +50,7 @@ function FieldView({ node }: NodeViewProps) {
   const field = String(node.attrs.field)
   const value = sample && Object.hasOwn(sample, field) ? sample[field] : ''
   return (
-    <NodeViewWrapper as="span" style={chip} data-collection-field={field}>
+    <NodeViewWrapper as="span" style={{ ...chip, whiteSpace: 'pre-line' }} data-collection-field={field}>
       {value || `{${field}}`}
     </NodeViewWrapper>
   )

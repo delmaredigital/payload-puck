@@ -29,6 +29,15 @@ export interface CollectionPreset {
   sort?: string
 }
 
+/**
+ * How a date is written: `full` with weekday and time, `weekday` without the
+ * time, `day` with neither, `time` alone.
+ */
+export type DateShape = 'full' | 'weekday' | 'day' | 'time'
+
+/** `Intl.DateTimeFormat` options. The plugin's `timeZone` decides the zone. */
+export type CollectionDateFormat = Omit<Intl.DateTimeFormatOptions, 'timeZone'>
+
 export interface CollectionField {
   /** Shown in the editor's placeholder list. Defaults to the field name. */
   label?: string
@@ -49,6 +58,22 @@ export interface CollectionField {
    * text anywhere.
    */
   html?: (context: CollectionHtmlContext) => string | Promise<string>
+  /**
+   * Required for an `array` field: the name of the one subfield to show, such
+   * as `'text'`. It sits directly in the array and is a text, textarea, email,
+   * number, select, radio or date field. The items become one text, one per
+   * line. Items that are empty or that the reader may not read are left out.
+   */
+  item?: string
+  /**
+   * For a date field: `Intl.DateTimeFormat` options by spelling, each in place
+   * of that spelling's defaults. `{ day: { day: '2-digit', month: 'long' } }`
+   * writes "06. Februar" in German. `{show.startsAt}` is `full` for a date with
+   * a time and `day` for one without; a date without a time also has
+   * `weekday`, one with a time also `weekday`, `day` and `time`. An array of
+   * dates has the first only.
+   */
+  dateFormats?: Partial<Record<DateShape, CollectionDateFormat>>
 }
 
 export interface CollectionHtmlContext {
@@ -90,7 +115,7 @@ export interface CollectionSource {
    * text, textarea, email, number, checkbox, select, radio, date, upload
    * (gives the file's URL, and `.alt` its alt text) and a single
    * relationship (gives the related record's `useAsTitle` value), and
-   * richText with an `html` converter.
+   * richText with an `html` converter, and array with an `item` subfield.
    *
    * A date gives `{show.startsAt}` (with weekday and time when its picker sets
    * a time, otherwise the day), `.weekday` (with weekday, no time), and for a

@@ -4,7 +4,8 @@
  *
  * Only the two elements the editor's record nodes write are filled, found by
  * their attribute, never by looking for placeholder text in the markup:
- * `span[data-collection-field]` takes the field's value as escaped text, and
+ * `span[data-collection-field]` takes the field's value as escaped text, its
+ * line breaks as `<br>`, and
  * `div[data-collection-html]` takes the field's whole rich text, sanitized.
  * Everything else is sanitized like any stored rich text.
  */
@@ -45,7 +46,7 @@ export function fillBudget() {
     spend,
     inline(raw: string) {
       if (!remaining) return ''
-      return spend(raw.length > remaining ? raw : escapeHtmlText(raw))
+      return spend(raw.length > remaining ? raw : escapeHtmlText(raw).replace(/\r?\n/g, '<br>'))
     },
     block(key: string, raw: string) {
       if (!remaining) return ''
