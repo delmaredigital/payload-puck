@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-19
+
+### Added
+
+- **[Collection List](https://plugins.delmaredigital.com/docs/puck/guides/collection-data)** can display records inline with optional links, a separator and text before and after the list. Switching layouts preserves the block template.
+- Developers can raise the 100-record ceiling for archives with `limits.perList` and the source's `maxRecords`. Page and size limits scale with the list limit and can be set separately.
+- A source can display one subfield of a Payload array with `item`. Choose **Line Breaks → Keep** in Text to show each value on its own line. Inline record fields in Rich Text now preserve line breaks.
+- Date fields accept `dateFormats` to customize each variant with `Intl.DateTimeFormat` options.
+
+### Fixed
+
+- Built-in Image and Card blocks inside lists use native lazy loading so browsers can defer images hidden by **Show more**. Standalone images keep their existing behavior.
+
+Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for testing the integration on a copy of a live site and [sharing these examples](https://github.com/delmaredigital/payload-puck/pull/78#issuecomment-7868176598).
+
 ## [0.13.1] - 2026-12-18
 
 ### Added
