@@ -223,6 +223,7 @@
   "homepage": "https://plugins.delmaredigital.com/puck",
   "pnpm": {
     "overrides": {
+      "@esbuild-kit/core-utils>esbuild": "^0.25.12",
       "brace-expansion@1": "^1.1.16",
       "brace-expansion@2": "^2.1.2",
       "cross-spawn@7": "^7.1.2",
