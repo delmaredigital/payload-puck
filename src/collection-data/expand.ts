@@ -4,7 +4,7 @@ import { listBlock } from './CollectionList.js'
 import { warnOnce } from '../config/merge.js'
 import { isSafeUrl } from '../sanitize/values.js'
 import { isBlockHidden } from '../visibility/core.js'
-import { DEFAULT_LIMIT, HARD_MAX_RECORDS, MAX_QUERIES, MAX_ROWS } from './limits.js'
+import { DEFAULT_LIMIT, DEFAULT_LIMITS, MAX_QUERIES } from './limits.js'
 import type { CollectionBindings } from '../config/bindings.js'
 import { COLLECTION_FIELD_KEY } from '../fields/richtext/extensions/collectionKeys.js'
 import { fillBudget, fillRichText, hasRecordNodes } from './richText.js'
@@ -24,20 +24,17 @@ export interface CollectionQuery {
   parent?: number
 }
 
-// Count template copies as well as query results. Many lists can share one query.
-const MAX_COPY_SIZE = 1_000_000
-
 type Props = Record<string, unknown>
 const record = (v: unknown): v is Props => !!v && typeof v === 'object' && !Array.isArray(v)
 const nonempty = (v: unknown, fallback: string) => typeof v === 'string' && v ? v : fallback
 
-export function listQuery(props: Props): CollectionQuery {
+export function listQuery(props: Props, limits = DEFAULT_LIMITS): CollectionQuery {
   const limit = typeof props.limit === 'number' ? Math.floor(props.limit) : 0
   return {
     source: nonempty(props.source, ''),
     preset: nonempty(props.preset, 'all'),
     order: nonempty(props.order, 'default'),
-    limit: limit > 0 ? Math.min(limit, HARD_MAX_RECORDS) : DEFAULT_LIMIT,
+    limit: Math.min(limit > 0 ? limit : DEFAULT_LIMIT, limits.perList),
   }
 }
 
@@ -106,14 +103,14 @@ function walk(value: unknown, onList: Visit, config: Config, row?: CollectionRow
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v, onList, config, row, budget)]))
 }
 
-export function planCollectionData<T extends Data>(data: T, config: Config) {
+export function planCollectionData<T extends Data>(data: T, config: Config, limits = DEFAULT_LIMITS) {
   const queries: CollectionQuery[] = []
   const indices = new Map<string, number>()
-  const indexFor = (props: Props, parent?: number) => indices.get(JSON.stringify({ ...listQuery(props), parent }))
+  const indexFor = (props: Props, parent?: number) => indices.get(JSON.stringify({ ...listQuery(props, limits), parent }))
   const component = config.components.CollectionList
   if (!component || !(listBlock in component)) return { queries, indexFor, expand: (_results: CollectionRow[][]) => data }
-  let remaining = MAX_ROWS
-  const describe = (list: List, parent?: number) => ({ ...listQuery(list.props), parent })
+  let remaining = limits.perPage
+  const describe = (list: List, parent?: number) => ({ ...listQuery(list.props, limits), parent })
   const collect = (list: List, parent?: number): List => {
     const query = describe(list, parent)
     const key = JSON.stringify(query)
@@ -137,8 +134,9 @@ export function planCollectionData<T extends Data>(data: T, config: Config) {
   return {
     queries, indexFor,
     expand(results: CollectionRow[][]): T {
-      let budget = MAX_COPY_SIZE
-      let copies = MAX_ROWS
+      // Count copies as well as query results. Many lists can share one query.
+      let budget = limits.expandedCharacters
+      let copies = limits.perPage
       function fill(list: List, parent?: number, parentId?: string): List {
         const index = indexFor(list.props, parent)
         const template = Array.isArray(list.props.content) ? list.props.content : []

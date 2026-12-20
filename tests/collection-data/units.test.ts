@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { baseConfig, extendConfig } from '../../src/config/index.js'
 import { editorConfig } from '../../src/config/config.editor.js'
-import { MAX_QUERIES, MAX_ROWS } from '../../src/collection-data/limits.js'
+import { collectionLimits, MAX_QUERIES, MAX_ROWS } from '../../src/collection-data/limits.js'
 import { bindProps, listQuery, planCollectionData } from '../../src/collection-data/expand.js'
 import { buttonBindings, cardBindings, imageBindings } from '../../src/config/bindings.js'
 import { clampLimit, definitionProblems } from '../../src/collection-data/sources.js'
@@ -110,7 +110,19 @@ describe('planning a page', () => {
 })
 
 describe('source limits and labels', () => {
-  it('applies a hard limit even when the site config asks for more', () => {
+  it('requires positive site limits, preserves the copy budget and permits larger pages', () => {
+    expect(collectionLimits({ perList: 500 }).perPage).toBe(500)
+    for (const settings of [{ perList: Infinity }, { perList: 1.5 }, { perPage: 99 }, { expandedCharacters: 0 }]) {
+      expect(() => collectionLimits(settings)).toThrow(RangeError)
+    }
+    const data = { root: {}, content: [list('limited')] } as Data
+    const small = collectionLimits({ perList: 2, expandedCharacters: 5 })
+    const prepared = planCollectionData(data, config, small)
+    expect(prepared.queries[0].limit).toBe(2)
+    expect(prepared.expand([[row]]).content[0].props.rows).toEqual([])
+  })
+
+  it('applies the default limit even when the source asks for more', () => {
     expect(clampLimit(50, { fields: { title: true }, maxRecords: 10 })).toBe(10)
     expect(clampLimit(500, { fields: { title: true }, maxRecords: 500 })).toBe(100)
     expect(listQuery({ limit: -1 }).limit).toBe(6)

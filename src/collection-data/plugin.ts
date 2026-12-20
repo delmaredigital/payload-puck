@@ -1,4 +1,4 @@
-import { MAX_QUERIES, HARD_MAX_RECORDS } from './limits.js'
+import { collectionLimits, MAX_QUERIES, type CollectionDataLimits } from './limits.js'
 import type { CollectionQuery } from './expand.js'
 import type { Config, Endpoint, Payload, PayloadRequest, Plugin } from 'payload'
 import { definitionProblems, type CollectionSources } from './sources.js'
@@ -7,11 +7,13 @@ import { withinBudget, describeCollectionSources, loadBatch, presetAndOrderProbl
 export interface CollectionDataPluginOptions extends CollectionFormatOptions {
   /** What lists may read. Nothing else is offered. */
   sources: CollectionSources
+  limits?: CollectionDataLimits
   /** Mount the editor's endpoints. Default `true`. */
   endpoint?: boolean
 }
 
 interface StoredCollectionDataConfig extends CollectionFormatOptions {
+  limits: ReturnType<typeof collectionLimits>
   sources: CollectionSources
 }
 
@@ -48,17 +50,16 @@ function fieldsEndpoint(): Endpoint {
     handler: async (req) => {
       const denied = await checkEditor(req)
       if (denied) return denied
-      const { sources } = readCollectionDataConfig(req.payload)
-      return Response.json({ sources: describeCollectionSources(req.payload, sources) }, { headers: NO_STORE })
+      const { sources, limits } = readCollectionDataConfig(req.payload)
+      return Response.json({ sources: describeCollectionSources(req.payload, sources, limits), limits }, { headers: NO_STORE })
     },
   }
 }
 
-function validQueries(queries: unknown): queries is CollectionQuery[] {
+function validQueries(queries: unknown, limits: StoredCollectionDataConfig['limits']): queries is CollectionQuery[] {
   return Array.isArray(queries) && queries.length <= MAX_QUERIES && queries.every((q) =>
-    q && [q.source, q.preset, q.order].every((v) => typeof v === 'string' && v.length > 0 && v.length <= 256) &&
-    Number.isInteger(q.limit) && q.limit > 0 && q.limit <= HARD_MAX_RECORDS
-  ) && withinBudget(queries)
+    q && [q.source, q.preset, q.order].every((v) => typeof v === 'string' && v.length > 0 && v.length <= 256)
+  ) && withinBudget(queries, limits)
 }
 
 function rowsEndpoint(): Endpoint {
@@ -69,7 +70,8 @@ function rowsEndpoint(): Endpoint {
       const denied = await checkEditor(req)
       if (denied) return denied
       const body = await req.json?.().catch(() => null)
-      if (!body || !validQueries(body.queries) || !['editor', 'visitor'].includes(body.as)) {
+      const config = readCollectionDataConfig(req.payload)
+      if (!body || !validQueries(body.queries, config.limits) || !['editor', 'visitor'].includes(body.as)) {
         return error(400, 'Invalid collection queries')
       }
       const { localization } = req.payload.config
@@ -78,7 +80,7 @@ function rowsEndpoint(): Endpoint {
         return error(400, 'Unknown content locale')
       }
       const rows = await loadBatch(body.queries, {
-        ...readCollectionDataConfig(req.payload),
+        ...config,
         payload: req.payload,
         contentLocale,
         user: body.as === 'editor' ? req.user : null,
@@ -91,12 +93,13 @@ function rowsEndpoint(): Endpoint {
 
 /** Lets lists read the collections and fields in `sources`, and nothing else. */
 export function createCollectionDataPlugin(options: CollectionDataPluginOptions): Plugin {
-  const { sources, endpoint = true, ...format } = options
+  const { sources, endpoint = true, limits: overrides, ...format } = options
+  const limits = collectionLimits(overrides)
   const problems = definitionProblems(sources)
   if (problems.length) throw new Error(`[payload-puck] collection-data:\n- ${problems.join('\n- ')}`)
 
   return (incoming: Config): Config => {
-    const stored: StoredCollectionDataConfig = { sources, ...format }
+    const stored: StoredCollectionDataConfig = { sources, limits, ...format }
     const previousOnInit = incoming.onInit
     return {
       ...incoming,

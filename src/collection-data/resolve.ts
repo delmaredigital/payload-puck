@@ -22,7 +22,7 @@ export async function resolveCollectionData<T extends Data>(data: T, options: Re
   const { payload, config, contentLocale, preview, now = new Date() } = options
   if (preview && !preview.user) throw new Error('Collection previews require a signed-in user.')
   const { sources, ...format } = readCollectionDataConfig(payload)
-  const plan = planCollectionData(data, config)
+  const plan = planCollectionData(data, config, format.limits)
   if (!preview && options.onDependencies) {
     const slugs = new Set<string>()
     for (const slug of new Set(plan.queries.map(({ source }) => source))) {

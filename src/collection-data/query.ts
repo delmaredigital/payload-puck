@@ -11,7 +11,7 @@
 
 import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type Payload, type TypedUser, type Where } from 'payload'
 import { SAMPLE, shuffled } from './ordering.js'
-import { HARD_MAX_RECORDS, MAX_QUERIES, MAX_ROWS } from './limits.js'
+import { DEFAULT_LIMITS, MAX_QUERIES } from './limits.js'
 import type { CollectionQuery, CollectionRow } from './expand.js'
 import {
   clampLimit,
@@ -40,6 +40,7 @@ export interface CollectionFormatOptions {
 }
 
 export interface LoadRowsOptions extends CollectionFormatOptions {
+  limits?: typeof DEFAULT_LIMITS
   payload: Payload
   sources: CollectionSources
   source: string
@@ -100,6 +101,7 @@ export function fieldProblem(field: FlattenedField | undefined, name: string, ow
     return dateFormatProblem(field, name, options)
   }
   if (field.type === 'richText') {
+    if (options.dateFormats) return dateFormatProblem(field, name, options)
     return own && own !== true && typeof own.html === 'function' ? undefined : `field "${name}" is a richText field, which needs an \`html\` converter`
   }
   if (!SUPPORTED.has(field.type)) return `field "${name}" is a ${field.type} field, which a list cannot show`
@@ -373,7 +375,7 @@ const fieldLabel = (source: CollectionSource, name: string, field: FlattenedFiel
 }
 
 /** Every source with its placeholders, date spellings included, read from the Payload config. */
-export function describeCollectionSources(payload: Payload, sources: CollectionSources): Record<string, CollectionSourceDescription> {
+export function describeCollectionSources(payload: Payload, sources: CollectionSources, limits = DEFAULT_LIMITS): Record<string, CollectionSourceDescription> {
   return Object.fromEntries(
     Object.entries(sources).map(([slug, source]) => {
       const token = sourceToken(slug, source)
@@ -398,7 +400,7 @@ export function describeCollectionSources(payload: Payload, sources: CollectionS
       const presets = sourcePresets(source).map((value) => ({
         value, label: ownPreset(source, value)?.label ?? (value === 'all' ? 'All' : value),
       }))
-      return [slug, { token, label: source.label ?? slug, maxRecords: sourceCap(source), parentSource: source.parent?.source, presets, placeholders, orders, sortable }]
+      return [slug, { token, label: source.label ?? slug, maxRecords: sourceCap(source, limits.perList), parentSource: source.parent?.source, presets, placeholders, orders, sortable }]
     }),
   )
 }
@@ -436,7 +438,8 @@ export async function loadRows(
 
   const relation = parent && source.parent?.source === parent.source ? source.parent.field : undefined
   if (parent && (!relation || !parent.ids.length)) return []
-  const limit = clampLimit(options.limit, source)
+  const { perList } = options.limits ?? DEFAULT_LIMITS
+  const limit = clampLimit(options.limit, source, perList)
   const sample = options.order === SAMPLE
   const fields = sourceFields(payload, slug, source)
   const token = sourceToken(slug, source)
@@ -487,8 +490,8 @@ export async function loadRows(
     projection.id = true
   }
 
-  const capacity = Math.min(pool ?? HARD_MAX_RECORDS, HARD_MAX_RECORDS)
-  const cap = sourceCap(source)
+  const capacity = Math.min(pool ?? perList, perList)
+  const cap = sourceCap(source, perList)
   // Each parent can display up to the source cap. Reserve unused capacity for
   // one extra batch in case the first parents dominate the sorted result.
   const first = parent
@@ -583,10 +586,15 @@ export async function loadRows(
   return rows
 }
 
-export function withinBudget(queries: CollectionQuery[]): boolean {
-  return queries.length <= MAX_QUERIES && queries.every(({ parent }, i) => parent === undefined ||
-    (Number.isInteger(parent) && parent >= 0 && parent < i && queries[parent].parent === undefined)
-  ) && queries.reduce((sum, q) => sum + q.limit, 0) <= MAX_ROWS
+export function withinBudget(queries: CollectionQuery[], limits = DEFAULT_LIMITS): boolean {
+  if (queries.length > MAX_QUERIES) return false
+  let remaining = limits.perPage
+  return queries.every(({ parent, limit }, i) => {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > limits.perList || limit > remaining) return false
+    remaining -= limit
+    return parent === undefined ||
+      (Number.isInteger(parent) && parent >= 0 && parent < i && queries[parent].parent === undefined)
+  })
 }
 
 /** Share reads for identical selections and use the same clock throughout the page. */
@@ -595,11 +603,12 @@ export async function loadBatch(
   options: Omit<LoadRowsOptions, 'source'>,
   mode: 'public' | 'preview',
 ) {
-  if (!withinBudget(queries)) throw new RangeError('Collection query budget exceeded.')
+  const limits = options.limits ?? DEFAULT_LIMITS
+  if (!withinBudget(queries, limits)) throw new RangeError('Collection query budget exceeded.')
   const now = options.now ?? new Date()
   // Reserve each ordinary selection first, then split unused capacity among
   // child and random pools. Total candidates read and returned stay bounded.
-  const spare = MAX_ROWS - queries.reduce((sum, q) => sum + q.limit, 0)
+  const spare = limits.perPage - queries.reduce((sum, q) => sum + q.limit, 0)
   const pools = queries.filter((q) => q.order === SAMPLE || q.parent !== undefined).length
   const extra = pools ? Math.floor(spare / pools) : 0
   const pending = new Map<string, Promise<CollectionRow[]>>()

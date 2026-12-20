@@ -8,7 +8,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { extendConfig, baseConfig } from '../../src/config/index.js'
-import type { Endpoint, PayloadRequest } from 'payload'
 import { editorConfig } from '../../src/config/config.editor.js'
 import { applyIntegrations, type PuckIntegration } from '../../src/config/merge.js'
 import { configureEditor, preparePreview, type EditorSetup, type PreviewConfig } from '../../src/editor/integration.js'
@@ -16,7 +15,7 @@ import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { resolveCollectionData } from '../../src/collection-data/index.js'
 import { PageRenderer } from '../../src/render/index.js'
-import { createFixture, NOW, pageWithList, type Fixture } from './fixture.js'
+import { createFixture, editorRequest, NOW, pageWithList, type Fixture } from './fixture.js'
 
 let fixture: Fixture
 
@@ -60,10 +59,7 @@ it('returns the same data from the route and the actual Preview batch handler fo
   const published = await resolveCollectionData(data, { payload, config: renderConfig, contentLocale: 'fr' })
   const integration = collectionDataPuckEditor() as PuckIntegration & EditorSetup
   const config: PreviewConfig = integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
-  const endpoint = (payload.config.endpoints as Endpoint[]).find(({ path }) => path === '/puck-collection-data/rows')!
-  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => endpoint.handler({
-    user: editor, payload, json: async () => JSON.parse(String(init.body)),
-  } as unknown as PayloadRequest))
+  vi.stubGlobal('fetch', editorRequest({ payload, editor }))
   try {
     const preview = await config[preparePreview]!.load(data, config, 'fr', new AbortController().signal)
     expect(JSON.stringify(preview)).toContain('Théâtre')

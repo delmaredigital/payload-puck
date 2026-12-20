@@ -11,15 +11,20 @@ import { overlayColors } from '../editor/overlayColors.js'
 import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
 import { bindProps, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
 import type { CollectionBindings } from '../config/bindings.js'
+import type { CollectionDataLimits } from './limits.js'
 import type { CollectionLabels } from './labels.js'
 import type { CollectionSourceDescription } from './query.js'
 
 export type Descriptions = Record<string, CollectionSourceDescription>
+export interface CollectionMetadata {
+  sources: Descriptions
+  limits?: Required<CollectionDataLimits>
+}
 export interface EditorOptions {
   url: string
   labels: CollectionLabels
   contentLocale?: string
-  describe: () => Promise<Descriptions>
+  describe: () => Promise<CollectionMetadata>
 }
 
 async function requestRows(options: EditorOptions, queries: CollectionQuery[], as: 'editor' | 'visitor', signal: AbortSignal, locale?: string) {
@@ -57,14 +62,18 @@ export function useSource(name: string, options: EditorOptions) {
 }
 
 export function useDescriptions(options: EditorOptions, enabled = true) {
-  const [sources, setSources] = useState<Descriptions>()
+  return useMetadata(options, enabled)?.sources
+}
+
+function useMetadata(options: EditorOptions, enabled: boolean) {
+  const [metadata, setMetadata] = useState<CollectionMetadata | null>()
   useEffect(() => {
     if (!enabled) return
     let active = true
-    options.describe().then((value) => { if (active) setSources(value) }, () => {})
+    options.describe().then((value) => { if (active) setMetadata(value) }, () => { if (active) setMetadata(null) })
     return () => { active = false }
   }, [enabled, options])
-  return sources
+  return metadata
 }
 
 export const selectStyle = {
@@ -160,6 +169,12 @@ function wrapComponent(component: ComponentConfig, options: EditorOptions): Comp
   return { ...component, fields, render }
 }
 
+// Pages without lists can preview without contacting the collection endpoints.
+function containsList(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  return ('type' in value && value.type === 'CollectionList') || Object.values(value).some(containsList)
+}
+
 export function setupCollections(config: Config, options: EditorOptions): PreviewConfig {
   const components = Object.fromEntries(Object.entries(config.components).map(([key, component]) =>
     [key, wrapComponent(component, options)]))
@@ -178,7 +193,10 @@ export function setupCollections(config: Config, options: EditorOptions): Previe
       loading: options.labels.loading,
       failure: options.labels.loadFailed,
       async load(data, composed, locale, signal) {
-        const plan = planCollectionData(data, composed)
+        if (!containsList(data)) return data
+        const { limits } = await options.describe()
+        signal.throwIfAborted()
+        const plan = planCollectionData(data, composed, limits)
         const rows = await requestRows(options, plan.queries, 'visitor', signal, locale)
         return plan.expand(rows)
       },
@@ -215,7 +233,8 @@ export function useParentSource() {
 export function ListCanvas({ props, children, options }: CanvasProps) {
   const locale = useContext(EditorLocale)
   const outer = useContext(Outer)
-  const query = listQuery(props)
+  const metadata = useMetadata(options, outer === undefined && !!props.source)
+  const query = listQuery(props, metadata?.limits)
   const { source } = query
   const { labels } = options
   const id = String(props.id)
@@ -224,30 +243,27 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     ? state.getItemById(id) : undefined)
   const config = usePuck((state) => state.config)
   const plan = useMemo(() => {
-    if (!item) return
+    if (!item || !metadata) return
     const data: Data = { root: {}, content: [item] }
-    return planCollectionData(data, config)
-  }, [item, config])
+    return planCollectionData(data, config, metadata.limits)
+  }, [item, config, metadata])
   const descriptors = plan ? JSON.stringify(plan.queries.length ? plan.queries : [query]) : ''
   const [batch, setBatch] = useState<CanvasBatch | 'error' | null>(null)
   useEffect(() => {
     setBatch(null)
-    if (!descriptors) return
+    if (!descriptors || !metadata) return
     const queries = JSON.parse(descriptors) as CollectionQuery[]
     const controller = new AbortController()
     const { signal } = controller
-    Promise.all([
-      options.describe(),
-      requestRows(options, queries, 'editor', signal, locale),
-    ]).then(([descriptions, rows]) => {
-      if (!signal.aborted) setBatch({ queries, rows, descriptions })
+    requestRows(options, queries, 'editor', signal, locale).then((rows) => {
+      if (!signal.aborted) setBatch({ queries, rows, descriptions: metadata.sources })
     }, () => { if (!signal.aborted) setBatch('error') })
     return () => controller.abort()
-  }, [options, descriptors, locale])
+  }, [options, descriptors, locale, metadata])
 
   if (outer === 'deep') return <p>{labels.nested}</p>
   const current = outer === undefined ? batch : outer
-  let caption = !source ? labels.chooseSource : current === 'error' ? labels.loadFailed : labels.loading
+  let caption = !source ? labels.chooseSource : metadata === null || current === 'error' ? labels.loadFailed : labels.loading
   let sample: CollectionRow | undefined
   if (source && current && current !== 'error') {
     const { rows, queries, descriptions } = current

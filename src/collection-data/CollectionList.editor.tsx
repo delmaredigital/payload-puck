@@ -7,7 +7,7 @@ import { configureEditor, type EditorSetup } from '../editor/integration.js'
 import { buttonVariantField } from '../fields/shared.js'
 import { SAMPLE, SHUFFLE } from './ordering.js'
 import { CollectionList, listFields, type CollectionListProps } from './CollectionList.js'
-import { ListCanvas, selectStyle, setupCollections, useDescriptions, useParentSource, useSource, type Descriptions, type EditorOptions } from './preview.js'
+import { ListCanvas, selectStyle, setupCollections, useDescriptions, useParentSource, useSource, type CollectionMetadata, type Descriptions, type EditorOptions } from './preview.js'
 import { mergeCollectionLabels, orderOptions, type CollectionLabelOverrides } from './labels.js'
 
 export interface CollectionDataEditorOptions {
@@ -61,13 +61,13 @@ function fieldWithInsert(options: EditorOptions) {
 export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}): PuckIntegration {
   const url = (input.apiPath ?? '/api').replace(/\/$/, '') + '/puck-collection-data'
   const labels = mergeCollectionLabels(input.labels)
-  let request: Promise<Descriptions> | undefined
+  let request: Promise<CollectionMetadata> | undefined
   const options: EditorOptions = {
     url, labels, contentLocale: input.contentLocale,
     describe() {
       return request ??= fetch(url + '/fields', { credentials: 'include' }).then(async (response) => {
         if (!response.ok) throw new Error(labels.loadFailed)
-        return (await response.json() as { sources: Descriptions }).sources
+        return response.json() as Promise<CollectionMetadata>
       }).catch((error) => { request = undefined; throw error })
     },
   }
@@ -125,7 +125,7 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
     defaultProps: { ...CollectionList.defaultProps!, moreLabel: labels.showMore },
     fields: fields({}, ''),
     resolveFields: async ({ props }) => {
-      try { return fields(await options.describe(), props.source, props.showMore === 'yes') }
+      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes') }
       catch { return { ...fields({}, ''), source: { type: 'select', label: labels.loadFailed, options: [] } } }
     },
     resolveData: (data, { trigger, lastData }) => {

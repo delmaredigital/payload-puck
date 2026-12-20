@@ -1,6 +1,6 @@
 /** Server-only source definitions. Editors receive labels and field choices only. */
 import type { Payload, TypedUser, Where } from 'payload'
-import { DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS } from './limits.js'
+import { DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, DEFAULT_LIMITS } from './limits.js'
 
 /** The one built-in preset: every record the reader may see. */
 export type BuiltInPreset = 'all'
@@ -145,7 +145,7 @@ export interface CollectionSource {
    * Names may hold letters, digits, `_` and `-`, and may not be `default`.
    */
   orders?: Record<string, CollectionOrder>
-  /** The most records one list may show. Default 24, never more than 100. */
+  /** The most records one list may show. Default 24, subject to the plugin's perList limit. */
   maxRecords?: number
 }
 
@@ -164,16 +164,16 @@ export function sourceToken(slug: string, source: CollectionSource): string {
 }
 
 /** The most records a list on this source may show. */
-export function sourceCap(source: CollectionSource): number {
+export function sourceCap(source: CollectionSource, perList = DEFAULT_LIMITS.perList): number {
   const wanted = Math.floor(Number(source.maxRecords ?? DEFAULT_MAX_RECORDS))
-  return Math.max(1, Math.min(Number.isFinite(wanted) ? wanted : DEFAULT_MAX_RECORDS, HARD_MAX_RECORDS))
+  return Math.max(1, Math.min(Number.isFinite(wanted) ? wanted : DEFAULT_MAX_RECORDS, perList))
 }
 
 /** A list's `limit` as the server applies it. */
-export function clampLimit(limit: unknown, source: CollectionSource): number {
+export function clampLimit(limit: unknown, source: CollectionSource, perList?: number): number {
   const wanted = Math.floor(Number(limit))
   const value = Number.isFinite(wanted) && wanted > 0 ? wanted : DEFAULT_LIMIT
-  return Math.min(value, sourceCap(source))
+  return Math.min(value, sourceCap(source, perList))
 }
 
 /** The presets a source supports: "All", then its own. */

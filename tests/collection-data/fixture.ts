@@ -7,8 +7,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
-import { defineCollectionSources, createCollectionDataPlugin } from '../../src/collection-data/index.js'
+import { buildConfig, getPayload, type Payload, type Endpoint, type PayloadRequest, type TypedUser } from 'payload'
+import { defineCollectionSources, createCollectionDataPlugin, type CollectionDataPluginOptions } from '../../src/collection-data/index.js'
 
 export const DAY = 24 * 60 * 60 * 1000
 export const NOW = new Date('2026-06-01T12:00:00.000Z')
@@ -59,7 +59,7 @@ export interface Fixture {
 
 let counter = 0
 
-export async function createFixture(): Promise<Fixture> {
+export async function createFixture(options?: CollectionDataPluginOptions): Promise<Fixture> {
   const config = buildConfig({
     secret: 'collection-test-secret',
     telemetry: false,
@@ -111,7 +111,7 @@ export async function createFixture(): Promise<Fixture> {
         fields: [{ name: 'name', type: 'text' }],
       },
     ],
-    plugins: [createCollectionDataPlugin({ sources, locale: 'en-US', timeZone: 'UTC' })],
+    plugins: [createCollectionDataPlugin({ sources, locale: 'en-US', timeZone: 'UTC', ...options })],
   })
   const payload = await getPayload({ config, key: `collection-${++counter}` } as never)
 
@@ -200,5 +200,14 @@ export function pageWithList(list: Record<string, unknown>) {
       },
     ],
     zones: {},
+  }
+}
+
+export function editorRequest({ payload, editor }: Fixture) {
+  return async (url: string, init: RequestInit) => {
+    const endpoint = (payload.config.endpoints as Endpoint[]).find(({ path }) => url === '/api' + path)!
+    return endpoint.handler({
+      user: editor, payload, json: async () => JSON.parse(String(init.body)),
+    } as unknown as PayloadRequest)
   }
 }

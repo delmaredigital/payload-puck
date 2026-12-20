@@ -46,7 +46,8 @@ afterEach(() => {
 it('previews later integrations, sends only unique queries and never changes the unsaved template', async () => {
   const records = ['Data: A Musical', 'Lear'].map((title, index) => ({ id: String(index), values: { 'show.title': title } }))
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ rows: [records] }))
-  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) =>
+    url.endsWith('/fields') ? Response.json({ sources: {} }) : fetch(url, init))
   const original = structuredClone(data)
   await render()
   expect(fetch).toHaveBeenCalledOnce()
@@ -65,7 +66,8 @@ it('previews later integrations, sends only unique queries and never changes the
 
 it('aborts the active request on close and shows failed requests separately from empty lists', async () => {
   const fetch = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}))
-  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) =>
+    url.endsWith('/fields') ? Response.json({ sources: {} }) : fetch(url, init))
   await render()
   expect(document.querySelector('[role="status"]')?.textContent).toContain('Loading')
   await render(false)
@@ -93,7 +95,7 @@ it('preserves the same sanitized rich text in visitor Preview as the public page
     content: [{ type: 'RichText', props: { id: 'body', content } }] } }] } as Data
   const config = integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
   const values = { 'show.title': 'Opening <night>', 'html:show.body': '<table><tbody><tr><td>Schedule</td></tr></tbody></table>' }
-  vi.stubGlobal('fetch', async () => Response.json({ rows: [[{ id: 'one', values }]] }))
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/fields') ? { sources: {} } : { rows: [[{ id: 'one', values }]] }))
   await act(async () => {
     root.render(createElement(PreviewModal, { isOpen: true, data, config, onClose: vi.fn() }))
   })
