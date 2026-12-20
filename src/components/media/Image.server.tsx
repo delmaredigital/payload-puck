@@ -40,6 +40,8 @@ const DEFAULT_PADDING: PaddingValue = {
 }
 
 export interface ImageProps {
+  /** Set on render copies inside a Collection List. */
+  imageLoading?: 'lazy'
   image: MediaReference | CollectionImage | null
   alt: string
   aspectRatio: string
@@ -75,7 +77,7 @@ export const ImageConfig: ComponentConfig<ImageProps> = {
   collectionBindings: imageBindings,
   label: 'Image',
   defaultProps,
-  render: ({ image, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {
+  render: ({ image, imageLoading, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {
     // Generate unique ID for CSS targeting (server-safe)
     const uniqueId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const wrapperClass = `puck-image-${uniqueId}`
@@ -141,6 +143,7 @@ export const ImageConfig: ComponentConfig<ImageProps> = {
       <div className="relative overflow-hidden rounded-lg w-full">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
+          loading={imageLoading === 'lazy' ? 'lazy' : undefined}
           src={image.url}
           alt={alt || image.alt || ''}
           className="w-full h-auto object-cover"
@@ -150,6 +153,7 @@ export const ImageConfig: ComponentConfig<ImageProps> = {
       <div className={cn('relative overflow-hidden rounded-lg w-full', aspectRatioMap[aspectRatio])}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
+          loading={imageLoading === 'lazy' ? 'lazy' : undefined}
           src={image.url}
           alt={alt || image.alt || ''}
           className="absolute inset-0 w-full h-full object-cover"

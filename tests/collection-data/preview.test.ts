@@ -3,7 +3,7 @@
 import { act, createElement, Fragment, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useGetPuck, type Data } from '@puckeditor/core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { memoryStorage } from '../clipboard/memoryStorage.js'
 
@@ -77,6 +77,10 @@ beforeEach(() => {
   root = createRoot(container)
 })
 
+// Puck 0.24 schedules a loader update on mount with no cleanup. Let any
+// pending 500ms callbacks run while happy-dom still owns the window.
+afterAll(async () => { await new Promise((resolve) => setTimeout(resolve, 500)) })
+
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
@@ -143,6 +147,7 @@ it('shares one canvas sample between the parent and its nested list and offers o
   const calls: string[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.endsWith('/fields')) return Response.json({ sources })
+    if (!url.endsWith('/rows')) return Response.json({ docs: [] })
     calls.push(String(init.body))
     return Response.json({ rows: records })
   })
@@ -163,4 +168,33 @@ it('shares one canvas sample between the parent and its nested list and offers o
   await vi.waitFor(() => expect(document.querySelector('select[aria-label="Source"]')?.textContent).toContain('Shows'))
   expect(document.querySelector('select[aria-label="Source"]')?.textContent).not.toContain('Stages')
   expect(document.body.textContent).toContain('Records per click')
+}, 30000)
+
+it('inserts inline fields from the list itself and shows the separator without a slot', async () => {
+  const sources = { shows: { label: 'Shows', presets: [], maxRecords: 150,
+    placeholders: [{ key: 'show.title', label: 'Title' }, { key: 'show.url', label: 'Link', variant: 'url' }] } }
+  const rows = [['Hamlet', 'Macbeth'].map((title) => ({ id: title, values: { 'show.title': title } }))]
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/fields')) return Response.json({ sources, limits: { perList: 150, perPage: 300, expandedCharacters: 1500000 } })
+    if (!url.endsWith('/rows')) return Response.json({ docs: [] })
+    calls.push(String(init.body))
+    return Response.json({ rows })
+  })
+  await mount({ integrations: [collectionDataPuckEditor()], initialData: { root: {}, content: [{
+    type: 'CollectionList', props: { id: 'one', source: 'shows', layout: 'inline', itemText: '', itemLink: '',
+      separator: ' · ', prefix: 'See ', suffix: '.', content: [], limit: 113 },
+  }] } })
+  select('one')
+  const fields = () => document.querySelectorAll<HTMLSelectElement>('select[aria-label="+ Insert field"]')
+  await vi.waitFor(() => expect(fields().length).toBeGreaterThanOrEqual(2))
+  act(() => {
+    fields()[0].value = 'show.title'
+    fields()[0].dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props.itemText).toBe('{show.title}'))
+  await vi.waitFor(() => expect(documents().some((doc) => doc.body.textContent?.includes('See Hamlet · Macbeth.'))).toBe(true))
+  expect(calls).toHaveLength(1)
+  expect(JSON.parse(calls[0]).queries[0].limit).toBe(113)
+  expect(JSON.stringify(getPuck().appState.data)).not.toContain('Hamlet')
 }, 30000)

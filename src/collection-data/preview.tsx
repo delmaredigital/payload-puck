@@ -9,7 +9,8 @@ import { CollectionSample } from '../fields/richtext/extensions/CollectionNodes.
 import { RecordFieldSelect } from './richTextMenu.js'
 import { overlayColors } from '../editor/overlayColors.js'
 import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
-import { bindProps, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
+import { inlineFormat } from './inline.js'
+import { bindProps, inlineItem, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
 import type { CollectionBindings } from '../config/bindings.js'
 import type { CollectionDataLimits } from './limits.js'
 import type { CollectionLabels } from './labels.js'
@@ -49,6 +50,9 @@ const Sample = createContext<CollectionRow | null | undefined>(undefined)
 export function useSource(name: string, options: EditorOptions) {
   const slug = usePuck((state) => {
     const selected = state.selectedItem
+    if (selected?.type === 'CollectionList' && (name === 'itemText' || name === 'itemLink')) {
+      return String(selected.props.source ?? '')
+    }
     if (!selected || !state.config.components[selected.type]?.collectionBindings?.[name]) return ''
     let parent = state.getParentById(selected.props.id)
     while (parent) {
@@ -65,7 +69,7 @@ export function useDescriptions(options: EditorOptions, enabled = true) {
   return useMetadata(options, enabled)?.sources
 }
 
-function useMetadata(options: EditorOptions, enabled: boolean) {
+function useMetadata(options: EditorOptions, enabled: boolean | string) {
   const [metadata, setMetadata] = useState<CollectionMetadata | null>()
   useEffect(() => {
     if (!enabled) return
@@ -233,7 +237,7 @@ export function useParentSource() {
 export function ListCanvas({ props, children, options }: CanvasProps) {
   const locale = useContext(EditorLocale)
   const outer = useContext(Outer)
-  const metadata = useMetadata(options, outer === undefined && !!props.source)
+  const metadata = useMetadata(options, outer === undefined && String(props.source ?? ''))
   const query = listQuery(props, metadata?.limits)
   const { source } = query
   const { labels } = options
@@ -265,6 +269,7 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
   const current = outer === undefined ? batch : outer
   let caption = !source ? labels.chooseSource : metadata === null || current === 'error' ? labels.loadFailed : labels.loading
   let sample: CollectionRow | undefined
+  let preview: ReactNode = labels.itemText
   if (source && current && current !== 'error') {
     const { rows, queries, descriptions } = current
     const description = descriptions[source]
@@ -273,18 +278,24 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     if (outer && description?.parentSource !== queries[0].source) caption = labels.nested
     else {
       sample = records[0]
+      if (props.layout === 'inline' && typeof props.itemText === 'string' && props.itemText.trim()) {
+        const { separator, prefix, suffix } = inlineFormat(props)
+        const items = records.slice(0, 3).map((row) => inlineItem(props, row)?.text).filter(Boolean)
+        preview = items.length ? prefix + items.join(separator) + suffix
+          : typeof props.emptyText === 'string' ? props.emptyText : ''
+      }
       caption = (description?.label ?? source) + ' · ' +
         (records.length === 1 ? labels.oneRecord : labels.records.replace('{count}', String(records.length)))
     }
   }
   const parentSample = plan && batch && batch !== 'error' ? { ...batch, indexFor: plan.indexFor }
-    : batch === 'error' ? 'error' : null
+    : batch === 'error' || metadata === null ? 'error' : null
   return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
     <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
-    <Outer.Provider value={outer === undefined ? parentSample : 'deep'}>
+    {props.layout === 'inline' ? <span>{preview}</span> : <Outer.Provider value={outer === undefined ? parentSample : 'deep'}>
       <Sample.Provider value={sample ?? null}>
         <CollectionSample.Provider value={sample?.values ?? null}>{children}</CollectionSample.Provider>
       </Sample.Provider>
-    </Outer.Provider>
+    </Outer.Provider>}
   </div>
 }

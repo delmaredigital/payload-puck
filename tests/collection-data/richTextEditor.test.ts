@@ -8,7 +8,7 @@
 import { act, createElement, Fragment, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { useGetPuck, type Data } from '@puckeditor/core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { memoryStorage } from '../clipboard/memoryStorage.js'
 
@@ -84,6 +84,10 @@ beforeEach(() => {
   container = document.body.appendChild(document.createElement('div'))
   root = createRoot(container)
 })
+
+// Puck 0.24 schedules a loader update on mount with no cleanup. Let any
+// pending 500ms callbacks run while happy-dom still owns the window.
+afterAll(async () => { await new Promise((resolve) => setTimeout(resolve, 500)) })
 
 afterEach(() => {
   act(() => root.unmount())

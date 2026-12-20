@@ -81,3 +81,23 @@ it('shuffles only after hydration and keeps that order when revealing more', asy
   await act(async () => button()!.click())
   expect(visible()).toEqual(['Two', 'Three', 'One'])
 })
+
+it('keeps inline separators inside each reveal and focuses the first newly visible link', async () => {
+  const page = component({ layout: 'inline', itemText: '{books.title}', itemLink: '/{books.title}',
+    prefix: 'Read ', suffix: '.', separator: ' · ' })
+  container.innerHTML = renderToString(page)
+  const error = vi.fn()
+  await act(async () => { root = hydrateRoot(container, page, { onRecoverableError: error }) })
+  const sentence = () => {
+    const copy = container.cloneNode(true) as HTMLElement
+    copy.querySelectorAll('noscript, style, .puck-more-hidden, .puck-more-button').forEach((el) => el.remove())
+    return copy.textContent
+  }
+  expect(sentence()).toBe('Read One.')
+  await act(async () => button()!.click())
+  expect(sentence()).toBe('Read One · Two · Three.')
+  expect(document.activeElement?.textContent).toBe('Two')
+  await act(async () => button()!.click())
+  expect(sentence()).toBe('Read One · Two · Three · Four.')
+  expect(error).not.toHaveBeenCalled()
+})

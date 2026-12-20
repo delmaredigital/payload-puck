@@ -1,11 +1,12 @@
 /** Shared by the route and unsaved Preview. Never import Payload or editor code here. */
 import type { Config, Data } from '@puckeditor/core'
+import { inlineFormat } from './inline.js'
 import { listBlock } from './CollectionList.js'
 import { warnOnce } from '../config/merge.js'
 import { isSafeUrl } from '../sanitize/values.js'
 import { isBlockHidden } from '../visibility/core.js'
 import { DEFAULT_LIMIT, DEFAULT_LIMITS, MAX_QUERIES } from './limits.js'
-import type { CollectionBindings } from '../config/bindings.js'
+import { cardBindings, imageBindings, type CollectionBindings } from '../config/bindings.js'
 import { COLLECTION_FIELD_KEY } from '../fields/richtext/extensions/collectionKeys.js'
 import { fillBudget, fillRichText, hasRecordNodes } from './richText.js'
 
@@ -78,7 +79,20 @@ export function bindProps(props: Props, bindings: CollectionBindings, row: Colle
       target[key] = kind === 'text' || isSafeUrl(filled, kind === 'imageUrl' ? 'image' : 'link') ? filled : ''
     }
   }
+  // Only built-in list images opt in. Leave standalone images (including
+  // above-the-fold heroes) and host components' own loading policies alone.
+  if ((bindings === imageBindings || bindings === cardBindings) && record(result.image) && result.image.url) {
+    result.imageLoading = 'lazy'
+  }
   return result
+}
+
+// Inline lists have a text template of their own. Never walk the inactive
+// block template, which is retained in the editor when switching layouts.
+export function inlineItem(props: Props, row: CollectionRow) {
+  const { text, link } = bindProps({ text: props.itemText, link: props.itemLink }, { text: 'text', link: 'url' }, row)
+  if (typeof text !== 'string' || !text.trim()) return
+  return { text, link: isSafeUrl(link) ? link : '' }
 }
 
 type List = { type: string; props: Props }
@@ -114,7 +128,10 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
   const collect = (list: List, parent?: number): List => {
     const query = describe(list, parent)
     const key = JSON.stringify(query)
-    if (!query.source || !Array.isArray(list.props.content) || !list.props.content.length) return list
+    const inline = list.props.layout === 'inline'
+    const hasTemplate = inline ? typeof list.props.itemText === 'string' && list.props.itemText.trim()
+      : Array.isArray(list.props.content) && list.props.content.length
+    if (!query.source || !hasTemplate) return list
     let index = indices.get(key)
     if (index === undefined) {
       if (remaining < query.limit || queries.length >= MAX_QUERIES) warnLimit()
@@ -126,7 +143,7 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
       queries.push(query)
     }
     // Two identical outer queries may have different child templates.
-    if (parent === undefined) walk(list.props.content, (child) => collect(child, index), config)
+    if (!inline && parent === undefined) walk(list.props.content, (child) => collect(child, index), config)
     return list
   }
   walk(data, collect, config)
@@ -140,14 +157,28 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
       function fill(list: List, parent?: number, parentId?: string): List {
         const index = indexFor(list.props, parent)
         const template = Array.isArray(list.props.content) ? list.props.content : []
-        const rows: { content: unknown }[] = []
-        if (index !== undefined && template.length) {
-          const cost = JSON.stringify(template).length
+        const inline = list.props.layout === 'inline' ? inlineFormat(list.props) : undefined
+        const rows: { content: unknown; text?: string; link?: string }[] = []
+        if (index !== undefined && (inline || template.length)) {
+          const cost = inline ? 0 : JSON.stringify(template).length
           const records = (results[index] ?? []).filter((row) => row.parentId === parentId)
           for (const row of records.slice(0, queries[index].limit)) {
             if (!copies || cost > budget) {
               warnLimit()
               break
+            }
+            if (inline) {
+              const item = inlineItem(list.props, row)
+              if (!item) continue
+              const size = JSON.stringify(item).length + (rows.length ? inline.separator.length : 0)
+              if (size > budget) {
+                warnLimit()
+                break
+              }
+              rows.push({ content: [], ...item })
+              budget -= size
+              copies--
+              continue
             }
             const before = budget
             budget -= cost

@@ -47,6 +47,8 @@ const DEFAULT_CONTENT_PADDING: PaddingValue = {
 }
 
 export interface CardProps {
+  /** Set on render copies inside a Collection List. */
+  imageLoading?: 'lazy'
   image: MediaReference | null
   heading: string
   text: string
@@ -134,7 +136,7 @@ export const CardConfig: ComponentConfig = {
     ],
   }),
   defaultProps,
-  render: ({ image, heading, text, link, openInNewTab, shadow, background, dimensions, alignment, margin, border, transform, animation, contentPadding }) => {
+  render: ({ image, imageLoading, heading, text, link, openInNewTab, shadow, background, dimensions, alignment, margin, border, transform, animation, contentPadding }) => {
     // Check if border has radius, if so don't apply rounded-lg
     const hasBorderRadius = border?.radius && border.radius > 0
     const cardClasses = cn(
@@ -194,6 +196,7 @@ export const CardConfig: ComponentConfig = {
           <div className="relative aspect-video w-full overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              loading={imageLoading === 'lazy' ? 'lazy' : undefined}
               src={image.url}
               alt={image.alt || heading || ''}
               className="w-full h-full object-cover"

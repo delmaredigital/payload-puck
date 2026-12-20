@@ -40,10 +40,40 @@ describe('a Collection List on the page', () => {
     for (const title of ['Hamlet', 'Published Title', 'Macbeth']) expect(html).toContain(`>${title}</h3>`)
     expect(html).toContain('href="/shows/hamlet"')
     expect(html).toMatch(/<img(?=[^>]*src="[^"]*stage\.png")(?=[^>]*alt="Stage photo")/)
+    expect(html).toContain('loading="lazy"')
+    expect(html).not.toContain('rel="preload"')
     expect(html).not.toContain('No image selected')
     expect(html).not.toContain('Unpublished Draft')
     expect(html).not.toContain('Draft Title')
     expect(html).not.toContain('{show.')
+  })
+
+  it('renders inline titles, optional links and punctuation without rendering the inactive card template', async () => {
+    const html = await render({ layout: 'inline', itemText: '{show.title}', itemLink: '{show.url}',
+      separator: ' · ', prefix: 'Featuring ', suffix: '.' })
+    expect(html).toContain('Featuring <a href="/shows/hamlet">Hamlet</a> · <a')
+    expect(html).toContain('</a>.</span>')
+    expect(html).not.toMatch(/<img|<h3|Details/)
+    const empty = await render({ layout: 'inline', itemText: '{show.internal}', prefix: 'Shows ', emptyText: 'No shows' })
+    expect(empty).toContain('<span>No shows</span>')
+    expect(empty).not.toContain('Shows ')
+  })
+
+  it('leaves standalone heroes eager while deferring Card and both Image aspect ratios in a list', async () => {
+    const hero = { type: 'Image', props: { id: 'hero', image: { url: '/hero.png' }, aspectRatio: 'auto' } }
+    const content = [hero, { type: 'CollectionList', props: {
+      id: 'list', source: 'shows', order: 'asc:title', limit: 1,
+      content: [
+        { type: 'Card', props: { id: 'c', heading: '{show.title}', image: { url: '{show.image}' } } },
+        ...['auto', '16/9'].map((aspectRatio) => ({ type: 'Image', props: { id: aspectRatio, aspectRatio, image: { collectionField: 'show.image' } } })),
+      ],
+    } }]
+    const data = await resolveCollectionData({ root: {}, content } as Data, { payload: fixture.payload, config: renderConfig })
+    const html = renderToStaticMarkup(createElement(PageRenderer, { data, config: renderConfig }))
+    const images = html.match(/<img[^>]*>/g)!
+    expect(images).toHaveLength(4)
+    expect(images[0]).not.toContain('loading=')
+    for (const image of images.slice(1)) expect(image).toContain('loading="lazy"')
   })
 
   it('shows the empty text when nothing matches', async () => {

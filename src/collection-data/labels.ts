@@ -15,6 +15,14 @@ export interface CollectionLabels {
   orderDefault: string
   sample: string
   shuffle: string
+  layout: string
+  blocks: string
+  inline: string
+  itemText: string
+  itemLink: string
+  separator: string
+  prefix: string
+  suffix: string
   display: string
   showMore: string
   allAtOnce: string
@@ -66,6 +74,14 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   limit: 'Maximum records',
   sample: 'Random selection on page render',
   shuffle: 'Shuffle selected records per visit',
+  layout: 'Layout',
+  blocks: 'Blocks',
+  inline: 'Inline',
+  itemText: 'Item text',
+  itemLink: 'Item link (optional)',
+  separator: 'Separator',
+  prefix: 'Text before the list',
+  suffix: 'Text after the list',
   display: 'Display records',
   showMore: 'Show more',
   allAtOnce: 'All at once',

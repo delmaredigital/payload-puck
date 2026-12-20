@@ -90,7 +90,7 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       {parent !== undefined && !choices.length && <span>{labels.nested}</span>}
     </label>
   }
-  const fields = (sources: Descriptions, slug: string, more = false): Fields<CollectionListProps> => {
+  const fields = (sources: Descriptions, slug: string, more = false, inline = false): Fields<CollectionListProps> => {
     const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
     return {
       source: { type: 'custom', label: labels.source, render: SourceSelect },
@@ -105,6 +105,14 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
         ...(source?.orders ?? []),
         ...(source?.sortable ?? []).flatMap((field) => orderOptions(labels, field)),
       ] },
+      layout: { type: 'radio', label: labels.layout, options: [
+        { label: labels.blocks, value: 'blocks' }, { label: labels.inline, value: 'inline' },
+      ] },
+      itemText: { type: 'text', label: labels.itemText, visible: inline },
+      itemLink: { type: 'text', label: labels.itemLink, visible: inline },
+      separator: { type: 'text', label: labels.separator, visible: inline },
+      prefix: { type: 'text', label: labels.prefix, visible: inline },
+      suffix: { type: 'text', label: labels.suffix, visible: inline },
       showMore: { type: 'radio', label: labels.display, options: [
         { label: labels.allAtOnce, value: 'no' }, { label: labels.showMore, value: 'yes' },
       ] },
@@ -112,7 +120,7 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       perClick: { type: 'number', min: 1, max: source?.maxRecords, label: labels.perClick, visible: more },
       moreLabel: { type: 'text', label: labels.moreLabel, visible: more },
       moreVariant: { type: 'select', options: buttonVariantField.type === 'select' ? buttonVariantField.options : [], label: labels.moreVariant, visible: more },
-      morePlacement: { type: 'select', label: labels.morePlacement, visible: more, options: [
+      morePlacement: { type: 'select', label: labels.morePlacement, visible: more && !inline, options: [
         { value: 'below', label: labels.below }, { value: 'item', label: labels.item },
       ] },
       emptyText: { type: 'text', label: labels.emptyText },
@@ -125,7 +133,7 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
     defaultProps: { ...CollectionList.defaultProps!, moreLabel: labels.showMore },
     fields: fields({}, ''),
     resolveFields: async ({ props }) => {
-      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes') }
+      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes', props.layout === 'inline') }
       catch { return { ...fields({}, ''), source: { type: 'select', label: labels.loadFailed, options: [] } } }
     },
     resolveData: (data, { trigger, lastData }) => {

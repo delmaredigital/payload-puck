@@ -1,12 +1,17 @@
 import type { ComponentConfig, Fields, Slot } from '@puckeditor/core'
 import { Fragment, type ReactNode } from 'react'
 import type { PuckIntegration } from '../config/merge.js'
+import { isSafeUrl } from '../sanitize/values.js'
+import { inlineDefaults, inlineFormat, type InlineFormat } from './inline.js'
 import { ListControls } from './ListControls.js'
 import { SHUFFLE } from './ordering.js'
 import { DEFAULT_LIMIT } from './limits.js'
 import type { CollectionQuery } from './expand.js'
 
-export interface CollectionListProps extends Omit<CollectionQuery, 'parent'> {
+export interface CollectionListProps extends Omit<CollectionQuery, 'parent'>, Partial<InlineFormat> {
+  layout?: string
+  itemText?: string
+  itemLink?: string
   showMore?: string
   initiallyVisible?: number
   perClick?: number
@@ -15,19 +20,20 @@ export interface CollectionListProps extends Omit<CollectionQuery, 'parent'> {
   morePlacement?: string
   content: Slot
   emptyText: string
-  rows?: { content: Slot }[]
+  rows?: { content: Slot; text?: string; link?: string }[]
 }
 
 const Bare = ({ children }: { children?: ReactNode }) => <>{children}</>
 
 export const listFields = {
   content: { type: 'slot' },
-  rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' } } },
+  rows: { type: 'array', visible: false, arrayFields: { content: { type: 'slot' }, text: { type: 'text' }, link: { type: 'text' } } },
 } satisfies Pick<Fields<CollectionListProps>, 'content' | 'rows'>
 
 const count = (value?: number) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 3
 
 const listDefaults = {
+  layout: 'blocks', itemText: '', itemLink: '', ...inlineDefaults,
   showMore: 'no', initiallyVisible: 3, perClick: 3, moreLabel: 'Show more', moreVariant: 'default', morePlacement: 'below',
   source: '', preset: 'all', limit: DEFAULT_LIMIT, order: 'default', emptyText: '', content: [],
 }
@@ -42,15 +48,26 @@ export const CollectionList: ComponentConfig<CollectionListProps> & { [listBlock
     limit: { type: 'number' }, emptyText: { type: 'text' }, ...listFields,
   },
   defaultProps: listDefaults,
-  render: ({ rows, emptyText, order, showMore, initiallyVisible, perClick, moreLabel, moreVariant, morePlacement }) => {
+  render: (props) => {
+    const { rows, emptyText, order, showMore, initiallyVisible, perClick, moreLabel, moreVariant, morePlacement } = props
+    const inline = props.layout === 'inline' ? inlineFormat(props) : undefined
     if (!Array.isArray(rows)) return <></>
-    if (!rows.length) return typeof emptyText === 'string' && emptyText ? <p>{emptyText}</p> : <></>
-    const items = rows.map(({ content: Content }, i) => (
-      <Fragment key={i}><Content as={Bare} /></Fragment>
-    ))
+    if (!rows.length) {
+      if (typeof emptyText !== 'string' || !emptyText) return <></>
+      return inline ? <span>{emptyText}</span> : <p>{emptyText}</p>
+    }
+    const items = rows.map(({ content: Content, text, link }, i) => {
+      if (!inline) return <Fragment key={i}><Content as={Bare} /></Fragment>
+      const label = typeof text === 'string' ? text : ''
+      return link && isSafeUrl(link) ? <a key={i} href={link}>{label}</a> : <span key={i}>{label}</span>
+    })
     const initial = showMore === 'yes' ? Math.min(count(initiallyVisible), items.length) : items.length
-    if (initial === items.length && order !== SHUFFLE) return <>{items}</>
-    return <ListControls key={[order === SHUFFLE, initial, items.length].join(':')} items={items} initial={initial}
+    if (initial === items.length && order !== SHUFFLE) {
+      if (!inline) return <>{items}</>
+      return <span>{inline.prefix}{items.map((item, i) =>
+        <Fragment key={i}>{i > 0 && inline.separator}{item}</Fragment>)}{inline.suffix}</span>
+    }
+    return <ListControls inline={inline} key={[order === SHUFFLE, initial, items.length].join(':')} items={items} initial={initial}
       step={count(perClick)} shuffle={order === SHUFFLE} below={morePlacement !== 'item'}
       variant={typeof moreVariant === 'string' ? moreVariant : 'default'}
       label={typeof moreLabel === 'string' && moreLabel.trim() ? moreLabel : 'Show more'} />

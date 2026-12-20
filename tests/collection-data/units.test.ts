@@ -81,6 +81,20 @@ describe('planning a page', () => {
     expect(json.match(/Data: A Musical/g)).toHaveLength(1)
   })
 
+  it('plans inline lists without their inactive slots and keeps text, links and saved rows separate', () => {
+    const inline = (id: string, itemLink: string) => list(id, {
+      layout: 'inline', itemText: '{show.title}', itemLink, rows: [{ text: 'saved' }],
+      content: [list('child', { source: 'ignored' })],
+    })
+    const prepared = plan(inline('a', '{show.url}'), inline('b', 'data:bad'), list('empty', { layout: 'inline' }))
+    expect(prepared.queries).toHaveLength(1)
+    const values = { 'show.title': '  ', 'show.url': '/blank' }
+    const result = prepared.expand([[{ id: '1', values }, row]])
+    expect(result.content[0].props.rows).toEqual([{ content: [], text: 'Data: A Musical', link: '/show' }])
+    expect(result.content[1].props.rows).toEqual([{ content: [], text: 'Data: A Musical', link: '' }])
+    expect(result.content[2].props.rows).toEqual([])
+  })
+
   it('keeps an index for a child sample when the page budget clamps its limit', () => {
     const child = list('child', { source: 'shows', limit: 70 })
     const outer = list('parent', { source: 'stages', limit: 100, content: [
@@ -111,7 +125,7 @@ describe('planning a page', () => {
 
 describe('source limits and labels', () => {
   it('requires positive site limits, preserves the copy budget and permits larger pages', () => {
-    expect(collectionLimits({ perList: 500 }).perPage).toBe(500)
+    expect(collectionLimits({ perList: 500 }).perPage).toBe(1000)
     for (const settings of [{ perList: Infinity }, { perList: 1.5 }, { perPage: 99 }, { expandedCharacters: 0 }]) {
       expect(() => collectionLimits(settings)).toThrow(RangeError)
     }
@@ -120,6 +134,21 @@ describe('source limits and labels', () => {
     const prepared = planCollectionData(data, config, small)
     expect(prepared.queries[0].limit).toBe(2)
     expect(prepared.expand([[row]]).content[0].props.rows).toEqual([])
+  })
+
+  it('leaves space for a second list and for the expanded cards when perList increases', () => {
+    const limits = collectionLimits({ perList: 1000 })
+    const card = { type: 'Flex', props: { id: 'card', content: ['Image', 'Heading', 'Text', 'Button'].map((type) => ({
+      type, props: { ...config.components[type].defaultProps, id: type },
+    })) } }
+    const archive = list('archive', { limit: 1000, content: [card] })
+    const second = list('other', { limit: 12 })
+    const data = { root: {}, content: [archive, second] } as Data
+    const plan = planCollectionData(data, config, limits)
+    expect(plan.queries.map((query) => query.limit)).toEqual([1000, 12])
+    const records = Array.from({ length: 1000 }, (_, i) => ({ ...row, id: String(i) }))
+    const page = plan.expand([records, records.slice(0, 12)])
+    expect(page.content.map((item) => item.props.rows.length)).toEqual([1000, 12])
   })
 
   it('applies the default limit even when the source asks for more', () => {
