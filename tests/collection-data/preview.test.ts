@@ -168,6 +168,8 @@ it('shares one canvas sample between the parent and its nested list and offers o
   await vi.waitFor(() => expect(document.querySelector('select[aria-label="Source"]')?.textContent).toContain('Shows'))
   expect(document.querySelector('select[aria-label="Source"]')?.textContent).not.toContain('Stages')
   expect(document.body.textContent).toContain('Records per click')
+  // A pre-inline template has no layout or separator in its stored props.
+  await vi.waitFor(() => expect(getPuck().selectedItem?.props).toMatchObject({ layout: 'blocks', separator: ' · ' }))
 }, 30000)
 
 it('inserts inline fields from the list itself and shows the separator without a slot', async () => {

@@ -5,6 +5,7 @@ import type { ComponentConfig, Fields, Plugin } from '@puckeditor/core'
 import type { PuckIntegration } from '../config/merge.js'
 import { configureEditor, type EditorSetup } from '../editor/integration.js'
 import { buttonVariantField } from '../fields/shared.js'
+import { inlineDefaults } from './inline.js'
 import { SAMPLE, SHUFFLE } from './ordering.js'
 import { CollectionList, listFields, type CollectionListProps } from './CollectionList.js'
 import { ListCanvas, selectStyle, setupCollections, useDescriptions, useParentSource, useSource, type CollectionMetadata, type Descriptions, type EditorOptions } from './preview.js'
@@ -137,10 +138,17 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       catch { return { ...fields({}, ''), source: { type: 'select', label: labels.loadFailed, options: [] } } }
     },
     resolveData: (data, { trigger, lastData }) => {
-      if (trigger === 'replace' && lastData && lastData.props.source !== data.props.source) {
-        return { props: { ...data.props, preset: 'all', order: 'default' } }
-      }
-      return data
+      // Puck only applies defaultProps to newly inserted lists. Existing
+      // block templates should show the active layout and the real separator.
+      const props = data.props
+      const changedSource = trigger === 'replace' && lastData && lastData.props.source !== props.source
+      if (!changedSource && props.layout !== undefined && props.separator !== undefined) return data
+      return { props: {
+        ...props,
+        layout: props.layout ?? 'blocks',
+        separator: props.separator ?? inlineDefaults.separator,
+        ...(changedSource ? { preset: 'all', order: 'default' } : {}),
+      } }
     },
     render: (props) => {
       const Content = props.content
