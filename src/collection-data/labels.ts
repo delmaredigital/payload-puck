@@ -21,8 +21,17 @@ export interface CollectionLabels {
   itemText: string
   itemLink: string
   separator: string
+  /** How inline records are joined: a separator, or the site's words for "and" and "or". */
+  join: string
+  joinSeparator: string
+  joinAnd: string
+  joinOr: string
   prefix: string
   suffix: string
+  textSize: string
+  textColor: string
+  /** The text size option that keeps the surrounding text's size. */
+  inherit: string
   display: string
   showMore: string
   allAtOnce: string
@@ -80,8 +89,15 @@ export const DEFAULT_COLLECTION_LABELS: CollectionLabels = {
   itemText: 'Item text',
   itemLink: 'Item link (optional)',
   separator: 'Separator',
+  join: 'Join records with',
+  joinSeparator: 'Separator',
+  joinAnd: 'Commas and “and”',
+  joinOr: 'Commas and “or”',
   prefix: 'Text before the list',
   suffix: 'Text after the list',
+  textSize: 'Text size',
+  textColor: 'Text color',
+  inherit: 'Same as surrounding text',
   display: 'Display records',
   showMore: 'Show more',
   allAtOnce: 'All at once',

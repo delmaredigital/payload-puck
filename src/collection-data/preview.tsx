@@ -9,7 +9,7 @@ import { CollectionSample } from '../fields/richtext/extensions/CollectionNodes.
 import { RecordFieldSelect } from './richTextMenu.js'
 import { overlayColors } from '../editor/overlayColors.js'
 import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
-import { inlineFormat } from './inline.js'
+import { inlineFormat, inlineGaps, inlineStyle } from './inline.js'
 import { bindProps, inlineItem, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
 import type { CollectionBindings } from '../config/bindings.js'
 import type { CollectionDataLimits } from './limits.js'
@@ -20,6 +20,8 @@ export type Descriptions = Record<string, CollectionSourceDescription>
 export interface CollectionMetadata {
   sources: Descriptions
   limits?: Required<CollectionDataLimits>
+  /** The plugin's formatting locale, for joining inline lists. */
+  locale?: string
 }
 export interface EditorOptions {
   url: string
@@ -198,11 +200,11 @@ export function setupCollections(config: Config, options: EditorOptions): Previe
       failure: options.labels.loadFailed,
       async load(data, composed, locale, signal) {
         if (!containsList(data)) return data
-        const { limits } = await options.describe()
+        const { limits, locale: listLocale } = await options.describe()
         signal.throwIfAborted()
         const plan = planCollectionData(data, composed, limits)
         const rows = await requestRows(options, plan.queries, 'visitor', signal, locale)
-        return plan.expand(rows)
+        return plan.expand(rows, { locale: listLocale })
       },
     },
   }
@@ -279,9 +281,10 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     else {
       sample = records[0]
       if (props.layout === 'inline' && typeof props.itemText === 'string' && props.itemText.trim()) {
-        const { separator, prefix, suffix } = inlineFormat(props)
-        const items = records.slice(0, 3).map((row) => inlineItem(props, row)?.text).filter(Boolean)
-        preview = items.length ? prefix + items.join(separator) + suffix
+        const format = inlineFormat({ ...props, listLocale: metadata?.locale })
+        const items = records.slice(0, 3).map((row) => inlineItem(props, row)?.text).filter((text): text is string => !!text)
+        const gaps = inlineGaps(items, format)
+        preview = items.length ? format.prefix + items.map((text, i) => gaps[i] + text).join('') + format.suffix
           : typeof props.emptyText === 'string' ? props.emptyText : ''
       }
       caption = (description?.label ?? source) + ' · ' +
@@ -292,7 +295,7 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     : batch === 'error' || metadata === null ? 'error' : null
   return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
     <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
-    {props.layout === 'inline' ? <span>{preview}</span> : <Outer.Provider value={outer === undefined ? parentSample : 'deep'}>
+    {props.layout === 'inline' ? <span {...inlineStyle(props)}>{preview}</span> : <Outer.Provider value={outer === undefined ? parentSample : 'deep'}>
       <Sample.Provider value={sample ?? null}>
         <CollectionSample.Provider value={sample?.values ?? null}>{children}</CollectionSample.Provider>
       </Sample.Provider>

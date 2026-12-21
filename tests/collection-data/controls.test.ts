@@ -101,3 +101,36 @@ it('keeps inline separators inside each reveal and focuses the first newly visib
   expect(sentence()).toBe('Read One · Two · Three · Four.')
   expect(error).not.toHaveBeenCalled()
 })
+
+it('moves "and" to the last record shown as more are revealed', async () => {
+  const page = component({ layout: 'inline', itemText: '{books.title}', join: 'and', listLocale: 'en-US', initiallyVisible: 2 })
+  container.innerHTML = renderToString(page)
+  await act(async () => { root = hydrateRoot(container, page) })
+  const sentence = () => {
+    const copy = container.cloneNode(true) as HTMLElement
+    copy.querySelectorAll('noscript, style, .puck-more-hidden, .puck-more-button, .puck-gap-nojs').forEach((el) => el.remove())
+    return copy.textContent
+  }
+  expect(sentence()).toBe('One and Two')
+  await act(async () => button()!.click())
+  expect(sentence()).toBe('One, Two, Three, and Four')
+})
+
+it('focuses the next link, not the joining words, after Show more', async () => {
+  const page = component({ layout: 'inline', itemText: '{books.title}', itemLink: '/{books.title}', join: 'and', listLocale: 'en-US', initiallyVisible: 2, perClick: 1 })
+  container.innerHTML = renderToString(page)
+  await act(async () => { root = hydrateRoot(container, page) })
+  await act(async () => button()!.click())
+  expect(document.activeElement?.tagName).toBe('A')
+  expect(document.activeElement?.textContent).toBe('Three')
+})
+
+it('joins the whole list for visitors without JavaScript', () => {
+  container.innerHTML = renderToString(component({ layout: 'inline', itemText: '{books.title}', join: 'and', listLocale: 'en-US', initiallyVisible: 2 }))
+  // What the noscript style shows: every record, the full-list gaps, no button.
+  const copy = container.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('noscript, style, .puck-gap-js, .puck-more-button').forEach((el) => el.remove())
+  expect(copy.textContent).toBe('One, Two, Three, and Four')
+  expect(container.querySelectorAll('a, span:not([class])').length).toBeGreaterThan(0)
+  expect(container.textContent!.match(/Three/g)).toHaveLength(1)
+})

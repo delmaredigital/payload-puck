@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline Collection Lists read as sentences.** Set **Join records with** to **Commas and “and”** or **Commas and “or”** for “Hamlet, Macbeth, and Othello”. The words follow the plugin's `locale`, so `'de-DE'` writes “Hamlet, Macbeth und Othello”. With **Show more**, “and” moves to the last record shown. **Separator** remains the default.
+- **Text size and color for inline lists**, with the same options as the Text block. Unset, the list keeps the surrounding text style as before.
 - **Related lists** can link through a hasMany relationship as well as a single one. A record linked to several parents, such as a show playing on two stages, appears once under each parent the visitor may read. Read rules, drafts and per-parent limits apply as before, and the rows a child list returns stay within the same capacity. Polymorphic relationships are still refused. Nothing to change in your code.
 
 ## [0.13.2] - 2026-12-19

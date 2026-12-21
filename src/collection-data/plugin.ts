@@ -50,8 +50,8 @@ function fieldsEndpoint(): Endpoint {
     handler: async (req) => {
       const denied = await checkEditor(req)
       if (denied) return denied
-      const { sources, limits } = readCollectionDataConfig(req.payload)
-      return Response.json({ sources: describeCollectionSources(req.payload, sources, limits), limits }, { headers: NO_STORE })
+      const { sources, limits, locale } = readCollectionDataConfig(req.payload)
+      return Response.json({ sources: describeCollectionSources(req.payload, sources, limits), limits, locale }, { headers: NO_STORE })
     },
   }
 }
