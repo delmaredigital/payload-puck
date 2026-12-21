@@ -8,12 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Data } from '@puckeditor/core'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { buildConfig, getPayload, type Endpoint, type Payload, type PayloadRequest, type TypedUser } from 'payload'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { extendConfig, baseConfig } from '../../src/config/index.js'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
-import { planCollectionData } from '../../src/collection-data/expand.js'
+import type { CollectionRow } from '../../src/collection-data/expand.js'
 import { loadRows, presetAndOrderProblems } from '../../src/collection-data/query.js'
 
 const sources = defineCollectionSources({
@@ -27,6 +27,9 @@ const sources = defineCollectionSources({
     maxRecords: 4,
     presets: { repertoire: { where: { filler: { not_equals: true } } } },
   },
+  // Text ids with hyphens, which a plain "parent-record" block id cannot keep apart.
+  rooms: { token: 'room', fields: { name: true }, sort: 'name' },
+  acts: { token: 'act', parent: { source: 'rooms', field: 'rooms' }, fields: { title: true }, sort: 'title' },
 })
 
 let payload: Payload
@@ -60,6 +63,16 @@ beforeAll(async () => {
             // Not usable as a parent: its own read rule, and a polymorphic relationship.
             { name: 'plannedStages', type: 'relationship', relationTo: 'stages', hasMany: true, access: { read: ({ req }) => Boolean(req.user) } },
             { name: 'places', type: 'relationship', relationTo: ['stages', 'users'], hasMany: true },
+            { name: 'poster', type: 'upload', relationTo: 'media' },
+          ],
+        },
+        { slug: 'rooms', access: { read: () => true }, fields: [{ name: 'id', type: 'text' }, { name: 'name', type: 'text' }] },
+        {
+          slug: 'acts', access: { read: () => true },
+          fields: [
+            { name: 'id', type: 'text' },
+            { name: 'title', type: 'text' },
+            { name: 'rooms', type: 'relationship', relationTo: 'rooms', hasMany: true },
           ],
         },
       ],
@@ -95,22 +108,28 @@ beforeAll(async () => {
   await show('Members Only', ['Big Hall', 'Studio'], { membersOnly: true })
   // Sorted first and on Big Hall only, so the first read leaves Studio empty.
   for (const n of [1, 2, 3, 4]) await show(`Act ${n}`, ['Big Hall'], { filler: true })
+
+  // "north" + "west-hamlet" and "north-west" + "hamlet" both read "north-west-hamlet".
+  await payload.create({ collection: 'rooms' as never, data: { id: 'north', name: 'North' } as never })
+  await payload.create({ collection: 'rooms' as never, data: { id: 'north-west', name: 'North West' } as never })
+  await payload.create({ collection: 'acts' as never, data: { id: 'west-hamlet', title: 'West Hamlet', rooms: ['north'] } as never })
+  await payload.create({ collection: 'acts' as never, data: { id: 'hamlet', title: 'Hamlet', rooms: ['north-west'] } as never })
 }, 60_000)
 
 afterAll(async () => { await payload?.destroy() })
 
-const page = (limit: number, preset = 'repertoire') => ({
+const page = (limit: number, preset = 'repertoire', [parent, child] = ['stages', 'shows']) => ({
   root: { props: {} },
   zones: {},
   content: [{
     type: 'CollectionList',
     props: {
-      id: 'stages', source: 'stages', preset: 'all', limit: 10, order: 'default',
+      id: parent, source: parent, preset: 'all', limit: 10, order: 'default',
       content: [
-        { type: 'Heading', props: { id: 'stage-name', text: '{stage.name}', level: 'h2' } },
+        { type: 'Heading', props: { id: 'parent-name', text: `{${sources[parent as 'stages'].token}.name}`, level: 'h2' } },
         { type: 'CollectionList', props: {
-          id: 'shows', source: 'shows', preset, limit, order: 'default',
-          content: [{ type: 'Heading', props: { id: 'show-title', text: '{show.title}', level: 'h3' } }],
+          id: child, source: child, preset, limit, order: 'default',
+          content: [{ type: 'Heading', props: { id: 'child-title', text: `{${sources[child as 'shows'].token}.title}`, level: 'h3' } }],
         } },
       ],
     },
@@ -193,21 +212,61 @@ it('refills stages that the first read left short', async () => {
   expect(byStage).toEqual({ 'Big Hall': ['Act 1'], 'Empty Room': [], Studio: ['Hamlet'] })
 })
 
+const stageName = (id?: string) => Object.keys(ids).find((name) => ids[name] === id)
+/** Stage name → the show titles that loadRows filed under it, in their order. */
+const byStageName = (rows: CollectionRow[]) => {
+  const grouped: Record<string, string[]> = {}
+  for (const { values, parentId } of rows) (grouped[stageName(parentId)!] ??= []).push(values['show.title'])
+  return grouped
+}
+
 it('returns no more rows than the read capacity, even when records repeat under several stages', async () => {
   const selection = { payload, sources, user: null, source: 'shows', preset: 'repertoire', limit: 4 }
   // Two records read (Hamlet, Lear) would give three rows: Hamlet under both stages, Lear under Studio.
   const rows = await loadRows(selection, 2, { source: 'stages', ids: [ids['Big Hall'], ids.Studio] })
-  expect(rows.map(({ id, parentId }) => [id, parentId])).toHaveLength(2)
+  expect(byStageName(rows)).toEqual({ 'Big Hall': ['Hamlet'], Studio: ['Hamlet'] })
 })
 
-it('keeps block ids apart when text ids contain hyphens', () => {
-  // Stage north with show west-hamlet, and stage north-west with show hamlet, once joined the same way.
-  const plan = planCollectionData(page(4), renderConfig)
-  const resolved = plan.expand([
-    [{ id: 'north', values: { 'stage.name': 'North' } }, { id: 'north-west', values: { 'stage.name': 'North West' } }],
-    [{ id: 'west-hamlet', parentId: 'north', values: { 'show.title': 'Hamlet' } }, { id: 'hamlet', parentId: 'north-west', values: { 'show.title': 'Hamlet' } }],
-  ])
-  const { byStage, allIds } = read(resolved)
-  expect(byStage).toEqual({ North: ['Hamlet'], 'North West': ['Hamlet'] })
+it('gives each copy of a record its own block ids, even when text ids contain hyphens', async () => {
+  const { byStage, allIds } = read(await resolveCollectionData(page(4, 'all', ['rooms', 'acts']), { payload, config: renderConfig }))
+  expect(byStage).toEqual({ North: ['West Hamlet'], 'North West': ['Hamlet'] })
   expect(new Set(allIds).size).toBe(allIds.length)
+})
+
+it('groups shows the same way when an upload field makes the read populate relationships', async () => {
+  const withPoster = { ...sources, shows: { ...sources.shows, fields: { title: true as const, poster: true as const } } }
+  const find = vi.spyOn(payload, 'find')
+  try {
+    const selection = { payload, sources: withPoster, user: null, source: 'shows', preset: 'repertoire', limit: 4 }
+    const rows = await loadRows(selection, 10, { source: 'stages', ids: [ids['Big Hall'], ids.Studio] })
+    // The stages come back as records (depth 1), not as plain ids.
+    const read = await find.mock.results[0].value as { docs: { stages: unknown[] }[] }
+    expect(find.mock.calls[0][0]).toMatchObject({ depth: 1 })
+    expect(read.docs[0].stages.every((stage) => typeof stage === 'object')).toBe(true)
+    expect(rows.map(({ values, parentId }) => [values['show.title'], stageName(parentId)])).toEqual([
+      ['Hamlet', 'Big Hall'], ['Hamlet', 'Studio'],
+      ['Lear', 'Studio'],
+      ['Othello', 'Big Hall'], ['Othello', 'Studio'],
+      ['Tempest', 'Studio'],
+    ])
+  } finally {
+    find.mockRestore()
+  }
+})
+
+it('returns rows for the selected stage only through the editor endpoint', async () => {
+  const endpoint = (payload.config.endpoints as Endpoint[]).find((item) => item.path === '/puck-collection-data/rows')!
+  // One stage (Big Hall, first by name), then its shows: Hamlet and Othello also play in Studio.
+  const queries = [
+    { source: 'stages', preset: 'all', order: 'default', limit: 1 },
+    { source: 'shows', preset: 'repertoire', order: 'default', limit: 4, parent: 0 },
+  ]
+  const response = await endpoint.handler({ payload, user: editor, json: async () => ({ as: 'visitor', queries }) } as unknown as PayloadRequest)
+  expect(response.status).toBe(200)
+  const { rows } = await response.json() as { rows: CollectionRow[][] }
+  expect(rows[0].map(({ id }) => stageName(id))).toEqual(['Big Hall'])
+  expect(rows[1].map(({ values, parentId }) => [values['show.title'], stageName(parentId)])).toEqual([
+    ['Hamlet', 'Big Hall'],
+    ['Othello', 'Big Hall'],
+  ])
 })
