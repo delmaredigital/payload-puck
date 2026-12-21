@@ -8,7 +8,7 @@ import { bindProps, listQuery, planCollectionData } from '../../src/collection-d
 import { buttonBindings, cardBindings, imageBindings } from '../../src/config/bindings.js'
 import { clampLimit, definitionProblems } from '../../src/collection-data/sources.js'
 import { mergeCollectionLabels, orderOptions } from '../../src/collection-data/labels.js'
-import { inlineFormat, inlineGaps } from '../../src/collection-data/inline.js'
+import { inlineFormat, inlineGaps, inlineStyle, normalizeColor } from '../../src/collection-data/inline.js'
 
 const row = { id: '7', values: {
   'show.title': 'Data: A Musical', 'show.venue': 'Arts & Theatre', 'show.url': '/show',
@@ -174,28 +174,49 @@ describe('source limits and labels', () => {
 })
 
 describe('inline joins', () => {
-  const gaps = (count: number, props: Record<string, unknown>) => inlineGaps(count, inlineFormat(props))
+  const gaps = (labels: string[], props: Record<string, unknown>) => inlineGaps(labels, inlineFormat(props))
+  const three = ['Hamlet', 'Lear', 'Macbeth']
   it('uses the separator by default and the site language for "and" and "or"', () => {
-    expect(gaps(3, {})).toEqual(['', ' · ', ' · '])
-    expect(gaps(3, { join: 'and', listLocale: 'en-US' })).toEqual(['', ', ', ', and '])
-    expect(gaps(2, { join: 'and', listLocale: 'en-US' })).toEqual(['', ' and '])
-    expect(gaps(3, { join: 'and', listLocale: 'de-DE' })).toEqual(['', ', ', ' und '])
-    expect(gaps(3, { join: 'or', listLocale: 'en-US' })).toEqual(['', ', ', ', or '])
-    expect(gaps(1, { join: 'and' })).toEqual([''])
-    expect(gaps(0, { join: 'and' })).toEqual([])
+    expect(gaps(three, {})).toEqual(['', ' · ', ' · '])
+    expect(gaps(three, { join: 'and', listLocale: 'en-US' })).toEqual(['', ', ', ', and '])
+    expect(gaps(['Hamlet', 'Lear'], { join: 'and', listLocale: 'en-US' })).toEqual(['', ' and '])
+    expect(gaps(three, { join: 'and', listLocale: 'de-DE' })).toEqual(['', ', ', ' und '])
+    expect(gaps(three, { join: 'or', listLocale: 'en-US' })).toEqual(['', ', ', ', or '])
+    expect(gaps(['Hamlet'], { join: 'and' })).toEqual([''])
+    expect(gaps([], { join: 'and' })).toEqual([])
+    expect(gaps(['Hamlet', ''], { join: 'and', listLocale: 'en-US' })).toEqual(['', ' and '])
   })
-  it('falls back to the separator for an unknown join or locale', () => {
-    expect(gaps(2, { join: 'both', separator: ' / ' })).toEqual(['', ' / '])
-    expect(gaps(2, { join: 'and', listLocale: 'not a locale!', separator: ' / ' })).toEqual(['', ' / '])
+  it('lets the language adapt the word to the next record', () => {
+    // Spanish writes "e" before an "i" sound. Placeholder labels would give "y".
+    expect(gaps(['Ana', 'Isabel'], { join: 'and', listLocale: 'es' })).toEqual(['', ' e '])
   })
-  it('marks only inline lists with the locale, so blocks layouts are unchanged', () => {
+  it('falls back to the separator for an unknown join or an unsupported or malformed locale', () => {
+    expect(gaps(three, { join: 'both', separator: ' / ' })).toEqual(['', ' / ', ' / '])
+    expect(gaps(three, { join: 'and', listLocale: 'not a locale!', separator: ' / ' })).toEqual(['', ' / ', ' / '])
+    expect(gaps(three, { join: 'and', listLocale: 'zz-ZZ', separator: ' / ' })).toEqual(['', ' / ', ' / '])
+  })
+  it('sets the plugin locale on inline lists only and never keeps a stored one', () => {
     const data = { root: {}, content: [
-      { type: 'CollectionList', props: { id: 'a', source: 'show', layout: 'inline', itemText: '{show.title}', content: [] } },
-      { type: 'CollectionList', props: { id: 'b', source: 'show', content: [{ type: 'Heading', props: { id: 'h', text: '{show.title}' } }] } },
+      { type: 'CollectionList', props: { id: 'a', source: 'show', layout: 'inline', itemText: '{show.title}', listLocale: 'de-DE', content: [] } },
+      { type: 'CollectionList', props: { id: 'b', source: 'show', listLocale: 'de-DE', content: [{ type: 'Heading', props: { id: 'h', text: '{show.title}' } }] } },
     ] } as unknown as Data
     const planned = planCollectionData(data, config)
-    const [a, b] = planned.expand(planned.queries.map(() => [row]), { locale: 'de-DE' }).content
-    expect(a.props.listLocale).toBe('de-DE')
+    const results = planned.queries.map(() => [row])
+    expect(planned.expand(results, { locale: 'fr-FR' }).content[0].props.listLocale).toBe('fr-FR')
+    const [a, b] = planned.expand(results).content
+    expect(a.props.listLocale).toBe('en-US')
     expect(b.props).not.toHaveProperty('listLocale')
+  })
+})
+
+describe('inline colors from stored page data', () => {
+  it('keeps only the picker\'s shape', () => {
+    expect(normalizeColor({ hex: '#3B82F6' })).toEqual({ hex: '#3B82F6' })
+    expect(normalizeColor({ hex: '#abc', opacity: 50 })).toEqual({ hex: '#abc', opacity: 50 })
+    expect(normalizeColor({ hex: '#abc', opacity: 500 })).toEqual({ hex: '#abc' })
+    for (const bad of [null, 'red', { hex: 123456 }, { hex: 'red' }, { hex: '#12345' }, { hex: '#fff;background:url(x)' }]) {
+      expect(normalizeColor(bad)).toBeNull()
+    }
+    expect(inlineStyle({ textColor: { hex: 123456 }, textSize: 'nope' })).toEqual({})
   })
 })

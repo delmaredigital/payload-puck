@@ -6,7 +6,7 @@ import type { PuckIntegration } from '../config/merge.js'
 import { configureEditor, type EditorSetup } from '../editor/integration.js'
 import { buttonVariantField, textSizeField } from '../fields/shared.js'
 import { createColorPickerField } from '../fields/ColorPickerField.js'
-import { inlineDefaults } from './inline.js'
+import { inlineDefaults, normalizeColor } from './inline.js'
 import { SAMPLE, SHUFFLE } from './ordering.js'
 import { CollectionList, listFields, type CollectionListProps } from './CollectionList.js'
 import { ListCanvas, selectStyle, setupCollections, useDescriptions, useParentSource, useSource, type CollectionMetadata, type Descriptions, type EditorOptions } from './preview.js'
@@ -125,8 +125,8 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       prefix: { type: 'text', label: labels.prefix, visible: inline },
       suffix: { type: 'text', label: labels.suffix, visible: inline },
       textSize: { type: 'select', label: labels.textSize, visible: inline, options: [{ label: labels.inherit, value: '' }, ...sizes] },
-      // Older lists have no color yet: the picker treats a missing value as none.
-      textColor: { ...textColor, visible: inline } as Fields<CollectionListProps>['textColor'],
+      // Older lists have no color yet, and stored page data may hold anything: the picker only sees a valid color.
+      textColor: { ...textColor, visible: inline, render: ({ name, id, value, onChange, readOnly }) => textColor.render({ field: textColor, name, id, value: normalizeColor(value), onChange, readOnly }) } as Fields<CollectionListProps>['textColor'],
       showMore: { type: 'radio', label: labels.display, options: [
         { label: labels.allAtOnce, value: 'no' }, { label: labels.showMore, value: 'yes' },
       ] },

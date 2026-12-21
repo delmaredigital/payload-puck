@@ -282,8 +282,8 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
       sample = records[0]
       if (props.layout === 'inline' && typeof props.itemText === 'string' && props.itemText.trim()) {
         const format = inlineFormat({ ...props, listLocale: metadata?.locale })
-        const items = records.slice(0, 3).map((row) => inlineItem(props, row)?.text).filter(Boolean)
-        const gaps = inlineGaps(items.length, format)
+        const items = records.slice(0, 3).map((row) => inlineItem(props, row)?.text).filter((text): text is string => !!text)
+        const gaps = inlineGaps(items, format)
         preview = items.length ? format.prefix + items.map((text, i) => gaps[i] + text).join('') + format.suffix
           : typeof props.emptyText === 'string' ? props.emptyText : ''
       }

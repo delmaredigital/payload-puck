@@ -34,33 +34,49 @@ export function inlineFormat(props: Partial<InlineFormat> & { listLocale?: unkno
 }
 
 /**
- * The text to place before each of `count` items, in display order. "and" and
- * "or" come from the site's language: "A, B and C", or "A, B und C" in German.
+ * The text to place before each record, in the order shown. "and" and "or"
+ * come from the site's language: "A, B and C", or "A, B und C" in German. The
+ * real labels go to Intl, since some languages change the word to suit the
+ * next one (Spanish "Ana e Isabel").
  */
-export function inlineGaps(count: number, format: InlineFormat): string[] {
-  const plain = () => Array.from({ length: count }, (_, i) => i ? format.separator : '')
-  if (format.join === 'separator' || count < 2) return plain()
+export function inlineGaps(labels: string[], format: InlineFormat): string[] {
+  const plain = () => labels.map((_, i) => i ? format.separator : '')
+  if (format.join === 'separator' || labels.length < 2) return plain()
   try {
-    const list = new Intl.ListFormat(format.locale || 'en-US', { type: format.join === 'or' ? 'disjunction' : 'conjunction' })
+    const locale = format.locale || 'en-US'
+    // An unsupported locale would silently use the host's language instead.
+    if (!Intl.ListFormat.supportedLocalesOf([locale]).length) return plain()
+    const list = new Intl.ListFormat(locale, { type: format.join === 'or' ? 'disjunction' : 'conjunction' })
     const gaps: string[] = []
     let pending = ''
-    for (const part of list.formatToParts(Array.from({ length: count }, (_, i) => String(i)))) {
+    for (const part of list.formatToParts(labels.map((label) => label.trim() ? label : '\u2060'))) {
       if (part.type === 'element') {
         gaps.push(pending)
         pending = ''
       } else pending += part.value
     }
-    return gaps.length === count ? gaps : plain()
+    return gaps.length === labels.length ? gaps : plain()
   } catch {
-    // An unknown locale falls back to the separator rather than failing the page.
+    // A malformed locale falls back to the separator rather than failing the page.
     return plain()
   }
 }
 
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+
+/** A stored color, or null unless it has the picker's shape. Page data is untrusted. */
+export function normalizeColor(value: unknown): ColorValue | null {
+  if (!value || typeof value !== 'object') return null
+  const { hex, opacity } = value as { hex?: unknown; opacity?: unknown }
+  if (typeof hex !== 'string' || !HEX.test(hex)) return null
+  if (opacity === undefined) return { hex }
+  return typeof opacity === 'number' && Number.isFinite(opacity) && opacity >= 0 && opacity <= 100 ? { hex, opacity } : { hex }
+}
+
 /** The Text block's size and color for an inline list. Unset values inherit. */
-export function inlineStyle(props: InlineStyleProps): { className?: string; style?: CSSProperties } {
+export function inlineStyle(props: { textSize?: unknown; textColor?: unknown }): { className?: string; style?: CSSProperties } {
   const className = typeof props.textSize === 'string' && Object.hasOwn(textSizeMap, props.textSize)
     ? textSizeMap[props.textSize] : undefined
-  const color = colorValueToCSS(props.textColor)
+  const color = colorValueToCSS(normalizeColor(props.textColor))
   return { ...(className ? { className } : {}), ...(color ? { style: { color } } : {}) }
 }

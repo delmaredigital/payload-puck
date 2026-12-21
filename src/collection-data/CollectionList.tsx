@@ -60,19 +60,21 @@ export const CollectionList: ComponentConfig<CollectionListProps> & { [listBlock
       if (typeof emptyText !== 'string' || !emptyText) return <></>
       return inline ? <span {...look}>{emptyText}</span> : <p>{emptyText}</p>
     }
-    const items = rows.map(({ content: Content, text, link }, i) => {
+    const labels = rows.map(({ text }) => typeof text === 'string' ? text : '')
+    // A chosen color applies to linked titles too, not only the punctuation around them.
+    const linkStyle = look.style?.color ? { color: 'inherit' } : undefined
+    const items = rows.map(({ content: Content, link }, i) => {
       if (!inline) return <Fragment key={i}><Content as={Bare} /></Fragment>
-      const label = typeof text === 'string' ? text : ''
-      return link && isSafeUrl(link) ? <a key={i} href={link}>{label}</a> : <span key={i}>{label}</span>
+      return link && isSafeUrl(link) ? <a key={i} href={link} style={linkStyle}>{labels[i]}</a> : <span key={i}>{labels[i]}</span>
     })
     const initial = showMore === 'yes' ? Math.min(count(initiallyVisible), items.length) : items.length
     if (initial === items.length && order !== SHUFFLE) {
       if (!inline) return <>{items}</>
-      const gaps = inlineGaps(items.length, inline)
+      const gaps = inlineGaps(labels, inline)
       return <span {...look}>{inline.prefix}{items.map((item, i) =>
         <Fragment key={i}>{gaps[i]}{item}</Fragment>)}{inline.suffix}</span>
     }
-    const controls = <ListControls inline={inline} key={[order === SHUFFLE, initial, items.length].join(':')} items={items} initial={initial}
+    const controls = <ListControls inline={inline} labels={inline ? labels : undefined} key={[order === SHUFFLE, initial, items.length].join(':')} items={items} initial={initial}
       step={count(perClick)} shuffle={order === SHUFFLE} below={morePlacement !== 'item'}
       variant={typeof moreVariant === 'string' ? moreVariant : 'default'}
       label={typeof moreLabel === 'string' && moreLabel.trim() ? moreLabel : 'Show more'} />

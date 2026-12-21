@@ -198,8 +198,10 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
           }
         }
         const id = parentId === undefined ? list.props.id : String(list.props.id) + ':' + parentId
-        const listLocale = inline && format.locale ? { listLocale: format.locale } : {}
-        return { ...list, props: { ...list.props, id, content: [], rows, ...listLocale } }
+        // Never trust a stored locale: inline lists take the plugin's, which defaults to en-US like dates.
+        const props = { ...list.props }
+        delete props.listLocale
+        return { ...list, props: { ...props, id, content: [], rows, ...(inline ? { listLocale: format.locale || 'en-US' } : {}) } }
       }
       return walk(data, fill, config) as T
     },

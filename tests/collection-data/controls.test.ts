@@ -108,10 +108,20 @@ it('moves "and" to the last record shown as more are revealed', async () => {
   await act(async () => { root = hydrateRoot(container, page) })
   const sentence = () => {
     const copy = container.cloneNode(true) as HTMLElement
-    copy.querySelectorAll('noscript, style, .puck-more-hidden, .puck-more-button').forEach((el) => el.remove())
+    copy.querySelectorAll('noscript, style, .puck-more-hidden, .puck-more-button, .puck-gap-nojs').forEach((el) => el.remove())
     return copy.textContent
   }
   expect(sentence()).toBe('One and Two')
   await act(async () => button()!.click())
   expect(sentence()).toBe('One, Two, Three, and Four')
+})
+
+it('joins the whole list for visitors without JavaScript', () => {
+  container.innerHTML = renderToString(component({ layout: 'inline', itemText: '{books.title}', join: 'and', listLocale: 'en-US', initiallyVisible: 2 }))
+  // What the noscript style shows: every record, the full-list gaps, no button.
+  const copy = container.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('noscript, style, .puck-gap-js, .puck-more-button').forEach((el) => el.remove())
+  expect(copy.textContent).toBe('One, Two, Three, and Four')
+  expect(container.querySelectorAll('a, span:not([class])').length).toBeGreaterThan(0)
+  expect(container.textContent!.match(/Three/g)).toHaveLength(1)
 })

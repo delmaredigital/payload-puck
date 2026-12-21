@@ -70,6 +70,16 @@ describe('a Collection List on the page', () => {
     expect(empty).toContain('<span class="text-xs">None</span>')
   })
 
+  it('colors linked titles too, and ignores a malformed stored color instead of failing', async () => {
+    const linked = await render({ layout: 'inline', itemText: '{show.title}', itemLink: '{show.url}', textColor: { hex: '#3b82f6' } })
+    expect(linked).toContain('<a href="/shows/hamlet" style="color:inherit">Hamlet</a>')
+    const plain = await render({ layout: 'inline', itemText: '{show.title}', itemLink: '{show.url}' })
+    expect(plain).toContain('<a href="/shows/hamlet">Hamlet</a>')
+    const broken = await render({ layout: 'inline', itemText: '{show.title}', textColor: { hex: 123456 } })
+    expect(broken).toContain('<span>Hamlet</span>')
+    expect(broken).not.toContain('style="color')
+  })
+
   it('leaves standalone heroes eager while deferring Card and both Image aspect ratios in a list', async () => {
     const hero = { type: 'Image', props: { id: 'hero', image: { url: '/hero.png' }, aspectRatio: 'auto' } }
     const content = [hero, { type: 'CollectionList', props: {
