@@ -128,7 +128,10 @@ export interface CollectionSource {
    * `fields`.
    */
   link?: { field: string; prefix?: string }
-  /** Allow lists inside this parent source. The field must be a single relationship on this collection. */
+  /**
+   * Allow lists inside this parent source. The field must be a relationship on this collection to
+   * the parent, single or hasMany. With hasMany, a record linked to several parents appears under each.
+   */
   parent?: { source: string; field: string }
   /** Sort for the `all` preset, as Payload takes it (`-createdAt`). Defaults to the collection's. */
   sort?: string
