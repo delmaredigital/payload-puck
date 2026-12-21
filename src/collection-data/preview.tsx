@@ -217,6 +217,7 @@ type CanvasProps = {
 }
 
 interface CanvasBatch {
+  listLocale?: string
   queries: CollectionQuery[]
   descriptions: Descriptions
   rows: CollectionRow[][]
@@ -262,7 +263,7 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     const controller = new AbortController()
     const { signal } = controller
     requestRows(options, queries, 'editor', signal, locale).then((rows) => {
-      if (!signal.aborted) setBatch({ queries, rows, descriptions: metadata.sources })
+      if (!signal.aborted) setBatch({ queries, rows, descriptions: metadata.sources, listLocale: metadata.locale })
     }, () => { if (!signal.aborted) setBatch('error') })
     return () => controller.abort()
   }, [options, descriptors, locale, metadata])
@@ -281,7 +282,7 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
     else {
       sample = records[0]
       if (props.layout === 'inline' && typeof props.itemText === 'string' && props.itemText.trim()) {
-        const format = inlineFormat({ ...props, listLocale: metadata?.locale })
+        const format = inlineFormat({ ...props, listLocale: current.listLocale })
         const items = records.slice(0, 3).map((row) => inlineItem(props, row)?.text).filter((text): text is string => !!text)
         const gaps = inlineGaps(items, format)
         preview = items.length ? format.prefix + items.map((text, i) => gaps[i] + text).join('') + format.suffix

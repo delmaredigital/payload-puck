@@ -221,3 +221,37 @@ it('shows Blocks on pre-inline lists without dirtying the page or calling onChan
   act(() => option('Blocks')!.click())
   await vi.waitFor(() => expect(getPuck().selectedItem?.props).toMatchObject({ layout: 'blocks', content: props.content }))
 }, 30000)
+
+it('shows a translated join in a nested inline canvas sample', async () => {
+  const source = { presets: [], placeholders: [], maxRecords: 20 }
+  const sources = { shows: { ...source, label: 'Shows', parentSource: 'stages' }, stages: { ...source, label: 'Stages' } }
+  const rows = [
+    [{ id: 'a', values: { 'stage.name': 'North' } }, { id: 'b', values: { 'stage.name': 'South' } }],
+    [
+      { id: 'r1', parentId: 'a', values: { 'show.title': 'Hamlet' } },
+      { id: 'r1', parentId: 'b', values: { 'show.title': 'Hamlet' } },
+      { id: 'r2', parentId: 'a', values: { 'show.title': 'Othello' } },
+      { id: 'r3', parentId: 'b', values: { 'show.title': 'Lear' } },
+    ],
+  ]
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/fields')) return Response.json({ sources, locale: 'de-DE' })
+    if (!url.endsWith('/rows')) return Response.json({ docs: [] })
+    calls.push(String(init.body))
+    return Response.json({ rows })
+  })
+  await mount({ integrations: [collectionDataPuckEditor()], initialData: { root: {}, content: [{
+    type: 'CollectionList', props: { id: 'outer', source: 'stages', content: [
+      { type: 'Heading', props: { id: 'one', text: '{stage.name}', level: 'h2' } },
+      { type: 'CollectionList', props: { id: 'inner', source: 'shows', layout: 'inline', itemText: '{show.title}', join: 'and', content: [] } },
+    ] },
+  }] } })
+  const canvas = documents().find((doc) => doc.querySelector('[data-puck-component="one"]'))!
+  const text = () => canvas.querySelector('[data-puck-component="inner"]')?.textContent
+  await vi.waitFor(() => expect(text()).toContain('Othello'))
+  // One rows request; the sample is the first stage's shows, joined in the plugin's locale.
+  expect(calls).toHaveLength(1)
+  expect(text()).not.toContain('Lear')
+  expect(text()).toContain('Hamlet und Othello')
+}, 30_000)
