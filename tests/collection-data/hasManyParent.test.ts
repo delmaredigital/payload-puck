@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { extendConfig, baseConfig } from '../../src/config/index.js'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
+import { planCollectionData } from '../../src/collection-data/expand.js'
 import { loadRows, presetAndOrderProblems } from '../../src/collection-data/query.js'
 
 const sources = defineCollectionSources({
@@ -197,4 +198,16 @@ it('returns no more rows than the read capacity, even when records repeat under 
   // Two records read (Hamlet, Lear) would give three rows: Hamlet under both stages, Lear under Studio.
   const rows = await loadRows(selection, 2, { source: 'stages', ids: [ids['Big Hall'], ids.Studio] })
   expect(rows.map(({ id, parentId }) => [id, parentId])).toHaveLength(2)
+})
+
+it('keeps block ids apart when text ids contain hyphens', () => {
+  // Stage north with show west-hamlet, and stage north-west with show hamlet, once joined the same way.
+  const plan = planCollectionData(page(4), renderConfig)
+  const resolved = plan.expand([
+    [{ id: 'north', values: { 'stage.name': 'North' } }, { id: 'north-west', values: { 'stage.name': 'North West' } }],
+    [{ id: 'west-hamlet', parentId: 'north', values: { 'show.title': 'Hamlet' } }, { id: 'hamlet', parentId: 'north-west', values: { 'show.title': 'Hamlet' } }],
+  ])
+  const { byStage, allIds } = read(resolved)
+  expect(byStage).toEqual({ North: ['Hamlet'], 'North West': ['Hamlet'] })
+  expect(new Set(allIds).size).toBe(allIds.length)
 })

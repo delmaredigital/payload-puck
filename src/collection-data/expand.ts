@@ -185,7 +185,8 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
             budget -= cost
             copies--
             // A record linked to several parents is copied under each: its block ids carry the parent too.
-            const copy = parentId === undefined ? row : { ...row, id: parentId + '-' + row.id }
+            // The length prefix keeps hyphenated ids apart: north + west-hamlet vs north-west + hamlet.
+            const copy = parentId === undefined ? row : { ...row, id: `${parentId.length}-${parentId}-${row.id}` }
             const content = walk(template, (child) => {
               if (parent === undefined) return fill(child, index, row.id)
               return { ...child, props: { id: String(child.props.id) + ':' + copy.id, content: [], rows: [] } }
