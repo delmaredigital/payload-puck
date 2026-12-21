@@ -8,6 +8,7 @@ import { bindProps, listQuery, planCollectionData } from '../../src/collection-d
 import { buttonBindings, cardBindings, imageBindings } from '../../src/config/bindings.js'
 import { clampLimit, definitionProblems } from '../../src/collection-data/sources.js'
 import { mergeCollectionLabels, orderOptions } from '../../src/collection-data/labels.js'
+import { inlineFormat, inlineGaps } from '../../src/collection-data/inline.js'
 
 const row = { id: '7', values: {
   'show.title': 'Data: A Musical', 'show.venue': 'Arts & Theatre', 'show.url': '/show',
@@ -169,5 +170,32 @@ describe('source limits and labels', () => {
     expect(labels.variants.time).toBe('time only')
     expect(orderOptions(labels, { value: 'startsAt', label: 'Date', kind: 'date' })[0])
       .toEqual({ value: 'asc:startsAt', label: 'Date ↑' })
+  })
+})
+
+describe('inline joins', () => {
+  const gaps = (count: number, props: Record<string, unknown>) => inlineGaps(count, inlineFormat(props))
+  it('uses the separator by default and the site language for "and" and "or"', () => {
+    expect(gaps(3, {})).toEqual(['', ' · ', ' · '])
+    expect(gaps(3, { join: 'and', listLocale: 'en-US' })).toEqual(['', ', ', ', and '])
+    expect(gaps(2, { join: 'and', listLocale: 'en-US' })).toEqual(['', ' and '])
+    expect(gaps(3, { join: 'and', listLocale: 'de-DE' })).toEqual(['', ', ', ' und '])
+    expect(gaps(3, { join: 'or', listLocale: 'en-US' })).toEqual(['', ', ', ', or '])
+    expect(gaps(1, { join: 'and' })).toEqual([''])
+    expect(gaps(0, { join: 'and' })).toEqual([])
+  })
+  it('falls back to the separator for an unknown join or locale', () => {
+    expect(gaps(2, { join: 'both', separator: ' / ' })).toEqual(['', ' / '])
+    expect(gaps(2, { join: 'and', listLocale: 'not a locale!', separator: ' / ' })).toEqual(['', ' / '])
+  })
+  it('marks only inline lists with the locale, so blocks layouts are unchanged', () => {
+    const data = { root: {}, content: [
+      { type: 'CollectionList', props: { id: 'a', source: 'show', layout: 'inline', itemText: '{show.title}', content: [] } },
+      { type: 'CollectionList', props: { id: 'b', source: 'show', content: [{ type: 'Heading', props: { id: 'h', text: '{show.title}' } }] } },
+    ] } as unknown as Data
+    const planned = planCollectionData(data, config)
+    const [a, b] = planned.expand(planned.queries.map(() => [row]), { locale: 'de-DE' }).content
+    expect(a.props.listLocale).toBe('de-DE')
+    expect(b.props).not.toHaveProperty('listLocale')
   })
 })

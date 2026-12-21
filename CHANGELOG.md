@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Inline Collection Lists read as sentences.** Set **Join records with** to **Commas and “and”** or **Commas and “or”** for “Hamlet, Macbeth, and Othello”. The words follow the plugin's `locale`, so `'de-DE'` writes “Hamlet, Macbeth und Othello”. With **Show more**, “and” moves to the last record shown. **Separator** remains the default.
+- **Text size and color for inline lists**, with the same options as the Text block. Unset, the list keeps the surrounding text style as before.
+
 ## [0.13.2] - 2026-12-19
 
 ### Added

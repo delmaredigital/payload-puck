@@ -150,7 +150,8 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
 
   return {
     queries, indexFor,
-    expand(results: CollectionRow[][]): T {
+    /** `locale` is the plugin's formatting locale: inline lists join their records in it. */
+    expand(results: CollectionRow[][], format: { locale?: string } = {}): T {
       // Count copies as well as query results. Many lists can share one query.
       let budget = limits.expandedCharacters
       let copies = limits.perPage
@@ -197,7 +198,8 @@ export function planCollectionData<T extends Data>(data: T, config: Config, limi
           }
         }
         const id = parentId === undefined ? list.props.id : String(list.props.id) + ':' + parentId
-        return { ...list, props: { ...list.props, id, content: [], rows } }
+        const listLocale = inline && format.locale ? { listLocale: format.locale } : {}
+        return { ...list, props: { ...list.props, id, content: [], rows, ...listLocale } }
       }
       return walk(data, fill, config) as T
     },

@@ -4,7 +4,8 @@ import { useRef, type ReactNode } from 'react'
 import type { ComponentConfig, Fields, Plugin } from '@puckeditor/core'
 import type { PuckIntegration } from '../config/merge.js'
 import { configureEditor, type EditorSetup } from '../editor/integration.js'
-import { buttonVariantField } from '../fields/shared.js'
+import { buttonVariantField, textSizeField } from '../fields/shared.js'
+import { createColorPickerField } from '../fields/ColorPickerField.js'
 import { inlineDefaults } from './inline.js'
 import { SAMPLE, SHUFFLE } from './ordering.js'
 import { CollectionList, listFields, type CollectionListProps } from './CollectionList.js'
@@ -91,7 +92,9 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       {parent !== undefined && !choices.length && <span>{labels.nested}</span>}
     </label>
   }
-  const fields = (sources: Descriptions, slug: string, more = false, layout?: string): Fields<CollectionListProps> => {
+  const textColor = createColorPickerField({ label: labels.textColor })
+  const sizes = textSizeField.type === 'select' ? textSizeField.options : []
+  const fields = (sources: Descriptions, slug: string, more = false, layout?: string, join?: string): Fields<CollectionListProps> => {
     const inline = layout === 'inline'
     const source = Object.hasOwn(sources, slug) ? sources[slug] : undefined
     return {
@@ -115,9 +118,15 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
       ] },
       itemText: { type: 'text', label: labels.itemText, visible: inline },
       itemLink: { type: 'text', label: labels.itemLink, visible: inline },
-      separator: { type: 'text', label: labels.separator, visible: inline },
+      join: { type: 'select', label: labels.join, visible: inline, options: [
+        { label: labels.joinSeparator, value: 'separator' }, { label: labels.joinAnd, value: 'and' }, { label: labels.joinOr, value: 'or' },
+      ] },
+      separator: { type: 'text', label: labels.separator, visible: inline && (join === undefined || join === 'separator') },
       prefix: { type: 'text', label: labels.prefix, visible: inline },
       suffix: { type: 'text', label: labels.suffix, visible: inline },
+      textSize: { type: 'select', label: labels.textSize, visible: inline, options: [{ label: labels.inherit, value: '' }, ...sizes] },
+      // Older lists have no color yet: the picker treats a missing value as none.
+      textColor: { ...textColor, visible: inline } as Fields<CollectionListProps>['textColor'],
       showMore: { type: 'radio', label: labels.display, options: [
         { label: labels.allAtOnce, value: 'no' }, { label: labels.showMore, value: 'yes' },
       ] },
@@ -138,8 +147,8 @@ export function collectionDataPuckEditor(input: CollectionDataEditorOptions = {}
     defaultProps: { ...CollectionList.defaultProps!, moreLabel: labels.showMore },
     fields: fields({}, ''),
     resolveFields: async ({ props }) => {
-      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes', props.layout) }
-      catch { return { ...fields({}, '', props.showMore === 'yes', props.layout), source: { type: 'select', label: labels.loadFailed, options: [] } } }
+      try { return fields((await options.describe()).sources, props.source, props.showMore === 'yes', props.layout, props.join) }
+      catch { return { ...fields({}, '', props.showMore === 'yes', props.layout, props.join), source: { type: 'select', label: labels.loadFailed, options: [] } } }
     },
     resolveData: (data, { trigger, lastData }) => {
       if (trigger !== 'replace' || !lastData) return data

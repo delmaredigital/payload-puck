@@ -45,5 +45,5 @@ export async function resolveCollectionData<T extends Data>(data: T, options: Re
     user: preview?.user ?? null,
     draft: !!preview?.draft,
   }, preview ? 'preview' : 'public')
-  return plan.expand(results)
+  return plan.expand(results, { locale: format.locale })
 }

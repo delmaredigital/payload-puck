@@ -59,6 +59,17 @@ describe('a Collection List on the page', () => {
     expect(empty).not.toContain('Shows ')
   })
 
+  it('joins inline records in the plugin locale and styles them like a Text block', async () => {
+    const html = await render({ layout: 'inline', itemText: '{show.title}', order: 'asc:title', join: 'and',
+      textSize: 'sm', textColor: { hex: '#6b7280' }, prefix: 'With ', suffix: '.' })
+    expect(html).toContain('<span class="text-sm" style="color:#6b7280">With <span>Hamlet</span>, <span>Lear</span>, and <span>Macbeth</span>.</span>')
+    // A stored value that is not a known size never reaches the class attribute.
+    const odd = await render({ layout: 'inline', itemText: '{show.title}', textSize: 'x" onload="y' })
+    expect(odd).not.toContain('onload')
+    const empty = await render({ layout: 'inline', itemText: '{show.internal}', emptyText: 'None', textSize: 'xs' })
+    expect(empty).toContain('<span class="text-xs">None</span>')
+  })
+
   it('leaves standalone heroes eager while deferring Card and both Image aspect ratios in a list', async () => {
     const hero = { type: 'Image', props: { id: 'hero', image: { url: '/hero.png' }, aspectRatio: 'auto' } }
     const content = [hero, { type: 'CollectionList', props: {

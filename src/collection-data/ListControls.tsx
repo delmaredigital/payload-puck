@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_BUTTON_VARIANTS, DEFAULT_FOCUS_RING } from '../theme/defaults.js'
-import type { InlineFormat } from './inline.js'
+import { inlineGaps, type InlineFormat } from './inline.js'
 import { shuffled } from './ordering.js'
 
 interface Controls {
@@ -36,12 +36,14 @@ export function ListControls({ inline, items, initial, step, label, variant, bel
   }, [firstNew])
   const style = Object.hasOwn(DEFAULT_BUTTON_VARIANTS, variant) ? variant : 'default'
   const Wrapper = inline ? 'span' : 'div'
+  // Join only what is visible, so "and" always sits before the last record shown.
+  const gaps = inline ? inlineGaps(Math.min(visible, total), inline) : []
   const records = <>
     {inline?.prefix}
     {initial < total && <noscript><style>{'.puck-more-hidden{display:contents!important}.puck-more-button{display:none!important}'}</style></noscript>}
     {items.map((_, i) => {
       const index = shuffle && order?.length === total ? order[i] : i
-      const item = <>{i > 0 && inline?.separator}{items[index]}</>
+      const item = <>{i < visible ? gaps[i] : i > 0 && inline?.separator}{items[index]}</>
       if (initial === total) return <Fragment key={index}>{item}</Fragment>
       // Keep all records in the HTML and preserve mounted components on reveal.
       return <Wrapper key={index} className={i >= visible ? 'puck-more-hidden' : undefined}

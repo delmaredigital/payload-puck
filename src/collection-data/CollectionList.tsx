@@ -2,13 +2,15 @@ import type { ComponentConfig, Fields, Slot } from '@puckeditor/core'
 import { Fragment, type ReactNode } from 'react'
 import type { PuckIntegration } from '../config/merge.js'
 import { isSafeUrl } from '../sanitize/values.js'
-import { inlineDefaults, inlineFormat, type InlineFormat } from './inline.js'
+import { inlineDefaults, inlineFormat, inlineGaps, inlineStyle, type InlineFormat, type InlineStyleProps } from './inline.js'
 import { ListControls } from './ListControls.js'
 import { SHUFFLE } from './ordering.js'
 import { DEFAULT_LIMIT } from './limits.js'
 import type { CollectionQuery } from './expand.js'
 
-export interface CollectionListProps extends Omit<CollectionQuery, 'parent'>, Partial<InlineFormat> {
+export interface CollectionListProps extends Omit<CollectionQuery, 'parent'>, Partial<Omit<InlineFormat, 'locale'>>, InlineStyleProps {
+  /** Render-only: the plugin's formatting locale, set when lists are expanded. */
+  listLocale?: string
   layout?: string
   itemText?: string
   itemLink?: string
@@ -52,9 +54,11 @@ export const CollectionList: ComponentConfig<CollectionListProps> & { [listBlock
     const { rows, emptyText, order, showMore, initiallyVisible, perClick, moreLabel, moreVariant, morePlacement } = props
     const inline = props.layout === 'inline' ? inlineFormat(props) : undefined
     if (!Array.isArray(rows)) return <></>
+    // An inline list is a run of text: style it like a Text block, inheriting what is unset.
+    const look = inline ? inlineStyle(props) : {}
     if (!rows.length) {
       if (typeof emptyText !== 'string' || !emptyText) return <></>
-      return inline ? <span>{emptyText}</span> : <p>{emptyText}</p>
+      return inline ? <span {...look}>{emptyText}</span> : <p>{emptyText}</p>
     }
     const items = rows.map(({ content: Content, text, link }, i) => {
       if (!inline) return <Fragment key={i}><Content as={Bare} /></Fragment>
@@ -64,13 +68,15 @@ export const CollectionList: ComponentConfig<CollectionListProps> & { [listBlock
     const initial = showMore === 'yes' ? Math.min(count(initiallyVisible), items.length) : items.length
     if (initial === items.length && order !== SHUFFLE) {
       if (!inline) return <>{items}</>
-      return <span>{inline.prefix}{items.map((item, i) =>
-        <Fragment key={i}>{i > 0 && inline.separator}{item}</Fragment>)}{inline.suffix}</span>
+      const gaps = inlineGaps(items.length, inline)
+      return <span {...look}>{inline.prefix}{items.map((item, i) =>
+        <Fragment key={i}>{gaps[i]}{item}</Fragment>)}{inline.suffix}</span>
     }
-    return <ListControls inline={inline} key={[order === SHUFFLE, initial, items.length].join(':')} items={items} initial={initial}
+    const controls = <ListControls inline={inline} key={[order === SHUFFLE, initial, items.length].join(':')} items={items} initial={initial}
       step={count(perClick)} shuffle={order === SHUFFLE} below={morePlacement !== 'item'}
       variant={typeof moreVariant === 'string' ? moreVariant : 'default'}
       label={typeof moreLabel === 'string' && moreLabel.trim() ? moreLabel : 'Show more'} />
+    return inline && (look.className || look.style) ? <span {...look}>{controls}</span> : controls
   },
 }
 
