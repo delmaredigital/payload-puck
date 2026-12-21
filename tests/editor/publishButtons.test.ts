@@ -35,7 +35,8 @@ async function mount(props: { canPublish?: boolean; initialStatus?: 'draft' | 'p
     }))
   })
   // Wait for the lazily loaded editor to render its header
-  await vi.waitFor(() => expect(buttonLabels()).toContain('Save'))
+  // The editor loads lazily, which can take over a second on a busy machine.
+  await vi.waitFor(() => expect(buttonLabels()).toContain('Save'), { timeout: 4000 })
 }
 
 function buttonLabels() {

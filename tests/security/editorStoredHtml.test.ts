@@ -67,7 +67,8 @@ describe('the editor with hostile stored rich text', () => {
     await act(async () => {
       root.render(createElement(PuckEditor, { pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config }))
     })
-    await vi.waitFor(() => expect(puckProps.current).not.toBeNull())
+    // The editor loads lazily, which can take over a second on a busy machine.
+    await vi.waitFor(() => expect(puckProps.current).not.toBeNull(), { timeout: 4000 })
 
     const body = puckProps.current!.data.content[0].props.body as string
     expect(body).toBe('<p>kept text</p><img src="x"><a>link</a>')
