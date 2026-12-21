@@ -69,8 +69,10 @@ export function normalizeColor(value: unknown): ColorValue | null {
   if (!value || typeof value !== 'object') return null
   const { hex, opacity } = value as { hex?: unknown; opacity?: unknown }
   if (typeof hex !== 'string' || !HEX.test(hex)) return null
-  if (opacity === undefined) return { hex }
-  return typeof opacity === 'number' && Number.isFinite(opacity) && opacity >= 0 && opacity <= 100 ? { hex, opacity } : { hex }
+  // Opacity only applies to six digits downstream, so expand #abc to #aabbcc.
+  const full = hex.length === 4 ? '#' + [...hex.slice(1)].map((digit) => digit + digit).join('') : hex
+  if (opacity === undefined) return { hex: full }
+  return typeof opacity === 'number' && Number.isFinite(opacity) && opacity >= 0 && opacity <= 100 ? { hex: full, opacity } : { hex: full }
 }
 
 /** The Text block's size and color for an inline list. Unset values inherit. */

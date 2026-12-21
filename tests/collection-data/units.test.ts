@@ -212,8 +212,9 @@ describe('inline joins', () => {
 describe('inline colors from stored page data', () => {
   it('keeps only the picker\'s shape', () => {
     expect(normalizeColor({ hex: '#3B82F6' })).toEqual({ hex: '#3B82F6' })
-    expect(normalizeColor({ hex: '#abc', opacity: 50 })).toEqual({ hex: '#abc', opacity: 50 })
-    expect(normalizeColor({ hex: '#abc', opacity: 500 })).toEqual({ hex: '#abc' })
+    expect(normalizeColor({ hex: '#abc', opacity: 50 })).toEqual({ hex: '#aabbcc', opacity: 50 })
+    expect(inlineStyle({ textColor: { hex: '#abc', opacity: 50 } }).style?.color).toBe('rgba(170, 187, 204, 0.5)')
+    expect(normalizeColor({ hex: '#abc', opacity: 500 })).toEqual({ hex: '#aabbcc' })
     for (const bad of [null, 'red', { hex: 123456 }, { hex: 'red' }, { hex: '#12345' }, { hex: '#fff;background:url(x)' }]) {
       expect(normalizeColor(bad)).toBeNull()
     }

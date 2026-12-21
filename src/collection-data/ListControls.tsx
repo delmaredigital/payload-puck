@@ -30,7 +30,7 @@ export function ListControls({ inline, labels = [], items, initial, step, label,
   }, [shuffle, total])
   useEffect(() => {
     // Keep keyboard navigation at the start of the new batch, including the final click.
-    const first = next.current?.querySelector<HTMLElement>(':scope > :not(style, script, template)')
+    const first = next.current?.querySelector<HTMLElement>(':scope > :not(style, script, template, .puck-gap-js, .puck-gap-nojs)')
     if (first) {
       if (first.tabIndex < 0 && !first.hasAttribute('tabindex')) first.tabIndex = -1
       first.focus({ preventScroll: true })

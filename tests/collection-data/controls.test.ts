@@ -116,6 +116,15 @@ it('moves "and" to the last record shown as more are revealed', async () => {
   expect(sentence()).toBe('One, Two, Three, and Four')
 })
 
+it('focuses the next link, not the joining words, after Show more', async () => {
+  const page = component({ layout: 'inline', itemText: '{books.title}', itemLink: '/{books.title}', join: 'and', listLocale: 'en-US', initiallyVisible: 2, perClick: 1 })
+  container.innerHTML = renderToString(page)
+  await act(async () => { root = hydrateRoot(container, page) })
+  await act(async () => button()!.click())
+  expect(document.activeElement?.tagName).toBe('A')
+  expect(document.activeElement?.textContent).toBe('Three')
+})
+
 it('joins the whole list for visitors without JavaScript', () => {
   container.innerHTML = renderToString(component({ layout: 'inline', itemText: '{books.title}', join: 'and', listLocale: 'en-US', initiallyVisible: 2 }))
   // What the noscript style shows: every record, the full-list gaps, no button.
