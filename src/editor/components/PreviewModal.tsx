@@ -51,7 +51,7 @@ import {
   ExternalLink,
   AlertTriangle,
 } from 'lucide-react'
-import { EditorLocale, preparePreview, type PreviewConfig } from '../integration.js'
+import { EditorLocale, previewLoaders, type PreviewConfig } from '../integration.js'
 import { PageRenderer } from '../../render/PageRenderer.js'
 import type { LayoutDefinition } from '../../layouts/index.js'
 import { overlayColors } from '../overlayColors.js'
@@ -311,24 +311,38 @@ const styles = {
 // Mount only while Preview is open. Keep rendered data out of Puck's save state.
 function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: LayoutDefinition[]; config?: PreviewConfig }) {
   const locale = useContext(EditorLocale)
-  const loader = config?.[preparePreview]
-  const renderConfig = useMemo(() => config && loader?.renderConfig ? loader.renderConfig(config) : config, [config, loader])
-  const [result, setResult] = useState<{ input: PuckData; output?: PuckData; config: PreviewConfig; locale?: string }>()
+  const loaders = config?.[previewLoaders]
+  const renderConfig = useMemo(() => loaders?.reduce<PreviewConfig | undefined>(
+    (current, loader) => current && loader.renderConfig ? loader.renderConfig(current) : current, config) ?? config, [config, loaders])
+  const [result, setResult] = useState<{ input: PuckData; output?: PuckData; failure?: string; config: PreviewConfig; locale?: string }>()
   useEffect(() => {
-    if (!loader || !config) return
+    if (!loaders || !config) return
     const controller = new AbortController()
     const { signal } = controller
-    loader.load(data, config, locale, signal).then(
-      (output) => { if (!signal.aborted) setResult({ input: data, output, config, locale }) },
-      () => { if (!signal.aborted) setResult({ input: data, config, locale }) },
-    )
+    const run = async () => {
+      // In order: an integration can hold blocks that a later one fills.
+      let output = data
+      for (const loader of loaders) {
+        try {
+          output = await loader.load(output, config, locale, signal)
+        } catch (error) {
+          if (signal.aborted) return
+          console.error('[payload-puck] Preview could not load its data:', error)
+          setResult({ input: data, failure: loader.failure, config, locale })
+          return
+        }
+        if (signal.aborted) return
+      }
+      setResult({ input: data, output, config, locale })
+    }
+    void run()
     return () => controller.abort()
-  }, [loader, data, config, locale])
-  if (!loader) return <PageRenderer data={data} layouts={layouts} config={config} />
+  }, [loaders, data, config, locale])
+  if (!loaders) return <PageRenderer data={data} layouts={layouts} config={config} />
   if (result?.input !== data || result.config !== config || result.locale !== locale) {
-    return <div role="status" style={styles.emptyState}>{loader.loading}</div>
+    return <div role="status" style={styles.emptyState}>{loaders.find(({ loading }) => loading)?.loading ?? 'Loading…'}</div>
   }
-  if (!result.output) return <div role="alert" style={styles.emptyState}>{loader.failure}</div>
+  if (!result.output) return <div role="alert" style={styles.emptyState}>{result.failure ?? 'Could not load the preview'}</div>
   return <PageRenderer data={result.output} layouts={layouts} config={renderConfig} />
 }
 

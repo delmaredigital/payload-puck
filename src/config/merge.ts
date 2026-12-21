@@ -1,4 +1,4 @@
-import type { ComponentConfig, Config as PuckConfig, Plugin as PuckPlugin } from '@puckeditor/core'
+import type { ComponentConfig, Config as PuckConfig, Data, Plugin as PuckPlugin } from '@puckeditor/core'
 import type { MergeConfigOptions } from '../types/index.js'
 
 const warnedMessages = new Set<string>()
@@ -15,6 +15,30 @@ export function resetIntegrationWarningsForTests(): void {
   warnedMessages.clear()
 }
 
+export interface IntegrationPreviewContext {
+  /** The editor's config, with every integration applied. */
+  config: PuckConfig
+  /** The content locale being edited, if the page is localized. */
+  locale?: string
+  /** Aborted when Preview closes or its data changes. Pass it to `fetch`. */
+  signal: AbortSignal
+}
+
+/** Prepares page data for the editor's Preview, as the site's server does before it renders the page. */
+export interface IntegrationPreview {
+  /**
+   * Returns the data to show. `data` is the page being edited, unsaved changes
+   * included, after earlier integrations have prepared it. Return it as it is
+   * when the page has none of your blocks, and never change it in place. Runs
+   * in the browser, so the server must check what it sends back.
+   */
+  load(data: Data, context: IntegrationPreviewContext): Data | Promise<Data>
+  /** Shown while the data loads. */
+  loading?: string
+  /** Shown instead of the page when `load` throws or rejects. */
+  failure?: string
+}
+
 /** A ready-made bundle of components, categories and optional editor plugins. */
 export interface PuckIntegration {
   name: string
@@ -22,6 +46,8 @@ export interface PuckIntegration {
   categories?: PuckConfig['categories']
   /** Editor only; ignored by render-side config helpers. */
   plugins?: readonly PuckPlugin[]
+  /** Editor only; ignored by render-side config helpers. */
+  preview?: IntegrationPreview
 }
 
 /** Fill missing host component keys, preserving host category fields and lists. */

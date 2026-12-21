@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { extendConfig, baseConfig } from '../../src/config/index.js'
 import { editorConfig } from '../../src/config/config.editor.js'
 import { applyIntegrations, type PuckIntegration } from '../../src/config/merge.js'
-import { configureEditor, preparePreview, type EditorSetup, type PreviewConfig } from '../../src/editor/integration.js'
+import { configureEditor, previewLoaders, type EditorSetup, type PreviewConfig } from '../../src/editor/integration.js'
 import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { resolveCollectionData } from '../../src/collection-data/index.js'
@@ -112,7 +112,7 @@ it('returns the same data from the route and the actual Preview batch handler fo
   const config: PreviewConfig = integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
   vi.stubGlobal('fetch', editorRequest({ payload, editor }))
   try {
-    const preview = await config[preparePreview]!.load(data, config, 'fr', new AbortController().signal)
+    const preview = await config[previewLoaders]![0].load(data, config, 'fr', new AbortController().signal)
     expect(JSON.stringify(preview)).toContain('Théâtre')
     expect(JSON.stringify(preview)).not.toContain('Editor note')
     expect(preview).toEqual(published)

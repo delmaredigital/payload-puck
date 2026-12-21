@@ -8,7 +8,7 @@ import { RichTextConfig } from '../components/typography/RichText.server.js'
 import { CollectionSample } from '../fields/richtext/extensions/CollectionNodes.js'
 import { RecordFieldSelect } from './richTextMenu.js'
 import { overlayColors } from '../editor/overlayColors.js'
-import { EditorLocale, preparePreview, type PreviewConfig } from '../editor/integration.js'
+import { addPreviewLoader, EditorLocale, type PreviewConfig } from '../editor/integration.js'
 import { inlineFormat, inlineGaps, inlineStyle } from './inline.js'
 import { bindProps, inlineItem, listQuery, planCollectionData, type CollectionQuery, type CollectionRow } from './expand.js'
 import type { CollectionBindings } from '../config/bindings.js'
@@ -184,30 +184,27 @@ function containsList(value: unknown): boolean {
 export function setupCollections(config: Config, options: EditorOptions): PreviewConfig {
   const components = Object.fromEntries(Object.entries(config.components).map(([key, component]) =>
     [key, wrapComponent(component, options)]))
-  return {
-    ...config, components,
-    [preparePreview]: {
-      // The editor's TipTap schema can flatten sanitized record markup such
-      // as tables. Preview built-in Rich Text with its public renderer.
-      renderConfig(composed) {
-        const components = { ...composed.components }
-        for (const [name, component] of Object.entries(config.components)) {
-          if (component.render === RichTextEditorConfig.render) components[name] = RichTextConfig as ComponentConfig
-        }
-        return { ...composed, components }
-      },
-      loading: options.labels.loading,
-      failure: options.labels.loadFailed,
-      async load(data, composed, locale, signal) {
-        if (!containsList(data)) return data
-        const { limits, locale: listLocale } = await options.describe()
-        signal.throwIfAborted()
-        const plan = planCollectionData(data, composed, limits)
-        const rows = await requestRows(options, plan.queries, 'visitor', signal, locale)
-        return plan.expand(rows, { locale: listLocale })
-      },
+  return addPreviewLoader({ ...config, components }, {
+    // The editor's TipTap schema can flatten sanitized record markup such
+    // as tables. Preview built-in Rich Text with its public renderer.
+    renderConfig(composed) {
+      const components = { ...composed.components }
+      for (const [name, component] of Object.entries(config.components)) {
+        if (component.render === RichTextEditorConfig.render) components[name] = RichTextConfig as ComponentConfig
+      }
+      return { ...composed, components }
     },
-  }
+    loading: options.labels.loading,
+    failure: options.labels.loadFailed,
+    async load(data, composed, locale, signal) {
+      if (!containsList(data)) return data
+      const { limits, locale: listLocale } = await options.describe()
+      signal.throwIfAborted()
+      const plan = planCollectionData(data, composed, limits)
+      const rows = await requestRows(options, plan.queries, 'visitor', signal, locale)
+      return plan.expand(rows, { locale: listLocale })
+    },
+  })
 }
 
 type CanvasProps = {

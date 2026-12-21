@@ -130,7 +130,7 @@ export const baseConfig = createConfig(DEFAULT_LAYOUTS)
 
 // Re-export merge utility and layout helpers
 export { mergeConfigs, mergeConfigs as extendConfig, applyIntegrations } from './merge.js'
-export type { PuckIntegration } from './merge.js'
+export type { IntegrationPreview, IntegrationPreviewContext, PuckIntegration } from './merge.js'
 export { DEFAULT_LAYOUTS, createLayout, type LayoutDefinition } from '../layouts/index.js'
 
 // Re-export server-specific types

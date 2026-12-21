@@ -155,7 +155,7 @@ export const editorConfig = {
 
 // Re-export merge utility for convenience
 export { mergeConfigs, applyIntegrations } from './merge.js'
-export type { PuckIntegration } from './merge.js'
+export type { IntegrationPreview, IntegrationPreviewContext, PuckIntegration } from './merge.js'
 
 // Re-export presets for extending configs
 export {

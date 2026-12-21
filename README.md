@@ -133,7 +133,7 @@ For everything else — components, custom fields, theming, layouts, dark mode, 
 
 ## Integrations
 
-An integration bundles Puck components, categories and optional editor plugins. Host components and category fields win; integrations fill missing component keys and append category names. Config helpers ignore plugins.
+An integration bundles Puck components, categories and optional editor plugins. Host components and category fields win; integrations fill missing component keys and append category names. Config helpers ignore plugins. An integration can also set `preview.load` to fill its blocks with server data in the editor's Preview.
 
 ```tsx
 // Render config

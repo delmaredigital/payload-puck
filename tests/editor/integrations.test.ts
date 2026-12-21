@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PuckEditor, type PuckEditorProps } from '../../src/editor/PuckEditor.js'
 import { PuckConfigProvider, usePuckConfig, type PuckConfigContextValue } from '../../src/views/PuckConfigContext.js'
 import { applyIntegrations, resetIntegrationWarningsForTests, type PuckIntegration } from '../../src/config/merge.js'
+import { previewLoaders, type PreviewConfig } from '../../src/editor/integration.js'
 import { isWrapped } from '../visibility/isWrapped.js'
 import type { ThemeConfig } from '../../src/theme/types.js'
 
@@ -95,6 +96,13 @@ describe('editor integrations', () => {
     expect(context.config).toBe(config)
     expectBlock(result.config?.components.DummyBlock, dummy)
     expect(config.components).not.toHaveProperty('DummyBlock')
+  })
+
+  it('keeps every preview loader, once each, through the rest of the editor config setup', () => {
+    const forms: PuckIntegration = { name: 'forms', components: { FormBlock: dummy }, preview: { load: (data) => data } }
+    const maps: PuckIntegration = { name: 'maps', preview: { load: (data) => data } }
+    const result = render({ integrations: [forms, maps], hasPageTree: true, enableAi: true }, [forms])
+    expect((result.config as PreviewConfig)[previewLoaders]).toHaveLength(2)
   })
 
   it.each(['slot', 'zone'] as const)('resolves template content in a %s against the page editor config', (location) => {
