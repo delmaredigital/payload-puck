@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 import type { Config, Data } from '@puckeditor/core'
-import type { PuckIntegration } from '../config/merge.js'
+import { mergeIntegrations, type PuckIntegration } from '../config/merge.js'
 
 // Internal editor hooks. Only an installed integration brings in its runtime.
 export const configureEditor = Symbol('configureEditor')
@@ -22,20 +22,20 @@ export function addPreviewLoader(config: PreviewConfig, loader: PreviewLoader): 
 }
 
 /**
- * Runs the editor-only setup of the installed integrations, in order. `config`
- * is the result of `applyIntegrations`. An integration whose blocks were all
- * skipped (the host or an earlier integration has them) gets no Preview data.
+ * Applies the integrations to the host's config, then runs their editor-only
+ * setup in order. An integration whose blocks were all skipped (the host or an
+ * earlier integration has them) gets no Preview data.
  */
 export function setupIntegrations(config: Config, integrations: readonly PuckIntegration[]): PreviewConfig {
-  let result: PreviewConfig = config
+  const { config: merged, suppliers } = mergeIntegrations(config, integrations)
+  let result: PreviewConfig = merged
   // The same integration may come from both the provider and the editor's props.
   for (const integration of new Set(integrations)) {
     const setup = (integration as EditorSetup)[configureEditor]
     if (setup) result = setup(result)
 
     const { preview } = integration
-    const blocks = Object.entries(integration.components ?? {})
-    if (preview && (!blocks.length || blocks.some(([key, block]) => config.components[key] === block))) {
+    if (preview && (suppliers.has(integration) || !Object.keys(integration.components ?? {}).length)) {
       result = addPreviewLoader(result, {
         load: (data, composed, locale, signal) => preview.load(data, { config: composed, locale, signal }),
         loading: preview.loading,

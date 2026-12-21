@@ -56,7 +56,17 @@ export function applyIntegrations(
   integrations?: readonly PuckIntegration[],
   exclude: readonly string[] = [],
 ): PuckConfig {
-  if (!integrations?.length) return config
+  return mergeIntegrations(config, integrations, exclude).config
+}
+
+/** Internal: also reports which integrations supplied at least one component. */
+export function mergeIntegrations(
+  config: PuckConfig,
+  integrations?: readonly PuckIntegration[],
+  exclude: readonly string[] = [],
+): { config: PuckConfig; suppliers: ReadonlySet<PuckIntegration> } {
+  const suppliers = new Set<PuckIntegration>()
+  if (!integrations?.length) return { config, suppliers }
 
   const components = { ...config.components }
   const categories = { ...config.categories }
@@ -73,6 +83,7 @@ export function applyIntegrations(
         continue
       }
       components[key] = component
+      suppliers.add(integration)
       componentOwners.set(key, integration.name)
     }
 
@@ -88,7 +99,7 @@ export function applyIntegrations(
     }
   }
 
-  return { ...config, components, categories }
+  return { config: { ...config, components, categories }, suppliers }
 }
 
 /**

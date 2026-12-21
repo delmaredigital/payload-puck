@@ -4,7 +4,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { baseConfig } from '../../src/config/index.js'
-import { applyIntegrations, resetIntegrationWarningsForTests, type IntegrationPreview, type PuckIntegration } from '../../src/config/merge.js'
+import { resetIntegrationWarningsForTests, type IntegrationPreview, type PuckIntegration } from '../../src/config/merge.js'
 import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { EditorLocale, previewLoaders, setupIntegrations } from '../../src/editor/integration.js'
 import { PreviewModal } from '../../src/editor/components/PreviewModal.js'
@@ -16,11 +16,11 @@ const addOn = (name: string, load: IntegrationPreview['load'], extra: Partial<In
 const append = (data: Data, type: string, text: string): Data => JSON.parse(JSON.stringify(data), (_, value) =>
   value?.type === type && value.props ? { ...value, props: { ...value.props, text: value.props.text + text } } : value)
 const page = (...content: unknown[]) => ({ root: { props: {} }, content }) as unknown as Data
-const setup = (...integrations: PuckIntegration[]) => setupIntegrations(applyIntegrations(baseConfig, integrations), integrations)
+const setup = (...integrations: PuckIntegration[]) => setupIntegrations(baseConfig, integrations)
 
 let root: Root
-const show = (data: Data, config: ReturnType<typeof setup>, isOpen = true) => act(async () => {
-  root.render(createElement(EditorLocale.Provider, { value: 'de' },
+const show = (data: Data, config: ReturnType<typeof setup>, isOpen = true, locale = 'de') => act(async () => {
+  root.render(createElement(EditorLocale.Provider, { value: locale },
     createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
 })
 const texts = () => [...document.querySelectorAll('p')].map((p) => p.textContent)
@@ -109,4 +109,43 @@ it('runs an integration once when it is given twice, and not at all when its blo
   // Another copy, and one whose block the host already has.
   expect(setup(forms, addOn('A', (data) => data))[previewLoaders]).toHaveLength(1)
   expect(setup(addOn('Heading', (data) => data))[previewLoaders]).toBeUndefined()
+
+  // A factory called twice wraps the same block in two integrations.
+  const Signup = block('p')
+  const signup = (): PuckIntegration => ({ name: 'signup', components: { Signup }, preview: { load: (data) => data } })
+  expect(setup(signup(), signup())[previewLoaders]).toHaveLength(1)
+  const host = { ...baseConfig, components: { ...baseConfig.components, Signup } }
+  expect(setupIntegrations(host, [signup()])[previewLoaders]).toBeUndefined()
+})
+
+it('shows the message of the loader that is running', async () => {
+  let finish = () => {}
+  const wait = (data: Data) => new Promise<Data>((resolve) => { finish = () => resolve(data) })
+  const status = () => document.querySelector('[role="status"]')?.textContent
+  await show(page({ type: 'A', props: { id: 'a', text: 'Ready' } }),
+    setup(addOn('A', wait, { loading: 'Loading forms' }), addOn('B', wait, { loading: 'Loading maps' }), addOn('C', wait)))
+  expect(status()).toBe('Loading forms')
+  await act(async () => finish())
+  expect(status()).toBe('Loading maps')
+  await act(async () => finish())
+  expect(status()).toBe('Loading…')
+  await act(async () => finish())
+  expect(texts()).toEqual(['Ready'])
+})
+
+it('never shows an earlier result while the same language loads again', async () => {
+  const finish: Array<() => void> = []
+  const data = page({ type: 'A', props: { id: 'a', text: '' } })
+  const config = setup(addOn('A', (input, { locale }) =>
+    new Promise((resolve) => { const n = finish.length; finish.push(() => resolve(append(input, 'A', `${locale} ${n}`))) })))
+  await show(data, config)
+  await act(async () => finish[0]())
+  expect(texts()).toEqual(['de 0'])
+  await show(data, config, true, 'fr')
+  await show(data, config)
+  expect(texts()).toEqual([])
+  await act(async () => finish[1]())
+  expect(texts()).toEqual([])
+  await act(async () => finish[2]())
+  expect(texts()).toEqual(['de 2'])
 })

@@ -14,7 +14,7 @@ import { hasPageTreeFields } from './utils/detectPageTree.js'
 import { usePuckConfig } from '../views/PuckConfigContext.js'
 import { injectAiConfig, hasAiConfig } from '../ai/utils/injectAiConfig.js'
 import { comprehensiveComponentAiConfig } from '../ai/presets/index.js'
-import { applyIntegrations, warnOnce, type PuckIntegration } from '../config/merge.js'
+import { warnOnce, type PuckIntegration } from '../config/merge.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
 import { setupIntegrations } from './integration.js'
 import type { PuckSaveResult } from './saveEvents.js'
@@ -521,7 +521,7 @@ export function PuckEditor({
     if (!baseConfig) return null
 
     const installed = [...(integrationsFromContext || []), ...(integrations || [])]
-    let config: PuckConfig = setupIntegrations(applyIntegrations(baseConfig, installed), installed)
+    let config: PuckConfig = setupIntegrations(baseConfig, installed)
 
     // Every block, including host and integration blocks, can be shown or hidden
     config = withBlockVisibility(config)

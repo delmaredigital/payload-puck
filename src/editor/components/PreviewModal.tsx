@@ -314,35 +314,39 @@ function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: L
   const loaders = config?.[previewLoaders]
   const renderConfig = useMemo(() => loaders?.reduce<PreviewConfig | undefined>(
     (current, loader) => current && loader.renderConfig ? loader.renderConfig(current) : current, config) ?? config, [config, loaders])
-  const [result, setResult] = useState<{ input: PuckData; output?: PuckData; failure?: string; config: PreviewConfig; locale?: string }>()
+  // A new identity whenever the input changes, so an earlier result is never shown for it.
+  const run = useMemo(() => ({}), [loaders, data, config, locale])
+  const [result, setResult] = useState<{ run: object; pending?: boolean; output?: PuckData; message?: string }>()
   useEffect(() => {
     if (!loaders || !config) return
     const controller = new AbortController()
     const { signal } = controller
-    const run = async () => {
+    const load = async () => {
       // In order: an integration can hold blocks that a later one fills.
       let output = data
       for (const loader of loaders) {
+        setResult({ run, pending: true, message: loader.loading })
         try {
           output = await loader.load(output, config, locale, signal)
         } catch (error) {
           if (signal.aborted) return
           console.error('[payload-puck] Preview could not load its data:', error)
-          setResult({ input: data, failure: loader.failure, config, locale })
+          setResult({ run, message: loader.failure })
           return
         }
         if (signal.aborted) return
       }
-      setResult({ input: data, output, config, locale })
+      setResult({ run, output })
     }
-    void run()
+    void load()
     return () => controller.abort()
-  }, [loaders, data, config, locale])
+  }, [loaders, data, config, locale, run])
   if (!loaders) return <PageRenderer data={data} layouts={layouts} config={config} />
-  if (result?.input !== data || result.config !== config || result.locale !== locale) {
-    return <div role="status" style={styles.emptyState}>{loaders.find(({ loading }) => loading)?.loading ?? 'Loading…'}</div>
+  if (result?.run !== run || result.pending) {
+    const message = result?.run === run ? result.message : loaders[0]?.loading
+    return <div role="status" style={styles.emptyState}>{message ?? 'Loading…'}</div>
   }
-  if (!result.output) return <div role="alert" style={styles.emptyState}>{result.failure ?? 'Could not load the preview'}</div>
+  if (!result.output) return <div role="alert" style={styles.emptyState}>{result.message ?? 'Could not load the preview'}</div>
   return <PageRenderer data={result.output} layouts={layouts} config={renderConfig} />
 }
 
