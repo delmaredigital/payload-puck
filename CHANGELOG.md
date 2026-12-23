@@ -24,6 +24,7 @@ Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing o
   Requests to `PATCH /api/puck/:collection/:id` can now send `unpublish: true`. Saving a draft with `_status: 'draft'` still leaves the live page alone.
 - **Unpublishing asks `canPublish`.** In routes from `createPuckApiRoutesWithId`, taking a published page offline now needs the same permission as publishing it. Before, `canEdit` was enough. Saving drafts still needs only `canEdit`.
 - **A page that goes offline never becomes the homepage.** A request that unpublished a page and also made it the homepage left the site without a homepage visitors could open, or with two pages marked as one.
+- **Every collection hook you pass is used.** `beforeOperation`, and a few others such as `afterError`, were ignored in `collectionOverrides.hooks`.
 
 ## [0.14.0] - 2026-12-21
 
