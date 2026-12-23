@@ -27,6 +27,7 @@ Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing o
 - **The route factories use the language of the request.** `createPuckApiRoutesWithId`, `createPuckApiRoutesVersions` and `createPuckApiRoutes` ignored `?locale=` when they saved, so publishing a translation overwrote the default language.
 - **No Unpublish where it cannot work.** In a collection without drafts every page is public. The editor no longer offers Unpublish there, and a request with `unpublish: true` gets a 400 instead of a false success.
 - **A page that goes offline never becomes the homepage.** A request that unpublished a page and also made it the homepage left the site without a homepage visitors could open, or with two pages marked as one.
+- **Every collection hook you pass is used.** `beforeOperation`, and a few others such as `afterError`, were ignored in `collectionOverrides.hooks`.
 
 ## [0.14.0] - 2026-12-21
 
