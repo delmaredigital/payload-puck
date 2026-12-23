@@ -195,13 +195,8 @@ describe('save-completed signal', () => {
     expect(button('Unpublish')).toBeDefined()
   })
 
-  it('saves from Preview like the Save button, in the language being edited', async () => {
-    const Link = { render: () => createElement('a', { href: '#/next' }, 'Next page') }
-    const data = { content: [{ type: 'Link', props: { id: 'link' } }], root: { props: {} } }
-    await mount({ config: { components: { Link } }, initialData: data, initialStatus: 'published' })
-    await save()
-    await vi.waitFor(() => expect(events).toHaveLength(1))
-
+  /** Edits the page, then saves it by following a link in the Preview */
+  async function saveFromPreview() {
     await click('Edit')
     await click('Preview')
     const link = await vi.waitFor(() => {
@@ -211,14 +206,33 @@ describe('save-completed signal', () => {
     })
     await act(async () => { link.click() })
     await click('Save & Navigate')
+  }
+  const withLink = {
+    config: { components: { Link: { render: () => createElement('a', { href: '#/next' }, 'Next page') } } },
+    initialData: { content: [{ type: 'Link', props: { id: 'link' } }], root: { props: {} } },
+  }
+
+  it('saves from Preview like the Save button, in the language being edited', async () => {
+    await mount({ ...withLink, initialStatus: 'published' })
+    await save()
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    await saveFromPreview()
 
     await vi.waitFor(() => expect(events).toHaveLength(2))
     const [fromButton, fromPreview] = writes()
     expect(fromPreview.url).toBe('/api/puck/pages/42?locale=en')
     expect(fromPreview.url).toBe(fromButton.url)
     expect(Object.keys(fromPreview.body)).toEqual(Object.keys(fromButton.body))
-    expect(fromPreview.body).toMatchObject({ draft: true, puckData: { content: data.content } })
+    expect(fromPreview.body).toMatchObject({ draft: true, puckData: { content: withLink.initialData.content } })
     expect(events[1].result).toEqual(events[0].result)
+  })
+
+  it('names the language when a save from Preview fails, too', async () => {
+    respond = () => new Response(JSON.stringify({ error: 'Slug is taken' }), { status: 400 })
+    await mount({ ...withLink, initialStatus: 'published' })
+    await saveFromPreview()
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0].result).toMatchObject({ operation: 'save', ok: false, error: 'Slug is taken', locale: 'en', status: 'published' })
   })
 
   it('reports nothing when the user declines a homepage swap', async () => {

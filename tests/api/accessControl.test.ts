@@ -20,7 +20,14 @@ vi.mock('payload', async (importOriginal) => {
   // Keep the real module: `APIError`/`Forbidden` identity matters to the error
   // mapper under test, and mocking them away would make these tests prove nothing.
   const actual = await importOriginal<typeof import('payload')>()
-  return { ...actual, getPayload: vi.fn() }
+  return {
+    ...actual,
+    getPayload: vi.fn(),
+    // Restoring calls Payload's operation with a request built from the access
+    // arguments. It is recorded through the mock Payload, like the other sinks.
+    restoreVersionOperation: vi.fn(async ({ req, ...args }: { req: { payload: { restoreVersion: (args: unknown) => unknown }; user?: unknown } }) =>
+      req.payload.restoreVersion({ ...args, req, user: req.user })),
+  }
 })
 
 const { getPayload } = await import('payload')
@@ -86,10 +93,11 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
     findVersions: op('findVersions'),
     findVersionByID: op('findVersionByID'),
     restoreVersion: op('restoreVersion'),
-    db: {},
+    // Reads of the stored page, which decide how a version is restored
+    db: { findOne: async () => ({ id: 'p1' }), findVersions: async () => ({ docs: [{ id: 'v1', version: {} }] }) },
     config: { i18n: { fallbackLanguage: 'en', supportedLanguages: { en: { dateFNSKey: 'en-US', translations: {} } } }, admin: {} },
     // Without access rules, Payload allows whoever is signed in
-    collections: { pages: { config: { slug: 'pages', access: {}, fields: [] } } },
+    collections: { pages: { config: { slug: 'pages', access: {}, fields: [], flattenedFields: [] } } },
     // Present so a test can prove resolution never re-runs the auth pipeline.
     auth: vi.fn(async () => ({ user: PAYLOAD_USER, permissions: {} })),
   }
@@ -238,7 +246,8 @@ describe('request headers reach Payload access rules', () => {
       ctx()
     )
 
-    const reqs = calls.map((c) => c.args.req)
+    // The permission check reads the draft and the live page with one request of its own
+    const reqs = [...calls.filter((c) => c.op !== 'findByID'), calls.find((c) => c.op === 'findByID')!].map((c) => c.args.req)
     expect(reqs.length).toBeGreaterThanOrEqual(3)
     expect(new Set(reqs).size).toBe(reqs.length)
 

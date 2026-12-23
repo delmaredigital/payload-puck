@@ -5,7 +5,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
-import { mayBePublished, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
+import { inLanguage, languageOf, mayBePublished, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
  * Information about an existing homepage page
@@ -85,6 +85,11 @@ export function createIsHomepageUniqueHook(
   options: IsHomepageUniqueHookOptions = {}
 ): CollectionBeforeChangeHook {
   return async ({ data, originalDoc, req, collection, context }) => {
+    // Restoring a version brings back the page's content, not its place on the site
+    if (typeof context?.restoreWithHomepage === 'boolean') {
+      return { ...data, isHomepage: context.restoreWithHomepage }
+    }
+
     // Skip if explicitly bypassed (used during homepage swap)
     if (context?.skipIsHomepageHook) {
       return data
@@ -213,14 +218,10 @@ export async function unsetHomepageAs(
     // would take the page offline and replace its content with the draft's.
     if (!mayBePublished(live) || !sameStatus(live, await read(true))) {
       await payload.update({ ...target, ...access(), data: { isHomepage: false }, draft: true })
-      const { localization } = payload.config
-      const language = locale ?? (localization ? localization.defaultLocale : undefined)
       await writeLiveDocument({
         payload, collection: collectionSlug, id: pageId, locale, access,
         // A site can make the field localized, with a homepage per language
-        change: ({ isHomepage }) => ({
-          isHomepage: isHomepage && typeof isHomepage === 'object' && language ? { ...isHomepage, [language]: false } : false,
-        }),
+        change: ({ isHomepage }) => ({ isHomepage: inLanguage(isHomepage, false, languageOf(payload, locale)) }),
       })
       return
     }
