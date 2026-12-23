@@ -29,6 +29,7 @@ function fakeRequest(
     routeParams: { collection: 'pages', id: 'target' },
     json: async () => body,
     payload: {
+      config: {},
       collections: {
         pages: { config: { versions: opts.drafts ? { drafts: true } : false } },
       },

@@ -72,6 +72,22 @@ function argumentText(source: string, openParen: number): string {
   return source.slice(openParen + 1)
 }
 
+/**
+ * Writes that go straight to the database, past access control, validation and
+ * hooks. Each exception must be commented where it is made.
+ */
+const DATABASE_WRITES: Record<string, string[]> = {
+  // `writeLiveDocument`: changes the live document alone, after an access-checked write it serves.
+  'api/utils/liveDocument.ts': ['updateOne'],
+}
+
+function databaseWrites(source: string): string[] {
+  // Everything but reads and transactions, so a write that Payload adds later counts too.
+  return [...source.matchAll(/\bdb\s*\??\.\s*(\w+)\s*(?:<[^()]*>)?\(/g)]
+    .map((match) => match[1])
+    .filter((op) => !/^(find|count|query|beginTransaction|commitTransaction|rollbackTransaction)/.test(op))
+}
+
 type Sink = { file: string; op: string; args: string; line: number }
 
 function findSinks(file: string): Sink[] {
@@ -162,5 +178,15 @@ describe('access-control invariant across all request-facing sources', () => {
     })
 
     expect(unguarded).toEqual([])
+
+    const writes = discovered
+      .map((file) => [file, databaseWrites(stripComments(readFileSync(join(SRC, file), 'utf8')))] as const)
+      .filter(([, ops]) => ops.length)
+    expect(Object.fromEntries(writes)).toEqual(DATABASE_WRITES)
+  })
+
+  it('recognizes database writes', () => {
+    expect(databaseWrites('await req.payload.db.updateOne<Page>({}); payload.db?.deleteMany({}); const { db } = payload; db.create({})')).toEqual(['updateOne', 'deleteMany', 'create'])
+    expect(databaseWrites('payload.db.findOne<TypeWithID & Record<string, unknown>>({}); payload.db.beginTransaction()')).toEqual([])
   })
 })

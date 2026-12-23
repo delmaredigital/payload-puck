@@ -13,6 +13,7 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
 import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 
 /**
@@ -114,11 +115,11 @@ export function createPuckApiRoutes(
       const status = searchParams.get('status')
       const editorVersion = searchParams.get('editorVersion')
       const sort = searchParams.get('sort') || '-updatedAt'
-      const locale = resolveLocaleFromNextRequest(request)
 
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request)
 
       // Build where clause
       const conditions: Where[] = []
@@ -211,7 +212,6 @@ export function createPuckApiRoutes(
       // Parse request body
       const body = (await request.json()) as CreatePageBody
       const { title, slug, puckData, status = 'draft' } = body
-      const locale = resolveLocaleFromNextRequest(request)
 
       // Validate required fields
       if (!title || !slug) {
@@ -221,8 +221,14 @@ export function createPuckApiRoutes(
         )
       }
 
+      // Get Payload instance with provided config
+      const config = await payloadConfig
+      const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request)
+
       // A page created as published is public at once. It has no id to ask about yet.
-      if (status === 'published' && auth.canPublish) {
+      // Without drafts every page is, and `canCreate` is the only question.
+      if (status === 'published' && auth.canPublish && collectionHasDrafts(payload.collections?.[collection]?.config)) {
         const permission = await auth.canPublish(authResult.user, '')
         if (!permission.allowed) {
           return NextResponse.json(
@@ -231,10 +237,6 @@ export function createPuckApiRoutes(
           )
         }
       }
-
-      // Get Payload instance with provided config
-      const config = await payloadConfig
-      const payload = await getPayload({ config })
 
       const access = await resolveAccess(authResult, request)
 

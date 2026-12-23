@@ -122,10 +122,13 @@ export function createIsHomepageUniqueHook(
     // only one page may be the homepage. Evaluating it against the editing user's
     // read rules would let someone create a second homepage merely because they
     // cannot see the first — a correctness bug, not a safeguard.
+    //
+    // `replacesHomepages` lists the pages that a swap unsets right after this save.
+    const replaced = Array.isArray(context?.replacesHomepages) ? context.replacesHomepages : []
     const existingHomepage = await req.payload.find({
       collection: collectionSlug,
       overrideAccess: true,
-      // A swap unsets the previous homepage in this transaction, before it is visible outside
+      // See what the save's own transaction has written
       ...(req.transactionID ? { req: { transactionID: req.transactionID } as PayloadRequest } : {}),
       ...(locale ? { locale: locale.toString() } : {}),
       where: {
@@ -133,6 +136,7 @@ export function createIsHomepageUniqueHook(
           { isHomepage: { equals: true } },
           // Exclude current document if it has an ID
           ...(originalDoc?.id ? [{ id: { not_equals: originalDoc.id } }] : []),
+          ...(replaced.length ? [{ id: { not_in: replaced } }] : []),
         ],
       },
       limit: 1,
@@ -209,9 +213,15 @@ export async function unsetHomepageAs(
     // would take the page offline and replace its content with the draft's.
     if (!mayBePublished(live) || !sameStatus(live, await read(true))) {
       await payload.update({ ...target, ...access(), data: { isHomepage: false }, draft: true })
-      const perLanguage = live.isHomepage && typeof live.isHomepage === 'object'
-      const isHomepage = perLanguage && locale ? { ...(live.isHomepage as object), [locale]: false } : false
-      await writeLiveDocument({ payload, collection: collectionSlug, id: pageId, data: { isHomepage }, locale, access })
+      const { localization } = payload.config
+      const language = locale ?? (localization ? localization.defaultLocale : undefined)
+      await writeLiveDocument({
+        payload, collection: collectionSlug, id: pageId, locale, access,
+        // A site can make the field localized, with a homepage per language
+        change: ({ isHomepage }) => ({
+          isHomepage: isHomepage && typeof isHomepage === 'object' && language ? { ...isHomepage, [language]: false } : false,
+        }),
+      })
       return
     }
   }
