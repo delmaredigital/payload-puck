@@ -30,7 +30,7 @@ import type { PuckAiRoutesConfig, PuckAiRouteHandlers } from './types.js'
  *         description: 'Get a list of products',
  *         inputSchema: z.object({}),
  *         execute: async () => {
- *           return await payload.find({ collection: 'products' })
+ *           return await payload.find({ collection: 'products', overrideAccess: false })
  *         },
  *       },
  *     },

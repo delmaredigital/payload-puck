@@ -22,8 +22,8 @@ import type { PuckApiAuthHooks, AuthenticatedUser } from '../api/types.js'
  *   inputSchema: z.object({
  *     category: z.enum(['consumer', 'business']),
  *   }),
- *   execute: async ({ category }) => {
- *     return await payload.find({ collection: 'products', where: { category } })
+ *   execute: async ({ category }, context) => {
+ *     return await context?.payload.find({ collection: 'products', where: { category: { equals: category } }, user: context.user, overrideAccess: false })
  *   },
  * }
  * ```
@@ -591,8 +591,8 @@ export interface PuckPluginAiConfig {
    *       getProducts: {
    *         description: 'Get products from the database',
    *         inputSchema: z.object({ category: z.string() }),
-   *         execute: async ({ category }) => {
-   *           return await payload.find({ collection: 'products', where: { category } })
+   *         execute: async ({ category }, context) => {
+   *           return await context?.payload.find({ collection: 'products', where: { category: { equals: category } }, user: context.user, overrideAccess: false })
    *         },
    *       },
    *     },

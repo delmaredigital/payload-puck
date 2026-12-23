@@ -26,7 +26,7 @@ import type { AiPluginOptions } from './types.js'
  * @example With runtime prompts from database
  * ```tsx
  * // Fetch prompts from Payload
- * const prompts = await payload.find({ collection: 'puck-ai-prompts' })
+ * const prompts = await payload.find({ collection: 'puck-ai-prompts', user, overrideAccess: false })
  *
  * const aiPlugin = createAiPlugin({
  *   examplePrompts: prompts.docs.map(p => ({
