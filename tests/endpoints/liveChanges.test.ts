@@ -83,6 +83,10 @@ async function publishedPage(extra: object = {}) {
   return id
 }
 
+/** Give a page the date an import can leave behind: SQLite stores it without the milliseconds that queries have. */
+const importedDate = (id: string) =>
+  payload.db.updateOne({ collection: 'pages', id, data: { updatedAt: '2024-01-01T00:00:00Z' } } as never)
+
 /** A published page with a newer draft that is not complete enough to publish. */
 async function pageWithDraft(extra: object = {}) {
   const id = await publishedPage(extra)
@@ -176,8 +180,9 @@ describe.each(BOTH)('unpublishing through the %s', (via) => {
     await expectOffline(await pageWithDraft())
   })
 
-  it('works on a Payload 3 release that does not know unpublishAllLocales', async () => {
+  it.each([false, true])('works on a Payload 3 release that does not know unpublishAllLocales (imported date: %s)', async (imported) => {
     const id = await pageWithDraft({ summary: 'Hello' })
+    if (imported) await importedDate(id)
     const update = payload.update.bind(payload) as (options: object) => Promise<never>
     vi.spyOn(payload, 'update').mockImplementation((({ unpublishAllLocales: _unknown, ...options }: Doc) => update(options)) as never)
     changes = []
@@ -383,6 +388,14 @@ describe.each(BOTH)('a homepage swap through the %s', (via) => {
     expect([(await find(home)).isHomepage, (await find(next)).isHomepage]).toEqual([false, true])
   })
 
+  it('leaves the previous homepage alone when the new one cannot be saved', async () => {
+    // Nothing is undone here either, so the new page must be saved first.
+    const home = await publishedPage({ isHomepage: true })
+    const next = await pageWithDraft()
+    expect((await patch(via, next, claim)).status).toBe(400)
+    expect([(await find(home)).isHomepage, (await find(next)).isHomepage]).toEqual([true, false])
+  })
+
   it('keeps what someone publishes on the previous homepage at the same moment', async () => {
     const home = await pageWithDraft({ isHomepage: true })
     const next = await publishedPage()
@@ -399,6 +412,16 @@ describe.each(BOTH)('a homepage swap through the %s', (via) => {
     expect((await patch(via, next, claim)).status).toBe(200)
     expect(raced).toBe(true)
     expect(await find(home)).toMatchObject({ ...nested, title: 'Newer', isHomepage: false, _status: 'published' })
+  })
+
+  it('replaces a homepage whose date was imported without milliseconds', async () => {
+    const home = await pageWithDraft({ isHomepage: true })
+    await importedDate(home)
+    const next = await publishedPage()
+    expect((await patch(via, next, claim)).status).toBe(200)
+    expect(await find(home)).toMatchObject({ ...nested, isHomepage: false, _status: 'published' })
+    expect(textOf(await find(home))).toBe('Live')
+    expect((await find(next)).isHomepage).toBe(true)
   })
 
   it('works when the previous homepage is offline with an incomplete draft', async () => {

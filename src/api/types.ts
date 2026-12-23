@@ -180,9 +180,9 @@ export interface PuckApiAuthHooks {
    *
    * `pageId` is empty when a page is created as published.
    *
-   * In a collection without drafts every save is public. There only a request that
-   * sets the status to published asks this; other saves ask `canEdit`. Deleting a
-   * page asks `canDelete`, with or without drafts.
+   * In a collection without drafts every save is public. There only an update that
+   * sets the status to published asks this; other updates ask `canEdit`, and creating
+   * a page asks `canCreate`. Deleting a page asks `canDelete`, with or without drafts.
    * @default Falls back to canEdit, then to Payload collection access
    */
   canPublish?: (

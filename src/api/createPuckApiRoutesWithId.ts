@@ -362,10 +362,9 @@ export function createPuckApiRoutesWithId(
       }
 
       const holder: { payload: Payload; transactionID?: number | string | Promise<number | string> } = { payload }
-      const transaction = transactionOn(holder as PayloadRequest, () =>
-        // Still a promise when the database has no transactions
-        access(holder.transactionID instanceof Promise ? undefined : holder.transactionID)
-      )
+      // Still a promise when the database has no transactions
+      const transactionID = () => (holder.transactionID instanceof Promise ? undefined : holder.transactionID)
+      const transaction = transactionOn(holder as PayloadRequest, () => access(transactionID()))
 
       if (takesOffline) {
         // Not a change of editor: a legacy page that goes offline stays legacy
@@ -392,15 +391,21 @@ export function createPuckApiRoutesWithId(
           ...(draft === true && status !== 'published' && { draft: true }),
         })
 
-      // This page is saved before the previous homepage is unset, as the caller. If the
-      // second write fails on a database without transactions, the site still has one.
-      // The uniqueness hook still refuses a homepage that this user cannot see.
+      // In a transaction the previous homepage is unset first, as the caller: a second
+      // swap at the same moment waits for that row, and the uniqueness hook then refuses
+      // it. Without one this page is saved first, so that the site still has a homepage
+      // if the second write fails. The hook also refuses a homepage this user cannot see.
       const updatedPage = previousHomepages.length
         ? await transaction(async (access) => {
-            const saved = await save(access)
-            for (const homepageId of previousHomepages) {
-              await unsetHomepageAs(access, payload, collection, homepageId, locale)
+            const unsetPrevious = async () => {
+              for (const homepageId of previousHomepages) {
+                await unsetHomepageAs(access, payload, collection, homepageId, locale)
+              }
             }
+            const canUndo = Boolean(transactionID())
+            if (canUndo) await unsetPrevious()
+            const saved = await save(access)
+            if (!canUndo) await unsetPrevious()
             return saved
           })
         : await save(access)
