@@ -5,13 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- **Integrations can prepare the page for Preview.** An integration whose blocks get their data on the server can now set `preview.load`, so the editor's Preview shows those blocks as visitors see them. Several integrations can do this on one page, alongside Collection List, and each works on what the one before it returned. See [Integrations](https://plugins.delmaredigital.com/docs/puck/guides/integrations#showing-server-data-in-preview).
-
-Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
+## [0.14.1] - 2026-12-23
 
 ### Fixed
 
