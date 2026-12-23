@@ -77,8 +77,9 @@ function argumentText(source: string, openParen: number): string {
  * hooks. Each exception must be commented where it is made.
  */
 const DATABASE_WRITES: Record<string, string[]> = {
-  // `writeLiveDocument`: changes the live document alone, after an access-checked write it serves.
-  'api/utils/liveDocument.ts': ['updateOne'],
+  // `writeNewestVersion` and `writeLiveDocument`: change the newest version, or the live
+  // document alone, after an access-checked write or an explicit check.
+  'api/utils/liveDocument.ts': ['updateVersion', 'updateOne'],
 }
 
 function databaseWrites(source: string): string[] {

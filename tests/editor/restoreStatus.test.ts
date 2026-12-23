@@ -8,7 +8,7 @@
 
 import { act, createElement, lazy, Suspense, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { Config } from '@puckeditor/core'
+import { createUsePuck, type Config } from '@puckeditor/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('next/dynamic', () => ({
@@ -23,6 +23,13 @@ vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: (
 const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
 
 const config: Config = { components: {} }
+const usePuck = createUsePuck()
+
+/** Header button that edits the page, so that Save (disabled while clean) enables */
+function EditTitle() {
+  const dispatch = usePuck((state) => state.dispatch)
+  return createElement('button', { type: 'button', onClick: () => dispatch({ type: 'setData', data: page('Edited') }) }, 'Edit')
+}
 const page = (title: string) => ({ content: [], root: { props: { title } } })
 const version = (id: string, title: string, _status: string) =>
   ({ id, version: { title, _status }, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' })
@@ -69,4 +76,21 @@ it.each([
 
   await vi.waitFor(() => expect(Boolean(button('Unpublish'))).toBe(unpublish))
   expect(spans()).toContain(badge)
+})
+
+it('knows that a page is live after restoring a published version, when a draft is saved next', async () => {
+  restoredStatus = 'published'
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', headerActionsStart: createElement(EditTitle),
+    }))
+  })
+  await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
+  await act(async () => { button('Restore')!.click() })
+  await vi.waitFor(() => expect(spans()).toContain('Published'))
+
+  await act(async () => { button('Edit')!.click() })
+  await vi.waitFor(() => expect(button('Save')!.disabled).toBe(false))
+  await act(async () => { button('Save')!.click() })
+  await vi.waitFor(() => expect(spans()).toContain('Unpublished Changes'))
 })
