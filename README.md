@@ -30,8 +30,8 @@ pnpm add @delmaredigital/payload-puck @puckeditor/core
 |------------|---------|
 | `node` | >= 20.9.0 |
 | `@puckeditor/core` | >= 0.24.3 |
-| `payload` | >= 3.69.0 |
-| `@payloadcms/next` | >= 3.69.0 |
+| `payload` | 3.69.0 or later, or 4 (from 4.0.0-beta.15) |
+| `@payloadcms/next` | the same version as `payload` |
 | `next` | >= 15.4.8 (see security note below) |
 | `react` | >= 19.2.1 |
 
@@ -96,6 +96,7 @@ async function getPage(slug?: string[]) {
   const slugPath = slug?.join('/') || ''
   const { docs } = await payload.find({
     collection: 'pages',
+    overrideAccess: false, // read as a visitor
     where: {
       and: [
         { _status: { equals: 'published' } },

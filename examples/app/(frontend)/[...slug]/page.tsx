@@ -14,6 +14,7 @@ async function getPage(slug: string[]) {
   const payload = await getPayload({ config })
   const { docs } = await payload.find({
     collection: 'pages',
+    overrideAccess: false, // read as a visitor
     where: {
       and: [
         { _status: { equals: 'published' } },
