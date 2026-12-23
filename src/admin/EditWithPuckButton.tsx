@@ -1,6 +1,6 @@
 'use client'
 
-import type { UIFieldClientComponent } from 'payload'
+import type { UIFieldClientProps } from 'payload'
 import { useAuth, useDocumentInfo, useConfig } from '@payloadcms/ui'
 import { clipboardEnabled, useClipboardGuard } from '../clipboard/signOut.js'
 
@@ -81,7 +81,7 @@ function PuckIcon({ size = 18 }: { size?: number }) {
  * }
  * ```
  */
-export const EditWithPuckButton: UIFieldClientComponent = (props) => {
+export const EditWithPuckButton = (props: UIFieldClientProps) => {
   // Get document and config context from Payload
   const { id, collectionSlug } = useDocumentInfo()
   // Outside Payload's config provider there is no config: use the defaults
@@ -126,7 +126,7 @@ export const EditWithPuckButton: UIFieldClientComponent = (props) => {
           alignItems: 'center',
           gap: '8px',
           padding: iconOnly ? '8px' : '10px 16px',
-          backgroundColor: 'var(--theme-success-500, #22c55e)',
+          backgroundColor: 'var(--theme-success-500, var(--color-bg-brand, #22c55e))',
           color: 'white',
           borderRadius: '6px',
           textDecoration: 'none',
@@ -181,7 +181,7 @@ export function EditWithPuckLink({
         alignItems: 'center',
         gap: '8px',
         padding: iconOnly ? '8px' : '10px 16px',
-        backgroundColor: 'var(--theme-success-500, #22c55e)',
+        backgroundColor: 'var(--theme-success-500, var(--color-bg-brand, #22c55e))',
         color: 'white',
         borderRadius: '6px',
         textDecoration: 'none',

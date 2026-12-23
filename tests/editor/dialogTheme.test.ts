@@ -115,6 +115,8 @@ describe('editor theme', () => {
 
     for (const dir of ['editor', 'fields', 'clipboard', 'visibility', 'ai/plugins']) {
       for (const file of editorSources(join(sourceRoot, dir))) {
+        // Written in Payload 4's colors, which payload4Tokens.test.ts checks.
+        if (file.endsWith('usePayload4Tokens.ts')) continue
         const tokens = new Set([...readFileSync(file, 'utf8').matchAll(variable)].map(([, name]) => name))
         for (const token of tokens) {
           const exists = token.startsWith('--puck-') ? puckTokens.has(token)

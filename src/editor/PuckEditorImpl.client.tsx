@@ -18,6 +18,7 @@ import { IframeWrapper, type LayoutStyle } from './components/IframeWrapper.js'
 import { EditorLocale } from './integration.js'
 import { PreviewModal } from './components/PreviewModal.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
+import { usePayload4Tokens } from './hooks/usePayload4Tokens.js'
 import { useUnsavedChanges } from './hooks/useUnsavedChanges.js'
 import { isDataEqual } from './utils/isDataEqual.js'
 import { sanitizeRichTextData } from '../sanitize/data.js'
@@ -426,8 +427,11 @@ export function PuckEditorImpl({
   const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
   const { hasUnsavedChanges, markClean, markDirty } = useUnsavedChanges()
 
-  // Get current locale code
-  const { code: currentLocale } = useLocale();
+  usePayload4Tokens()
+
+  // Get current locale code. Without localization, Payload 3 returns {} here
+  // and Payload 4 returns null
+  const currentLocale = useLocale()?.code
   // Outside Payload's admin the auth context is empty: no user, so the
   // clipboard lasts only for the tab
   const authUserId = (useAuth() as { user?: { id?: string | number } | null } | undefined)?.user?.id

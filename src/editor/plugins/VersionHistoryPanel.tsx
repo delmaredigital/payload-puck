@@ -239,7 +239,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
   const [error, setError] = useState<string | null>(null)
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const { code: currentLocale } = useLocale()
+  // Without localization, Payload 3 returns {} here and Payload 4 returns null
+  const currentLocale = useLocale()?.code
 
   // Fetch versions on mount
   const fetchVersions = useCallback(async () => {

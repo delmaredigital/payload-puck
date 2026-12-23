@@ -238,7 +238,8 @@ export const VersionHistory = memo(function VersionHistory({
   const [error, setError] = useState<string | null>(null)
   const [isAvailable, setIsAvailable] = useState<boolean | null>(null)
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
-  const { code: currentLocale } = useLocale();
+  // Without localization, Payload 3 returns {} here and Payload 4 returns null
+  const currentLocale = useLocale()?.code
 
   // Check if versions endpoint is available on mount
   useEffect(() => {
