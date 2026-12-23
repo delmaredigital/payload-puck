@@ -20,7 +20,15 @@ vi.mock('payload', async (importOriginal) => {
   // Keep the real module: `APIError`/`Forbidden` identity matters to the error
   // mapper under test, and mocking them away would make these tests prove nothing.
   const actual = await importOriginal<typeof import('payload')>()
-  return { ...actual, getPayload: vi.fn() }
+  return {
+    ...actual,
+    getPayload: vi.fn(),
+    // Restoring calls Payload's operation with a request built from the access
+    // arguments. Both are recorded through the mock Payload, like the other sinks.
+    createLocalReq: vi.fn(async (options: { user?: unknown; req?: object }, payload: unknown) => ({ ...options.req, user: options.user, payload })),
+    restoreVersionOperation: vi.fn(async ({ req, ...args }: { req: { payload: { restoreVersion: (args: unknown) => unknown }; user?: unknown } }) =>
+      req.payload.restoreVersion({ ...args, req, user: req.user })),
+  }
 })
 
 const { getPayload } = await import('payload')
@@ -63,6 +71,7 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
       hasPrevPage: false,
       hasNextPage: false,
     },
+    findVersionByID: { id: 'v1', version: { _status: 'draft' } },
     restoreVersion: { id: 'p1' },
     ...overrides,
   }
@@ -83,7 +92,9 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
     update: op('update'),
     delete: op('delete'),
     findVersions: op('findVersions'),
+    findVersionByID: op('findVersionByID'),
     restoreVersion: op('restoreVersion'),
+    collections: {},
     // Present so a test can prove resolution never re-runs the auth pipeline.
     auth: vi.fn(async () => ({ user: PAYLOAD_USER, permissions: {} })),
   }
@@ -171,6 +182,7 @@ describe('every Payload Local API call is access-controlled', () => {
         'update',
         'delete',
         'findVersions',
+        'findVersionByID',
         'restoreVersion',
       ])
     )

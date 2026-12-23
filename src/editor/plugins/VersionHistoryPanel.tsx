@@ -44,9 +44,10 @@ export interface VersionHistoryPanelProps {
    *
    * Receives the restored data that was dispatched into the editor, so the
    * caller can treat it as the new "last saved" baseline — the restore endpoint
-   * has already persisted it server-side.
+   * has already persisted it server-side. `status` is the document's status
+   * after the restore.
    */
-  onRestoreSuccess?: (restoredData?: Data) => void
+  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published') => void
 }
 
 // Panel styles using Puck's CSS variables
@@ -312,7 +313,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
 
         // Notify parent to mark as clean, handing over the restored data so it
         // becomes the new saved baseline (the restore already persisted it).
-        onRestoreSuccess?.(restoredDoc?.puckData)
+        onRestoreSuccess?.(restoredDoc?.puckData, restoredDoc?._status)
 
         // Refresh version list
         fetchVersions()

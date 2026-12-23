@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
 
+### Fixed
+
+- **Restoring a draft version no longer takes the page offline.** Restoring one from the editor's History wrote it over the live document as a draft, so a published page disappeared from the site. A draft version is now restored as a draft and the live page stays as it is until you publish, as in Payload's own version view since 3.94. Restoring a published version still puts it live. This covers the built-in endpoint and `createPuckApiRoutesVersions`, and the status badge now follows the restore. Restoring now needs `readVersions` access as well as `update`, as opening History already does.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added

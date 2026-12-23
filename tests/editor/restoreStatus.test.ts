@@ -1,0 +1,72 @@
+// @vitest-environment happy-dom
+
+/**
+ * The header's status badge follows a restore from the History panel, through
+ * the real editor: PuckEditor → PuckEditorImpl → VersionHistoryPanel, rendered
+ * by Puck. Only the Next.js and Payload admin hooks and `fetch` are faked.
+ */
+
+import { act, createElement, lazy, Suspense, type ComponentType } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import type { Config } from '@puckeditor/core'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('next/dynamic', () => ({
+  default: (load: () => Promise<ComponentType<any>>) => {
+    const Lazy = lazy(() => load().then((component) => ({ default: component })))
+    return (props: Record<string, unknown>) => createElement(Suspense, null, createElement(Lazy, props))
+  },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: () => ({ user: null }) }))
+
+const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
+
+const config: Config = { components: {} }
+const page = (title: string) => ({ content: [], root: { props: { title } } })
+const version = (id: string, title: string, _status: string) =>
+  ({ id, version: { title, _status }, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' })
+
+let root: Root
+let container: HTMLDivElement
+let restoredStatus: 'draft' | 'published'
+
+const spans = () => [...container.querySelectorAll('span')].map((span) => span.textContent)
+const button = (label: string) => [...container.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('confirm', () => true)
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === 'POST'
+    ? { doc: { puckData: page('Restored'), _status: restoredStatus } }
+    : { docs: [version('2', 'Now', 'published'), version('1', 'Before', 'draft')] })))
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it.each([
+  { opened: 'published', restored: 'draft', badge: 'Unpublished Changes', unpublish: false },
+  { opened: 'draft', restored: 'published', badge: 'Published', unpublish: true },
+] as const)('says $badge after restoring a $restored version of a page opened as $opened', async ({ opened, restored, badge, unpublish }) => {
+  restoredStatus = restored
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: opened,
+    }))
+  })
+  // The editor loads lazily, which can take over a second on a busy machine.
+  await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
+  expect(Boolean(button('Unpublish'))).toBe(!unpublish)
+
+  await act(async () => { button('Restore')!.click() })
+
+  await vi.waitFor(() => expect(Boolean(button('Unpublish'))).toBe(unpublish))
+  expect(spans()).toContain(badge)
+})

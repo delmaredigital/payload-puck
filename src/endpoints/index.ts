@@ -13,6 +13,7 @@ import { APIError, commitTransaction, initTransaction, killTransaction } from 'p
 import { collectionHasDrafts, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
 import { resolveLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
+import { restoreVersion } from '../utils/restoreVersion.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 
@@ -369,7 +370,7 @@ export function createVersionsHandler(options: PuckEndpointOptions): PayloadHand
 
 /**
  * POST /api/puck/:collection/:id/restore
- * Restore a specific version
+ * Restore a specific version, a draft version as a draft
  */
 export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandler {
   const { collections } = options
@@ -396,12 +397,10 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
         )
       }
 
-      const doc = await req.payload.restoreVersion({
-        collection: collection as CollectionSlug,
-        req,
-        overrideAccess: false,
+      const doc = await restoreVersion(req.payload, () => ({ overrideAccess: false, req }), {
+        collection,
         id: versionId,
-        ...(locale ? { locale: locale.toString() } : {}),
+        locale: locale?.toString(),
       })
 
       return Response.json({ doc })

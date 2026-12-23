@@ -11,6 +11,7 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { restoreVersion } from '../utils/restoreVersion.js'
 
 /**
  * Create API route handlers for /api/puck/pages/[id]/versions
@@ -148,10 +149,11 @@ export function createPuckApiRoutesVersions(
 
   /**
    * POST /api/puck/pages/[id]/versions
-   * Restore a specific version
+   * Restore a specific version, a draft version as a draft
    *
    * Request Body:
    * - versionId: string - The version ID to restore
+   * - locale: string - The language being edited (optional)
    */
   async function POST(
     request: NextRequest,
@@ -191,7 +193,7 @@ export function createPuckApiRoutesVersions(
 
       // Parse request body
       const body = await request.json()
-      const { versionId } = body as { versionId: string }
+      const { versionId, locale } = body as { versionId: string; locale?: string }
 
       if (!versionId) {
         return NextResponse.json(
@@ -206,12 +208,12 @@ export function createPuckApiRoutesVersions(
 
       const access = await resolveAccess(authResult, request)
 
-      // Restore the version. Payload evaluates `update` access on the parent
-      // document, so restoring is gated by the same rules as editing it.
-      const restoredDoc = await payload.restoreVersion({
+      // Reading the version needs `readVersions` access, and Payload evaluates
+      // `update` access on the parent document.
+      const restoredDoc = await restoreVersion(payload, access, {
         collection,
-        ...access(),
         id: versionId,
+        locale: resolveLocaleFromNextRequest(request, locale),
       })
 
       return NextResponse.json({ doc: restoredDoc })
