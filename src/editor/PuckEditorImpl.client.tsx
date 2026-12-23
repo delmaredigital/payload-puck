@@ -424,6 +424,8 @@ export function PuckEditorImpl({
   )
   // Track if document was ever published (initially or during this session)
   const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
+  // Without drafts a page has no status, is always public, and cannot be unpublished
+  const [hasDrafts, setHasDrafts] = useState(true)
   const { hasUnsavedChanges, markClean, markDirty } = useUnsavedChanges()
 
   // Get current locale code
@@ -655,6 +657,9 @@ export function PuckEditorImpl({
             err.details = errorData.details
             throw err
           }
+        } else {
+          const saved = (await response.json().catch(() => null))?.doc
+          if (saved) setHasDrafts('_status' in saved)
         }
 
         setLastSaved(new Date())
@@ -691,6 +696,8 @@ export function PuckEditorImpl({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             _status: 'draft',
+            // Draft saves are drafts too; only this takes the live page offline
+            unpublish: true,
           }),
         })
 
@@ -700,9 +707,17 @@ export function PuckEditorImpl({
           throw new Error(errorMessage)
         }
 
+        // The plugin's endpoint before it knew `unpublish` saved a draft and left
+        // the page public. Other endpoints do not send `published`.
+        const result = await response.json().catch(() => null)
+        if (result?.published === false && result.unpublished !== true) {
+          throw new Error('The page is still public: the server runs an older version. Reload the editor and try again.')
+        }
+
         setLastSaved(new Date())
         setSaveError(null)
         setDocumentStatus('draft')
+        setWasPublished(false) // Nothing is live anymore, so later edits are not "Unpublished Changes"
         reportSave('unpublish', { status: 'draft' })
       } catch (error) {
         console.error('Error unpublishing page:', error)
@@ -779,19 +794,7 @@ export function PuckEditorImpl({
     const data = latestDataRef.current
     setIsSaving(true)
     try {
-      const response = await fetch(`${apiEndpoint}/${pageId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          puckData: data,
-          title: data?.root?.props?.title || pageTitle,
-          slug: data?.root?.props?.slug || pageSlug,
-          // Page-tree integration: include folder and pageSegment if present
-          folder: data?.root?.props?.folder,
-          pageSegment: data?.root?.props?.pageSegment,
-          draft: true,
-        }),
-      })
+      const response = await makeSaveRequest(data, { publish: false })
 
       if (!response.ok) {
         const errorData = await response.json()
@@ -805,17 +808,17 @@ export function PuckEditorImpl({
       savedDataRef.current = data
       markClean()
       onSaveSuccess?.(data)
-      reportSave('save', { status: 'draft' })
+      reportSave('save', { status: 'draft' }, currentLocale)
     } catch (error) {
       console.error('Error saving page:', error)
       setSaveError(error instanceof Error ? error.message : 'Unknown error')
       onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
-      reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' })
+      reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
       throw error // Re-throw so preview modal knows save failed
     } finally {
       setIsSaving(false)
     }
-  }, [apiEndpoint, pageId, pageTitle, pageSlug, markClean, onSaveSuccess, onSaveError, reportSave])
+  }, [makeSaveRequest, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale])
 
   // Keyed on the individual options so an inline `dnd` object from the caller
   // doesn't hand <Puck> a new reference on every render
@@ -841,7 +844,7 @@ export function PuckEditorImpl({
           onPreview={handlePreview}
           onSave={handleSave}
           onPublish={handlePublish}
-          onUnpublish={handleUnpublish}
+          onUnpublish={hasDrafts ? handleUnpublish : undefined}
           onOpenPreview={handleOpenPreview}
           actionsStart={headerActionsStart}
           actionsEnd={headerActionsEnd}
@@ -881,6 +884,7 @@ export function PuckEditorImpl({
       handleSave,
       handlePublish,
       handleUnpublish,
+      hasDrafts,
       handleOpenPreview,
       headerActionsStart,
       headerActionsEnd,
@@ -908,12 +912,14 @@ export function PuckEditorImpl({
   // restore performs fires an onChange that diffs against the pre-restore
   // baseline and immediately re-flags the (already saved) document as dirty.
   const handleRestoreSuccess = useCallback(
-    (restoredData?: Data) => {
+    (restoredData?: Data, status?: 'draft' | 'published') => {
       if (restoredData) {
         const typedData = restoredData as PuckDataWithMeta
         savedDataRef.current = typedData
         latestDataRef.current = typedData
       }
+      if (status) setDocumentStatus(status)
+      if (status === 'published') setWasPublished(true)
       markClean()
     },
     [markClean]

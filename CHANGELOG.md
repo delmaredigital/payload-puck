@@ -5,7 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.14.2] - 2026-12-23
+
+### Fixed
+
+- **Restoring a draft version no longer takes the page offline.** Restoring one from the editor's History wrote it over the live page as a draft, so a published page disappeared from the site. It now comes back as a draft, and the live page stays until you publish, as in Payload's own version view. Restoring a published version still puts it live, for people who may publish. This covers the built-in endpoint and `createPuckApiRoutesVersions`. The status badge and the Unpublish button now follow the restore. Pages that went offline this way stay offline until someone publishes them. (Thanks to @0xGondarxyz.)
+- **Saving from Preview keeps the language you are editing.** Following a link in the editor's Preview and choosing **Save & Navigate** saved the page without its language. Where `puckData` is localized, the text went into the default language's draft and replaced it. Preview now sends the same request as the Save button, and the save event names the language. Text already saved into the wrong language is not repaired; the earlier draft is still in version history. (Thanks to @0xGondarxyz.)
+
+## [0.14.1] - 2026-12-23
+
+### Fixed
+
+- **Unpublish takes the page offline.** With the plugin's built-in endpoints, the editor's Unpublish button only saved a draft: the editor showed the page as a draft while visitors could still open it. If you unpublished a page from the editor to hide it, check whether it still opens on your site. If it does, choose Unpublish on the page's normal edit screen in the admin panel, or publish it in the editor and unpublish it there. A site with its own routes from `createPuckApiRoutesWithId` was not affected.
+
+  Requests to `PATCH /api/puck/:collection/:id` can now send `unpublish: true`. Saving a draft with `_status: 'draft'` still leaves the live page alone.
+- **Unpublish works while the newest draft is incomplete.** Payload checks the newest draft when a page goes offline, so an empty required field kept the page public. This also works on Payload 3 releases without `unpublishAllLocales`, back to 3.69.0.
+- **Only people who may publish can change what visitors see.** Everyone else can still save drafts.
+  - In routes from the `createPuckApiRoutes*` factories, `canPublish` is now asked before a request changes or unpublishes a published page, takes over the homepage, or creates a page as published. Before, a request without `draft: true` needed only `canEdit`, and could take a page offline by accident when it had a newer draft. For a page that is being created, `canPublish` gets an empty `pageId`.
+  - The collection's own rules must allow it too. Unpublishing a page, through the built-in endpoints or the factories, needs `update` access for that page with `_status: 'published'`. In the factories, so do changing a published page and replacing the homepage. That is the rule by which the editor already showed the buttons.
+  - Deleting a page still asks only `canDelete`. In a collection without drafts every save is public, so there `canEdit` still covers saving and changing the homepage, and `canPublish` is asked only when a save sets the status to published.
+  - Replacing the homepage now also asks about the page that is the homepage today: `canEdit`, and `canPublish` too in a collection with drafts. Before, the hooks were asked only about the new one.
+  - Restoring a version used to change the live page for anyone who could edit. People who may not publish now get the version back as a draft. The version must belong to the page in the URL.
+- **Publish shows for users whose `update` rule returns a query,** such as their own pages or those of their tenant. The editor hid Publish and Unpublish from them, although they could publish.
+- **Changing the homepage leaves the previous one online.** If the previous homepage had a newer draft, making another page the homepage took it offline and replaced its content with the draft's. It now stays published with its own content, and the draft stays a draft. Your collection's `afterChange` hooks run for it with the published page, so cache invalidation there keeps working. In this one case field hooks and `beforeChange` hooks see only the draft.
+- **The route factories use the language of the request.** `createPuckApiRoutesWithId`, `createPuckApiRoutesVersions` and `createPuckApiRoutes` ignored `?locale=` when they saved, so publishing a translation overwrote the default language. They still ignore a language that your site does not have.
+- **No text is lost to an unknown language.** Saving, publishing or restoring through the built-in endpoints with a language that your site does not have, such as `?locale=en-US` where it is `en`, reported success and dropped the translated text. It now gets a 400 that lists the languages, and changes nothing. Reading falls back to the default language, as in Payload's own API.
+- **A failed homepage change no longer leaves the site without a homepage.** The route factories removed the old homepage before they saved the new one. On a database without transactions, an error in between left none. There, they now save the new one first.
+- **No Unpublish where it cannot work.** In a collection without drafts every page is public. The editor no longer offers Unpublish there, and a request with `unpublish: true` gets a 400 instead of a false success.
+- **A page that goes offline never becomes the homepage.** A request that unpublished a page and also made it the homepage left the site without a homepage visitors could open, or with two pages marked as one.
+- **Every collection hook you pass is used.** `beforeOperation`, and a few others such as `afterError`, were ignored in `collectionOverrides.hooks`.
 
 ### Added
 

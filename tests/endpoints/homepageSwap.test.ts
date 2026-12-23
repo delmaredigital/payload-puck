@@ -29,9 +29,11 @@ function fakeRequest(
     routeParams: { collection: 'pages', id: 'target' },
     json: async () => body,
     payload: {
+      config: {},
       collections: {
         pages: { config: { versions: opts.drafts ? { drafts: true } : false } },
       },
+      findByID: vi.fn(async (args: Record<string, unknown>) => ({ id: args.id, _status: 'published', isHomepage: true })),
       find: vi.fn(async (args: Record<string, unknown>) => {
         calls.push({ op: 'find', args })
         return { docs: [{ id: 'old-home' }], totalDocs: 1 }

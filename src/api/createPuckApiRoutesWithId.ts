@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 import type {
   PuckApiRoutesConfig,
   PuckApiRouteWithIdHandlers,
@@ -12,8 +13,12 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import type { PayloadAccessArgs } from './utils/access.js'
+import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
-import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
+import { mayBePublished, readAllLanguages, transactionOn } from './utils/liveDocument.js'
+import { mayChangeLivePage } from './utils/publishPermission.js'
+import { keepHomepage, takeOffline } from './utils/unpublish.js'
+import { collectionHasDrafts, unsetHomepageAs } from '../plugin/hooks/isHomepageUnique.js'
 
 /**
  * Create API route handlers for /api/puck/pages/[id]
@@ -109,6 +114,7 @@ export function createPuckApiRoutesWithId(
       // Default to draft=true for editor use (load latest draft)
       const url = new URL(request.url)
       const wantsDraft = url.searchParams.get('draft') !== 'false'
+      const locale = resolveLocaleFromNextRequest(payload, request)
 
       const access = await resolveAccess(authResult, request)
 
@@ -117,6 +123,7 @@ export function createPuckApiRoutesWithId(
         ...access(),
         id,
         draft: wantsDraft, // Load draft version by default for editing
+        ...(locale && { locale }),
       })
 
       if (!page) {
@@ -153,6 +160,9 @@ export function createPuckApiRoutesWithId(
    * - title?: string - Override title (also synced from root.props)
    * - slug?: string - Override slug (also synced from root.props)
    * - status?: 'draft' | 'published' - Publishing status
+   * - unpublish?: boolean - Take the live page offline
+   *
+   * The content language is `?locale=`, as in Payload's REST API.
    *
    * Root props from puckData are automatically synced to Payload fields
    * based on the configured mappings.
@@ -195,9 +205,13 @@ export function createPuckApiRoutesWithId(
 
       // Parse request body
       const body = (await request.json()) as UpdatePageBody
-      const { puckData, title, slug, status: statusField, _status, draft, isHomepage, swapHomepage, folder, pageSegment } = body
+      const { puckData, title, slug, status: statusField, _status, unpublish, draft: draftField, _locale, isHomepage, swapHomepage, folder, pageSegment } = body
       // Accept both `status` and `_status` (editor sends `_status` per Payload convention)
-      const status = statusField || _status
+      const requestedStatus = statusField || _status
+      // Unpublishing writes the live document, so it is never a draft save
+      const unpublishing = unpublish === true && requestedStatus !== 'published'
+      const status = unpublishing ? 'draft' : requestedStatus
+      const draft = unpublishing ? false : draftField
 
       // Check publish permission only if explicitly publishing
       if (status === 'published') {
@@ -216,19 +230,59 @@ export function createPuckApiRoutesWithId(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request, _locale)
 
-      // Handle homepage swap - if swapHomepage is true and isHomepage is being set,
-      // unset the existing homepage first
       const access = await resolveAccess(authResult, request)
 
-      // A draft save never swaps: it leaves the live document untouched, so
-      // unsetting the live homepage now would leave the site without one.
-      const isDraftSave =
-        draft === true &&
-        status !== 'published' &&
-        collectionHasDrafts(payload.collections?.[collection]?.config)
+      const collectionConfig = payload.collections?.[collection]?.config
+      const hasDrafts = collectionHasDrafts(collectionConfig)
 
-      if (swapHomepage && isHomepage === true && !isDraftSave) {
+      if (unpublish === true && unpublishing && !hasDrafts) {
+        return NextResponse.json(
+          { error: 'This collection has no drafts, so its pages are always public. Delete the page to take it offline.' },
+          { status: 400 }
+        )
+      }
+
+      const mayChangeLive = (pageId: string) =>
+        mayChangeLivePage({ auth, user: authResult.user!, payload, access, collection, id: pageId, locale, canEditAsked: pageId === id })
+
+      // Without `draft: true` this writes the live page, whatever status it asks for,
+      // or none. On a public page that changes what visitors see, so it needs the
+      // same permission as publishing.
+      const writesLive = hasDrafts && status !== 'published' && draft !== true
+      const live = writesLive
+        ? await readAllLanguages(payload, access, { collection, id, draft: false, disableErrors: true })
+        : null
+      const isPublic = writesLive && mayBePublished(live)
+      if (isPublic || unpublishing) {
+        const permission = await mayChangeLive(id)
+        if (!permission.allowed) {
+          return NextResponse.json(
+            { error: permission.error || 'Not authorized to change a published page' },
+            { status: 403 }
+          )
+        }
+      }
+      const takesOffline = unpublishing || (isPublic && status === 'draft')
+
+      // With no status, Payload keeps that of the newest version. A newer draft
+      // takes the page offline here.
+      let becomesDraft = takesOffline
+      if (isPublic && !status) {
+        const newest = await payload.findByID({
+          collection, ...access(), id, draft: true, depth: 0, ...(locale && { locale }), disableErrors: true,
+        }) as Record<string, unknown> | null
+        becomesDraft = newest?._status !== 'published'
+      }
+
+      // Only a page that visitors can open may take over as the homepage. A draft
+      // save, or a page going offline, would leave the site without one.
+      const isSwap =
+        swapHomepage === true && isHomepage === true && (!hasDrafts || status === 'published' || (isPublic && !becomesDraft))
+
+      const previousHomepages: string[] = []
+      if (isSwap) {
         const existingHomepage = await payload.find({
           collection,
           ...access(),
@@ -238,19 +292,20 @@ export function createPuckApiRoutesWithId(
               { id: { not_equals: id } },
             ],
           },
-          limit: 1,
+          pagination: false,
           depth: 0,
+          ...(locale && { locale }),
         })
-
-        if (existingHomepage.docs.length > 0) {
-          await payload.update({
-            collection,
-            ...access(),
-            id: existingHomepage.docs[0].id as string,
-            data: { isHomepage: false },
-            // Pass context to skip the uniqueness hook on this update
-            context: { skipIsHomepageHook: true },
-          })
+        previousHomepages.push(...existingHomepage.docs.map((doc) => doc.id as string))
+        // The swap changes that page for visitors too. Ask before anything is written.
+        for (const homepageId of previousHomepages) {
+          const permission = await mayChangeLive(homepageId)
+          if (!permission.allowed) {
+            return NextResponse.json(
+              { error: permission.error || 'Not authorized to change the current homepage' },
+              { status: 403 }
+            )
+          }
         }
       }
 
@@ -295,35 +350,65 @@ export function createPuckApiRoutesWithId(
         updateData.pageSegment = pageSegment
       }
 
-      // Set status if provided (for explicit publish)
+      if (becomesDraft) {
+        keepHomepage(updateData, live, collectionConfig)
+      }
+
+      // A live write without a status must not publish a page that is offline
       if (status) {
         updateData._status = status
+      } else if (writesLive && !isPublic) {
+        updateData._status = 'draft'
+      }
+
+      const holder: { payload: Payload; transactionID?: number | string | Promise<number | string> } = { payload }
+      // Still a promise when the database has no transactions
+      const transactionID = () => (holder.transactionID instanceof Promise ? undefined : holder.transactionID)
+      const transaction = transactionOn(holder as PayloadRequest, () => access(transactionID()))
+
+      if (takesOffline) {
+        // Not a change of editor: a legacy page that goes offline stays legacy
+        if (!puckData) delete updateData.editorVersion
+        const doc = await takeOffline({ payload, transaction, collection, id, data: updateData, locale })
+        return NextResponse.json({ doc })
       }
 
       // Call payload.update with draft parameter for Payload's versions.drafts system
       // When _status is set to 'published', the document is published regardless of draft param
       // When draft=true and no _status set, saves without publishing
       // When draft=false or omitted, updates the main collection
-      const updateOptions: {
-        collection: string
-        id: string
-        data: Record<string, unknown>
-        draft?: boolean
-      } & PayloadAccessArgs = {
-        collection,
-        ...access(),
-        id,
-        data: updateData,
-      }
+      const save = (access: () => PayloadAccessArgs) =>
+        payload.update({
+          collection,
+          ...access(),
+          id,
+          data: updateData,
+          ...(locale && { locale }),
+          context: { ...(locale && { locale }), ...(isSwap && { replacesHomepages: previousHomepages }) },
+          // Only pass draft: true when explicitly saving as draft (not publishing)
+          // When publishing (_status: 'published'), we omit the draft option entirely
+          // to let Payload handle it correctly
+          ...(draft === true && status !== 'published' && { draft: true }),
+        })
 
-      // Only pass draft: true when explicitly saving as draft (not publishing)
-      // When publishing (_status: 'published'), we omit the draft option entirely
-      // to let Payload handle it correctly
-      if (draft === true && status !== 'published') {
-        updateOptions.draft = true
-      }
-
-      const updatedPage = await payload.update(updateOptions)
+      // In a transaction the previous homepage is unset first, as the caller: a second
+      // swap at the same moment waits for that row, and the uniqueness hook then refuses
+      // it. Without one this page is saved first, so that the site still has a homepage
+      // if the second write fails. The hook also refuses a homepage this user cannot see.
+      const updatedPage = previousHomepages.length
+        ? await transaction(async (access) => {
+            const unsetPrevious = async () => {
+              for (const homepageId of previousHomepages) {
+                await unsetHomepageAs(access, payload, collection, homepageId, locale)
+              }
+            }
+            const canUndo = Boolean(transactionID())
+            if (canUndo) await unsetPrevious()
+            const saved = await save(access)
+            if (!canUndo) await unsetPrevious()
+            return saved
+          })
+        : await save(access)
 
       return NextResponse.json({ doc: updatedPage })
     } catch (error) {

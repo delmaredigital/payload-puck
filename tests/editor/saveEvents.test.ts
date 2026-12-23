@@ -62,8 +62,9 @@ async function mount(props: Record<string, unknown> = {}) {
   await vi.waitFor(() => expect(button('Save')).toBeDefined(), { timeout: 4000 })
 }
 
+/** A button in the editor, or in a dialog on the page around it */
 function button(label: string) {
-  return [...container.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === label)
+  return [...document.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === label)
 }
 
 async function click(label: string) {
@@ -157,6 +158,67 @@ describe('save-completed signal', () => {
     await click('Unpublish')
     await vi.waitFor(() => expect(events).toHaveLength(1))
     expect(events[0].result).toStrictEqual({ operation: 'unpublish', ok: true, id: '42', collection: undefined, apiEndpoint: '/api/puck/pages', status: 'draft' })
+  })
+
+  it('asks the server to take the page offline, which a draft save never does', async () => {
+    vi.stubGlobal('confirm', () => true)
+    respond = () => new Response(JSON.stringify({ doc: {}, published: false, unpublished: true }), { status: 200 })
+    await mount({ initialStatus: 'published' })
+    await click('Unpublish')
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(writes()[0].body).toEqual({ _status: 'draft', unpublish: true })
+    expect(container.textContent).not.toContain('Unpublished Changes')
+
+    await save()
+    await vi.waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1].body).not.toHaveProperty('unpublish')
+  })
+
+  it('offers Unpublish after publishing, unless the collection has no drafts and its pages no status', async () => {
+    for (const [doc, offered] of [[{ id: '42', _status: 'published' }, true], [{ id: '42' }, false]] as const) {
+      respond = () => new Response(JSON.stringify({ doc, published: true }), { status: 200 })
+      await mount({ key: String(offered) })
+      await click('Publish')
+      await vi.waitFor(() => expect(events.at(-1)?.result).toMatchObject({ operation: 'publish', ok: true }))
+      expect(Boolean(button('Unpublish'))).toBe(offered)
+      events = []
+    }
+  })
+
+  it('reports a failure when a server from before the update only saved a draft', async () => {
+    vi.stubGlobal('confirm', () => true)
+    respond = () => new Response(JSON.stringify({ doc: { _status: 'draft' }, published: false }), { status: 200 })
+    await mount({ initialStatus: 'published' })
+    await click('Unpublish')
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0].result).toMatchObject({ operation: 'unpublish', ok: false, status: 'published' })
+    expect(button('Unpublish')).toBeDefined()
+  })
+
+  it('saves from Preview like the Save button, in the language being edited', async () => {
+    const Link = { render: () => createElement('a', { href: '#/next' }, 'Next page') }
+    const data = { content: [{ type: 'Link', props: { id: 'link' } }], root: { props: {} } }
+    await mount({ config: { components: { Link } }, initialData: data, initialStatus: 'published' })
+    await save()
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+
+    await click('Edit')
+    await click('Preview')
+    const link = await vi.waitFor(() => {
+      const found = [...document.querySelectorAll('a')].find((candidate) => candidate.textContent === 'Next page')
+      expect(found).toBeDefined()
+      return found!
+    })
+    await act(async () => { link.click() })
+    await click('Save & Navigate')
+
+    await vi.waitFor(() => expect(events).toHaveLength(2))
+    const [fromButton, fromPreview] = writes()
+    expect(fromPreview.url).toBe('/api/puck/pages/42?locale=en')
+    expect(fromPreview.url).toBe(fromButton.url)
+    expect(Object.keys(fromPreview.body)).toEqual(Object.keys(fromButton.body))
+    expect(fromPreview.body).toMatchObject({ draft: true, puckData: { content: data.content } })
+    expect(events[1].result).toEqual(events[0].result)
   })
 
   it('reports nothing when the user declines a homepage swap', async () => {

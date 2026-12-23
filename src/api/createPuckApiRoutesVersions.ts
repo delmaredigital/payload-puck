@@ -11,6 +11,9 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { isDraftVersion, restoreAsDraft } from './utils/liveDocument.js'
+import { mayChangeLivePage } from './utils/publishPermission.js'
+import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
 
 /**
  * Create API route handlers for /api/puck/pages/[id]/versions
@@ -94,12 +97,12 @@ export function createPuckApiRoutesVersions(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request)
 
       // Parse query params for pagination
       const url = new URL(request.url)
       const limit = parseInt(url.searchParams.get('limit') || '20', 10)
       const page = parseInt(url.searchParams.get('page') || '1', 10)
-      const locale = resolveLocaleFromNextRequest(request)
 
       const access = await resolveAccess(authResult, request)
 
@@ -148,7 +151,8 @@ export function createPuckApiRoutesVersions(
 
   /**
    * POST /api/puck/pages/[id]/versions
-   * Restore a specific version
+   * Restore a specific version. A draft version comes back as a draft, and so does
+   * every version for users who may not publish.
    *
    * Request Body:
    * - versionId: string - The version ID to restore
@@ -191,7 +195,7 @@ export function createPuckApiRoutesVersions(
 
       // Parse request body
       const body = await request.json()
-      const { versionId } = body as { versionId: string }
+      const { versionId, locale: bodyLocale } = body as { versionId: string; locale?: string }
 
       if (!versionId) {
         return NextResponse.json(
@@ -203,16 +207,39 @@ export function createPuckApiRoutesVersions(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request, bodyLocale)
 
       const access = await resolveAccess(authResult, request)
 
-      // Restore the version. Payload evaluates `update` access on the parent
-      // document, so restoring is gated by the same rules as editing it.
-      const restoredDoc = await payload.restoreVersion({
+      // The checks here are about the page in the URL, so the version must be its own
+      const version = await payload.findVersionByID({
         collection,
         ...access(),
         id: versionId,
+        depth: 0,
+        ...(locale && { locale }),
       })
+      if (String(version.parent) !== id) {
+        return NextResponse.json({ error: 'This page has no such version' }, { status: 404 })
+      }
+
+      // Restoring writes the live page, with the status the version had. A draft would
+      // take the page offline, so it comes back as a draft, and so does every version
+      // for someone who may not publish.
+      const asDraft =
+        collectionHasDrafts(payload.collections?.[collection]?.config) &&
+        (isDraftVersion(version) || !(await mayChangeLivePage({ auth, user: authResult.user, payload, access, collection, id, locale, canEditAsked: true })).allowed)
+
+      // Restore the version. Payload evaluates `update` access on the parent
+      // document, so restoring is gated by the same rules as editing it.
+      const restoredDoc = asDraft
+        ? await restoreAsDraft({ payload, access: access(), collection, versionId, locale })
+        : await payload.restoreVersion({
+            collection,
+            ...access(),
+            id: versionId,
+            ...(locale && { locale }),
+          })
 
       return NextResponse.json({ doc: restoredDoc })
     } catch (error) {

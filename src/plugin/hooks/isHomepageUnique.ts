@@ -5,6 +5,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
+import { mayBePublished, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
  * Information about an existing homepage page
@@ -121,15 +122,21 @@ export function createIsHomepageUniqueHook(
     // only one page may be the homepage. Evaluating it against the editing user's
     // read rules would let someone create a second homepage merely because they
     // cannot see the first — a correctness bug, not a safeguard.
+    //
+    // `replacesHomepages` lists the pages that a swap unsets right after this save.
+    const replaced = Array.isArray(context?.replacesHomepages) ? context.replacesHomepages : []
     const existingHomepage = await req.payload.find({
       collection: collectionSlug,
       overrideAccess: true,
+      // See what the save's own transaction has written
+      ...(req.transactionID ? { req: { transactionID: req.transactionID } as PayloadRequest } : {}),
       ...(locale ? { locale: locale.toString() } : {}),
       where: {
         and: [
           { isHomepage: { equals: true } },
           // Exclude current document if it has an ID
           ...(originalDoc?.id ? [{ id: { not_equals: originalDoc.id } }] : []),
+          ...(replaced.length ? [{ id: { not_in: replaced } }] : []),
         ],
       },
       limit: 1,
@@ -172,20 +179,54 @@ export async function unsetHomepage(
   // Deliberate, for the same reason as the uniqueness query above: unsetting the
   // previous homepage is invariant maintenance on behalf of an already-authorized
   // edit, not a user-initiated write to that document.
-  await payload.update({
+  const access = () => ({ overrideAccess: true as const, ...(req ? { req } : {}) })
+  await unsetHomepageAs(access as TransactionAccess, payload, collectionSlug, pageId, locale)
+}
+
+/**
+ * {@link unsetHomepage} with the access arguments of the caller, for a caller that
+ * must be allowed to change the previous homepage itself.
+ *
+ * The page keeps its place on the site, and a newer draft of it stays a draft.
+ */
+export async function unsetHomepageAs(
+  access: TransactionAccess,
+  payload: any,
+  collectionSlug: string,
+  pageId: string,
+  locale?: string
+): Promise<void> {
+  const target = {
     collection: collectionSlug,
-    overrideAccess: true,
-    ...(req ? { req } : {}),
     id: pageId,
-    data: {
-      isHomepage: false,
-    },
     // Skip hooks to avoid infinite loops
-    context: {
-      skipIsHomepageHook: true,
-    },
+    context: { skipIsHomepageHook: true },
     ...(locale ? { locale: locale.toString() } : {}),
-  })
+  }
+
+  const config = payload.collections?.[collectionSlug]?.config as SanitizedCollectionConfig | undefined
+  if (collectionHasDrafts(config)) {
+    const read = async (draft: boolean) =>
+      (await readAllLanguages(payload, access, { collection: collectionSlug, id: pageId, draft }))!
+    const live = await read(false)
+    // Payload builds a live write from the newest version. With a newer draft, that
+    // would take the page offline and replace its content with the draft's.
+    if (!mayBePublished(live) || !sameStatus(live, await read(true))) {
+      await payload.update({ ...target, ...access(), data: { isHomepage: false }, draft: true })
+      const { localization } = payload.config
+      const language = locale ?? (localization ? localization.defaultLocale : undefined)
+      await writeLiveDocument({
+        payload, collection: collectionSlug, id: pageId, locale, access,
+        // A site can make the field localized, with a homepage per language
+        change: ({ isHomepage }) => ({
+          isHomepage: isHomepage && typeof isHomepage === 'object' && language ? { ...isHomepage, [language]: false } : false,
+        }),
+      })
+      return
+    }
+  }
+
+  await payload.update({ ...target, ...access(), data: { isHomepage: false } })
 }
 
 /**

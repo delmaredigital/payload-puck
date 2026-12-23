@@ -13,6 +13,8 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
+import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 
 /**
  * Default Puck data for new pages
@@ -117,6 +119,7 @@ export function createPuckApiRoutes(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request)
 
       // Build where clause
       const conditions: Where[] = []
@@ -151,6 +154,7 @@ export function createPuckApiRoutes(
         limit,
         sort,
         where,
+        ...(locale && { locale }),
       })
 
       return NextResponse.json(result)
@@ -220,6 +224,19 @@ export function createPuckApiRoutes(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request)
+
+      // A page created as published is public at once. It has no id to ask about yet.
+      // Without drafts every page is, and `canCreate` is the only question.
+      if (status === 'published' && auth.canPublish && collectionHasDrafts(payload.collections?.[collection]?.config)) {
+        const permission = await auth.canPublish(authResult.user, '')
+        if (!permission.allowed) {
+          return NextResponse.json(
+            { error: permission.error || 'Not authorized to publish pages' },
+            { status: 403 }
+          )
+        }
+      }
 
       const access = await resolveAccess(authResult, request)
 
@@ -233,6 +250,7 @@ export function createPuckApiRoutes(
         ...access(),
         where: { slug: { equals: slug } },
         limit: 1,
+        ...(locale && { locale }),
       })
 
       if (existing.docs.length > 0) {
@@ -266,6 +284,7 @@ export function createPuckApiRoutes(
           puckData: initialPuckData,
           _status: status,
         },
+        ...(locale && { locale, context: { locale } }),
       })
 
       return NextResponse.json({ doc: newPage }, { status: 201 })
