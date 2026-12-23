@@ -8,11 +8,12 @@ import { NextRequest } from 'next/server'
 import { buildConfig, getPayload, handleEndpoints, type Payload, type PayloadRequest, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPuckApiRoutes, createPuckApiRoutesVersions, createPuckApiRoutesWithId } from '../../src/api/index.js'
-import { mayBePublished, readAllLanguages } from '../../src/api/utils/liveDocument.js'
+import { mayBePublished, mayPublish, readAllLanguages } from '../../src/api/utils/liveDocument.js'
+import { unsetHomepage } from '../../src/plugin/hooks/isHomepageUnique.js'
 import { createPuckPlugin } from '../../src/plugin/index.js'
 import { testDatabase } from '../database.js'
 
-type Role = 'admin' | 'writer' | 'blind'
+type Role = 'admin' | 'writer' | 'blind' | 'owner'
 type Doc = Record<string, any>
 type Via = 'endpoint' | 'factory'
 const BOTH: Via[] = ['endpoint', 'factory']
@@ -105,13 +106,20 @@ beforeAll(async () => {
         versions: { drafts: true },
         fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }, { name: 'puckData', type: 'json', localized: true }],
       },
+      {
+        slug: 'ownhome',
+        versions: { drafts: true },
+        fields: [{ name: 'title', type: 'text' }, { name: 'isHomepage', type: 'checkbox', localized: true }],
+      },
     ],
     plugins: [
       createPuckPlugin({
         access: {
           // Writers save drafts and admins publish. "blind" may write what it cannot read.
           read: ({ req }) => (roleOf(req) === 'blind' ? false : req.user ? true : { _status: { equals: 'published' } }),
-          update: ({ req, data }) => Boolean(req.user) && (data?._status !== 'published' || roleOf(req) !== 'writer'),
+          // An "owner" may change the pages of a team: a rule that returns a query.
+          update: ({ req, data }) =>
+            roleOf(req) === 'owner' ? { team: { equals: 'red' } } : Boolean(req.user) && (data?._status !== 'published' || roleOf(req) !== 'writer'),
         },
         collectionOverrides: {
           hooks: {
@@ -122,6 +130,7 @@ beforeAll(async () => {
         },
         additionalFields: [
           { name: 'summary', type: 'text', localized: true },
+          { name: 'team', type: 'text' },
           { name: 'must', type: 'text', required: true, defaultValue: 'x' },
           { name: 'sections', type: 'array', fields: [{ name: 'label', type: 'text' }] },
           { name: 'tags', type: 'text', hasMany: true },
@@ -133,7 +142,7 @@ beforeAll(async () => {
     ],
   })
   payload = await getPayload({ config })
-  for (const role of ['admin', 'writer', 'blind'] as const) {
+  for (const role of ['admin', 'writer', 'blind', 'owner'] as const) {
     const account = { email: `${role}@example.com`, password: 'a-long-password' }
     await payload.create({ overrideAccess: true, collection: 'users', data: { ...account, role } as never })
     tokens[role] = (await payload.login({ collection: 'users', data: account })).token
@@ -288,6 +297,38 @@ describe('someone who may not publish', () => {
   })
 })
 
+describe('someone whose update rule is a query', () => {
+  it.each(BOTH)('may do everything with the pages it includes, and nothing with others (%s)', async (via) => {
+    const restore = async (id: string, versionId: string) =>
+      via === 'endpoint'
+        ? (await send('POST', `/puck/pages/${id}/restore`, { versionId }, 'owner')).status
+        : (await createPuckApiRoutesVersions(routes()).POST(request('POST', 'owner', { versionId }), at(id))).status
+
+    const own = await publishedPage({ team: 'red' })
+    const other = await publishedPage({ team: 'blue' })
+    const versions = { own: await history(own), other: await history(other) }
+
+    expect((await patch(via, own, { title: 'Changed', _status: 'published' }, { as: 'owner' })).status).toBe(200)
+    expect(await find(own)).toMatchObject({ title: 'Changed', _status: 'published' })
+    expect((await patch(via, own, { unpublish: true }, { as: 'owner' })).status).toBe(200)
+    expect(await isPublic(own)).toBe(false)
+    expect(await restore(own, versions.own.at(-1)!.id)).toBe(200)
+
+    for (const body of [{ title: 'Changed', _status: 'published' }, { unpublish: true }, { puckData: puckData('Draft'), draft: true }]) {
+      expect((await patch(via, other, body, { as: 'owner' })).status).toBe(403)
+    }
+    expect(await restore(other, versions.other[0].id)).toBe(403)
+    expect(textOf(await find(other))).toBe('Live')
+    expect(await isPublic(other)).toBe(true)
+  })
+
+  it('counts as allowed to publish exactly those pages, for the editor view', async () => {
+    const { user } = await payload.auth({ headers: new Headers({ Authorization: `JWT ${tokens.owner}` }) })
+    const may = async (id: string) => mayPublish({ payload, user, context: {}, headers: new Headers() } as never, 'pages', id)
+    expect([await may(await publishedPage({ team: 'red' })), await may(await publishedPage({ team: 'blue' }))]).toEqual([true, false])
+  })
+})
+
 describe.each(BOTH)('a homepage swap through the %s', (via) => {
   const claim = { isHomepage: true, swapHomepage: true, _status: 'published' }
 
@@ -312,12 +353,104 @@ describe.each(BOTH)('a homepage swap through the %s', (via) => {
     expect(changes).toContainEqual({ id: home, before: 'published', after: 'published', title: before.title })
   })
 
+  it('leaves the site with a homepage when the second write fails', async () => {
+    // SQLite here has no transactions, so nothing is undone.
+    const home = await publishedPage({ isHomepage: true })
+    const next = await publishedPage()
+    const update = payload.update.bind(payload) as (options: object) => Promise<never>
+    vi.spyOn(payload, 'update').mockImplementation(((options: Doc) => {
+      if (String(options.id) === home) throw new Error('connection lost')
+      return update(options)
+    }) as never)
+    expect((await patch(via, next, claim)).status).toBe(500)
+    expect((await find(home)).isHomepage || (await find(next)).isHomepage).toBe(true)
+    vi.restoreAllMocks()
+    // Asking again completes it.
+    expect((await patch(via, next, claim)).status).toBe(200)
+    expect([(await find(home)).isHomepage, (await find(next)).isHomepage]).toEqual([false, true])
+  })
+
+  it('keeps what someone publishes on the previous homepage at the same moment', async () => {
+    const home = await pageWithDraft({ isHomepage: true })
+    const next = await publishedPage()
+    const write = payload.db.updateOne.bind(payload.db)
+    let raced = false
+    vi.spyOn(payload.db, 'updateOne').mockImplementation((async (args: Doc) => {
+      if (!raced && args.data.isHomepage === false && args.data._status === 'published') {
+        raced = true
+        await write({ collection: 'pages', id: home, data: { title: 'Newer', updatedAt: new Date(Date.now() + 1000).toISOString() } } as never)
+      }
+      return write(args as never)
+    }) as never)
+    expect((await patch(via, next, claim)).status).toBe(200)
+    expect(raced).toBe(true)
+    expect(await find(home)).toMatchObject({ ...nested, title: 'Newer', isHomepage: false, _status: 'published' })
+  })
+
   it('works when the previous homepage is offline with an incomplete draft', async () => {
     const home = await pageWithDraft({ isHomepage: true })
     await patch(via, home, { unpublish: true })
     const next = await publishedPage()
     expect((await patch(via, next, claim)).status).toBe(200)
     expect(await find(home)).toMatchObject({ isHomepage: false, _status: 'draft' })
+  })
+})
+
+describe('a homepage per language', () => {
+  it('is unset only in the default language when the caller names none', async () => {
+    const data = { title: 'T', _status: 'published' }
+    const { id } = await payload.create({ overrideAccess: true, collection: 'ownhome', data: { ...data, isHomepage: true } } as never)
+    await payload.update({ overrideAccess: true, collection: 'ownhome', id, locale: 'es', data: { isHomepage: true, _status: 'published' } } as never)
+    await payload.update({ overrideAccess: true, collection: 'ownhome', id, draft: true, data: { title: 'Draft' } } as never)
+    await unsetHomepage(payload, 'ownhome', String(id))
+    const { isHomepage, title } = (await payload.findByID({ overrideAccess: true, collection: 'ownhome', id, locale: 'all' } as never)) as Doc
+    expect({ isHomepage, title }).toEqual({ isHomepage: { en: false, es: true }, title: 'T' })
+  })
+})
+
+describe('a language that the site does not have', () => {
+  const texts = async (id: string) => ((await find(id, { locale: 'all' })).summary)
+
+  it('is refused by the endpoints that write, before they write', async () => {
+    const id = await publishedPage({ summary: 'Hello' })
+    const [version] = await history(id)
+    for (const [query, body] of [['?locale=en-US', {}], ['?locale=all', {}], ['', { _locale: 'fr' }]] as const) {
+      for (const change of [{ summary: 'Lost?', _status: 'published' }, { summary: 'Lost?', _status: 'draft' }, { unpublish: true }]) {
+        const { status, body: answer } = await patch('endpoint', id, { ...change, ...body }, { query })
+        expect(status).toBe(400)
+        expect(answer.error).toContain('Its languages are: en, es')
+      }
+    }
+    expect((await send('POST', `/puck/pages/${id}/restore`, { versionId: version.id, locale: 'fr' })).status).toBe(400)
+    expect((await send('POST', '/puck/pages?locale=en-US', { title: 'x', slug: `x-${++count}` })).status).toBe(400)
+    expect(await texts(id)).toEqual({ en: 'Hello' })
+    expect(await isPublic(id)).toBe(true)
+    // Reading falls back, as in Payload's own API
+    expect((await send('GET', `/puck/pages/${id}?locale=en-US`)).body.doc.summary).toBe('Hello')
+  })
+
+  it('is ignored by the route factories, as before they knew languages', async () => {
+    const id = String((await payload.create({ overrideAccess: true, collection: 'translated', data: { title: 'T', slug: `t-${++count}`, puckData: puckData('First'), _status: 'published' } } as never)).id)
+    for (const [query, body] of [['?locale=en-US', {}], ['?locale=all', {}], ['', { _locale: 'fr' }]] as const) {
+      const text = `Edited ${query}${JSON.stringify(body)}`
+      expect((await patch('factory', id, { puckData: puckData(text), _status: 'published', ...body }, { collection: 'translated', query })).status).toBe(200)
+      const { puckData: stored } = (await payload.findByID({ overrideAccess: true, collection: 'translated', id, locale: 'all' } as never)) as Doc
+      expect(stored).toEqual({ en: puckData(text) })
+    }
+  })
+})
+
+describe('a route factory on a collection without drafts', () => {
+  it('asks canEdit, not canPublish, because every save is public', async () => {
+    const created = await createPuckApiRoutes(routes(false, 'nodrafts')).POST(request('POST', 'admin', { title: 'New', slug: `new-${++count}`, status: 'published' }), {} as never)
+    expect(created.status).toBe(201)
+    const id = String((await created.json()).doc.id)
+    const options = { collection: 'nodrafts', canPublish: false }
+    expect((await patch('factory', id, { title: 'Edited', isHomepage: true, swapHomepage: true }, options)).status).toBe(200)
+    const next = String((await send('POST', '/puck/nodrafts', { title: 'Next', slug: `next-${++count}` })).body.doc.id)
+    expect((await patch('factory', next, { isHomepage: true, swapHomepage: true }, options)).status).toBe(200)
+    const flag = async (id: string) => ((await payload.findByID({ overrideAccess: true, collection: 'nodrafts', id } as never)) as Doc).isHomepage
+    expect([await flag(id), await flag(next)]).toEqual([false, true])
   })
 })
 

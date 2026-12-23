@@ -87,7 +87,9 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
     findVersionByID: op('findVersionByID'),
     restoreVersion: op('restoreVersion'),
     db: {},
-    config: {},
+    config: { i18n: { fallbackLanguage: 'en', supportedLanguages: { en: { dateFNSKey: 'en-US', translations: {} } } }, admin: {} },
+    // Without access rules, Payload allows whoever is signed in
+    collections: { pages: { config: { slug: 'pages', access: {}, fields: [] } } },
     // Present so a test can prove resolution never re-runs the auth pipeline.
     auth: vi.fn(async () => ({ user: PAYLOAD_USER, permissions: {} })),
   }
@@ -242,7 +244,7 @@ describe('request headers reach Payload access rules', () => {
 
     // Simulating Payload's mutation on one must not affect the others.
     ;(reqs[0] as Record<string, unknown>).user = { id: 'mutated' }
-    expect((reqs[1] as Record<string, unknown>).user).toBeUndefined()
+    for (const other of reqs.slice(1)) expect((other as Record<string, unknown>).user).not.toEqual({ id: 'mutated' })
   })
 
   it('carries the same headers on each of those distinct reqs', async () => {

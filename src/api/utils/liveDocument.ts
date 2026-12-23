@@ -5,7 +5,7 @@
  */
 
 import type { CollectionSlug, Payload, PayloadRequest, SanitizedCollectionConfig, TypeWithID } from 'payload'
-import { commitTransaction, docAccessOperation, initTransaction, killTransaction, restoreVersionOperation } from 'payload'
+import { APIError, commitTransaction, docAccessOperation, initTransaction, killTransaction, restoreVersionOperation } from 'payload'
 import { localRequest } from '../../utils/localRequest.js'
 import type { PayloadAccessArgs } from './access.js'
 
@@ -88,6 +88,17 @@ export async function mayPublish(
   id: string,
   page?: Record<string, unknown> | null
 ): Promise<boolean> {
+  return mayUpdate(req, collection, id, { _status: 'published' }, page)
+}
+
+/** Whether `update` access lets this user save the document with these `changes`. Fails closed. */
+export async function mayUpdate(
+  req: PayloadRequest,
+  collection: string,
+  id: string,
+  changes: Record<string, unknown>,
+  page?: Record<string, unknown> | null
+): Promise<boolean> {
   try {
     const config = req.payload.collections[collection as CollectionSlug]?.config
     if (!config) return false
@@ -97,12 +108,14 @@ export async function mayPublish(
     const permissions = await docAccessOperation({
       id,
       collection: { config } as never,
-      data: { ...doc, _status: 'published' },
+      data: { ...doc, ...changes },
       req,
     })
-    return permissions.update === true
+    // A rule that returns a query gives `{ permission, where }`, already checked for this document
+    const update = permissions.update as boolean | { permission?: boolean } | undefined
+    return typeof update === 'object' ? update.permission === true : update === true
   } catch (error) {
-    console.error('[payload-puck] Could not check publish access, so it is refused:', error)
+    console.error('[payload-puck] Could not check update access, so it is refused:', error)
     return false
   }
 }
@@ -136,14 +149,19 @@ export async function restoreAsDraft({ payload, access, collection, versionId, l
  * to the database, so it checks no access and no validation: call it only after an
  * access-checked write it serves, with that write's `access`, in the same transaction.
  *
+ * `change` gets the stored document, with every language in it, and returns the new
+ * values. It can run again: the write only succeeds on the document it was given, so
+ * a publish at the same moment is not undone. (Payload before 3.96 checks that just
+ * before the write, not in it.)
+ *
  * The collection's `afterChange` hooks still run, with the live document before and
  * after, because sites clear their page cache there.
  */
-export async function writeLiveDocument({ payload, collection, id, data, locale, access }: {
+export async function writeLiveDocument({ payload, collection, id, change, locale, access }: {
   payload: Payload
   collection: string
   id: string
-  data: Record<string, unknown>
+  change: (stored: Record<string, unknown>) => Record<string, unknown>
   locale?: string
   access: TransactionAccess
 }): Promise<void> {
@@ -155,11 +173,27 @@ export async function writeLiveDocument({ payload, collection, id, data, locale,
     collection: collection as CollectionSlug, id, req, overrideAccess: true, draft: false, depth: 0, ...(locale ? { locale: locale as never } : {}),
   })
 
-  const previousDoc = await read()
-  // Write the whole document back, as Payload does: given only a localized field, the
-  // SQL adapters empty the other localized fields and every blocks field.
-  const stored = await payload.db.findOne<TypeWithID>({ collection: collection as CollectionSlug, where: { id: { equals: id } }, locale: 'all', req })
-  await payload.db.updateOne({ collection: collection as CollectionSlug, id, data: { ...stored, ...data, updatedAt: new Date().toISOString() }, req })
+  let data: Record<string, unknown> = {}
+  let previousDoc
+  for (let attempt = 1; ; attempt++) {
+    previousDoc = await read()
+    // Write the whole document back, as Payload does: given only a localized field, the
+    // SQL adapters empty the other localized fields and every blocks field.
+    const stored = await payload.db.findOne<TypeWithID & Record<string, unknown>>({
+      collection: collection as CollectionSlug, where: { id: { equals: id } }, locale: 'all', req,
+    })
+    if (!stored) throw new APIError('This page no longer exists.', 404, undefined, true)
+    data = change(stored)
+    const unchanged = stored.updatedAt ? [{ updatedAt: { equals: stored.updatedAt } }] : []
+    const written = await payload.db.updateOne({
+      collection: collection as CollectionSlug,
+      where: { and: [{ id: { equals: id } }, ...unchanged] },
+      data: { ...stored, ...data, updatedAt: new Date().toISOString() },
+      req,
+    })
+    if (written) break
+    if (attempt === 5) throw new APIError('This page is being changed by someone else. Try again.', 409, undefined, true)
+  }
   let doc = await read()
 
   const config: SanitizedCollectionConfig = payload.collections[collection as CollectionSlug].config

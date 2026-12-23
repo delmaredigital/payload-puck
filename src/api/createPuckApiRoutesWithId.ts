@@ -114,7 +114,7 @@ export function createPuckApiRoutesWithId(
       // Default to draft=true for editor use (load latest draft)
       const url = new URL(request.url)
       const wantsDraft = url.searchParams.get('draft') !== 'false'
-      const locale = resolveLocaleFromNextRequest(request)
+      const locale = resolveLocaleFromNextRequest(payload, request)
 
       const access = await resolveAccess(authResult, request)
 
@@ -212,7 +212,6 @@ export function createPuckApiRoutesWithId(
       const unpublishing = unpublish === true && requestedStatus !== 'published'
       const status = unpublishing ? 'draft' : requestedStatus
       const draft = unpublishing ? false : draftField
-      const locale = resolveLocaleFromNextRequest(request, _locale)
 
       // Check publish permission only if explicitly publishing
       if (status === 'published') {
@@ -231,6 +230,7 @@ export function createPuckApiRoutesWithId(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request, _locale)
 
       const access = await resolveAccess(authResult, request)
 
@@ -292,13 +292,13 @@ export function createPuckApiRoutesWithId(
               { id: { not_equals: id } },
             ],
           },
-          limit: 1,
+          pagination: false,
           depth: 0,
           ...(locale && { locale }),
         })
         previousHomepages.push(...existingHomepage.docs.map((doc) => doc.id as string))
-        // The swap changes that page for visitors too
-        for (const homepageId of hasDrafts ? previousHomepages : []) {
+        // The swap changes that page for visitors too. Ask before anything is written.
+        for (const homepageId of previousHomepages) {
           const permission = await mayChangeLive(homepageId)
           if (!permission.allowed) {
             return NextResponse.json(
@@ -384,24 +384,27 @@ export function createPuckApiRoutesWithId(
           ...access(),
           id,
           data: updateData,
-          ...(locale && { locale, context: { locale } }),
+          ...(locale && { locale }),
+          context: { ...(locale && { locale }), ...(isSwap && { replacesHomepages: previousHomepages }) },
           // Only pass draft: true when explicitly saving as draft (not publishing)
           // When publishing (_status: 'published'), we omit the draft option entirely
           // to let Payload handle it correctly
           ...(draft === true && status !== 'published' && { draft: true }),
         })
 
-      // The previous homepage is unset first, as the caller, and the uniqueness hook
-      // then checks this page. Both or neither.
+      // This page is saved before the previous homepage is unset, as the caller. If the
+      // second write fails on a database without transactions, the site still has one.
+      // The uniqueness hook still refuses a homepage that this user cannot see.
       const updatedPage = previousHomepages.length
         ? await transaction(async (access) => {
             const { localization } = payload.config
             const publishing = status === 'published' && localization ? locale ?? localization.defaultLocale : undefined
             await requireHomepageLanguages(access, payload, collection, id, previousHomepages, publishing)
+            const saved = await save(access)
             for (const homepageId of previousHomepages) {
               await unsetHomepageAs(access, payload, collection, homepageId, locale)
             }
-            return save(access)
+            return saved
           })
         : await save(access)
 
