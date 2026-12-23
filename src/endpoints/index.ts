@@ -9,12 +9,13 @@
  */
 
 import type { PayloadHandler, CollectionSlug } from 'payload'
-import { APIError, commitTransaction, initTransaction, killTransaction } from 'payload'
+import { APIError } from 'payload'
 import { collectionHasDrafts, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
 import { resolveLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
-import { keepHomepage } from '../api/utils/unpublish.js'
+import { mayBePublished, mayPublish, readAllLanguages, restoreAsDraft, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
+import { keepHomepage, takeOffline } from '../api/utils/unpublish.js'
 import type { RootPropsMapping } from '../api/types.js'
 
 export interface PuckEndpointOptions {
@@ -220,17 +221,27 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       const updateData = applyRootPropsMapping(data, rootPropsMapping)
       updateData._status = shouldPublish ? 'published' : 'draft'
 
+      const config = req.payload.collections?.[collection]?.config
+      const hasDrafts = collectionHasDrafts(config)
+      const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess
+      const transaction = transactionOn(req, access)
+
       if (shouldUnpublish) {
-        const live = await req.payload.findByID({
-          collection: collection as CollectionSlug,
-          req,
-          overrideAccess: false,
-          id,
-          draft: false,
-          depth: 0,
-          disableErrors: true,
-        }) as Record<string, unknown> | null
-        keepHomepage(updateData, live, req.payload.collections?.[collection]?.config)
+        if (!hasDrafts) {
+          return Response.json(
+            { error: 'This collection has no drafts, so its pages are always public. Delete the page to take it offline.' },
+            { status: 400 }
+          )
+        }
+        const live = await readAllLanguages(req.payload, access, { collection, id, draft: false, disableErrors: true })
+        // To the access rules an unpublish looks like a draft save. It changes what
+        // visitors see, so ask for the permission that publishing needs.
+        if (mayBePublished(live) && !(await mayPublish(req, collection, id))) {
+          return Response.json({ error: 'Not authorized to unpublish pages' }, { status: 403 })
+        }
+        keepHomepage(updateData, live, config)
+        const doc = await takeOffline({ payload: req.payload, transaction, collection, id, data: updateData, locale })
+        return Response.json({ doc, published: false, unpublished: true })
       }
 
       // Homepage swap: this page becomes the homepage and the previous one is
@@ -244,24 +255,20 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       //
       // A draft save on a drafts-enabled collection never swaps: it does not
       // touch the live document, so unsetting the live homepage would leave the
-      // site without one until the draft is published. Unpublishing never swaps
-      // either: the new homepage would be a page nobody can open.
+      // site without one until the draft is published.
       const isSwap =
         swapHomepage === true &&
-        !shouldUnpublish &&
         updateData.isHomepage === true &&
-        !(!shouldPublish && collectionHasDrafts(req.payload.collections?.[collection]?.config))
-      const ownsTransaction = isSwap ? await initTransaction(req) : false
+        !(!shouldPublish && hasDrafts)
 
-      let doc
-      try {
-        doc = await req.payload.update({
+      const save = () =>
+        req.payload.update({
           collection: collection as CollectionSlug,
           req,
           overrideAccess: false,
           id,
           data: updateData,
-          draft: !shouldPublish && !shouldUnpublish,
+          draft: !shouldPublish,
           context: {
             // The swap below restores uniqueness, so the conflict check is moot
             ...(isSwap && { skipIsHomepageHook: true }),
@@ -271,17 +278,15 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           ...(locale ? { locale } : {}),
         })
 
-        if (isSwap) {
-          await unsetOtherHomepages(req, collection, id, locale)
-        }
+      const doc = isSwap
+        ? await transaction(async () => {
+            const saved = await save()
+            await unsetOtherHomepages(req, collection, id, locale)
+            return saved
+          })
+        : await save()
 
-        if (ownsTransaction) await commitTransaction(req)
-      } catch (error) {
-        if (ownsTransaction) await killTransaction(req)
-        throw error
-      }
-
-      return Response.json({ doc, published: shouldPublish, ...(shouldUnpublish && { unpublished: true }) })
+      return Response.json({ doc, published: shouldPublish })
     } catch (error) {
       console.error('[payload-puck] Update error:', error)
 
@@ -394,7 +399,7 @@ export function createVersionsHandler(options: PuckEndpointOptions): PayloadHand
 
 /**
  * POST /api/puck/:collection/:id/restore
- * Restore a specific version
+ * Restore a specific version, as a draft for users who may not publish
  */
 export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandler {
   const { collections } = options
@@ -421,13 +426,32 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
         )
       }
 
-      const doc = await req.payload.restoreVersion({
+      // The checks below are about the page in the URL, so the version must be its own
+      const version = await req.payload.findVersionByID({
         collection: collection as CollectionSlug,
         req,
         overrideAccess: false,
         id: versionId,
-        ...(locale ? { locale: locale.toString() } : {}),
+        depth: 0,
       })
+      if (String(version.parent) !== id) {
+        return Response.json({ error: 'This page has no such version' }, { status: 404 })
+      }
+
+      // Restoring writes the live page, with the status the version had. Someone who
+      // may not publish gets the version back as a draft.
+      const asDraft =
+        collectionHasDrafts(req.payload.collections?.[collection]?.config) && !(await mayPublish(req, collection, id))
+
+      const doc = asDraft
+        ? await restoreAsDraft({ payload: req.payload, access: { req, overrideAccess: false }, collection, versionId, locale: locale?.toString() })
+        : await req.payload.restoreVersion({
+            collection: collection as CollectionSlug,
+            req,
+            overrideAccess: false,
+            id: versionId,
+            ...(locale ? { locale: locale.toString() } : {}),
+          })
 
       return Response.json({ doc })
     } catch (error) {

@@ -174,8 +174,11 @@ export interface PuckApiAuthHooks {
   ) => Promise<PermissionResult> | PermissionResult
 
   /**
-   * Check if user can publish a specific page (change status to published), or
-   * take a published page offline
+   * Check if user can change what visitors see: publish a specific page, change
+   * or unpublish a published one, or restore a version to the live page. Users it
+   * refuses can still save drafts, and restore a version as a draft.
+   *
+   * `pageId` is empty when a page is created as published.
    * @default Falls back to canEdit, then to Payload collection access
    */
   canPublish?: (
@@ -420,6 +423,8 @@ export interface UpdatePageBody {
   draft?: boolean
   /** When true, take the live page offline and keep it as a draft. Needs `canPublish`. */
   unpublish?: boolean
+  /** Content language. Overrides `?locale=`. */
+  _locale?: string
   /**
    * Mark this page as the homepage.
    * Consumers should check this flag first, then fall back to slug convention.

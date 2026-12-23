@@ -11,6 +11,9 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { restoreAsDraft } from './utils/liveDocument.js'
+import { mayChangeLivePage } from './utils/publishPermission.js'
+import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
 
 /**
  * Create API route handlers for /api/puck/pages/[id]/versions
@@ -148,7 +151,7 @@ export function createPuckApiRoutesVersions(
 
   /**
    * POST /api/puck/pages/[id]/versions
-   * Restore a specific version
+   * Restore a specific version, as a draft for users who may not publish
    *
    * Request Body:
    * - versionId: string - The version ID to restore
@@ -191,7 +194,8 @@ export function createPuckApiRoutesVersions(
 
       // Parse request body
       const body = await request.json()
-      const { versionId } = body as { versionId: string }
+      const { versionId, locale: bodyLocale } = body as { versionId: string; locale?: string }
+      const locale = resolveLocaleFromNextRequest(request, bodyLocale)
 
       if (!versionId) {
         return NextResponse.json(
@@ -206,13 +210,33 @@ export function createPuckApiRoutesVersions(
 
       const access = await resolveAccess(authResult, request)
 
-      // Restore the version. Payload evaluates `update` access on the parent
-      // document, so restoring is gated by the same rules as editing it.
-      const restoredDoc = await payload.restoreVersion({
+      // The checks here are about the page in the URL, so the version must be its own
+      const version = await payload.findVersionByID({
         collection,
         ...access(),
         id: versionId,
+        depth: 0,
       })
+      if (String(version.parent) !== id) {
+        return NextResponse.json({ error: 'This page has no such version' }, { status: 404 })
+      }
+
+      // Restoring writes the live page, with the status the version had. Someone who
+      // may not publish gets the version back as a draft.
+      const asDraft =
+        collectionHasDrafts(payload.collections?.[collection]?.config) &&
+        !(await mayChangeLivePage({ auth, user: authResult.user, payload, access, collection, id, locale })).allowed
+
+      // Restore the version. Payload evaluates `update` access on the parent
+      // document, so restoring is gated by the same rules as editing it.
+      const restoredDoc = asDraft
+        ? await restoreAsDraft({ payload, access: access(), collection, versionId, locale })
+        : await payload.restoreVersion({
+            collection,
+            ...access(),
+            id: versionId,
+            ...(locale && { locale }),
+          })
 
       return NextResponse.json({ doc: restoredDoc })
     } catch (error) {
