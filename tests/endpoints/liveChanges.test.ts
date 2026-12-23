@@ -451,6 +451,16 @@ describe('a route factory on a collection without drafts', () => {
     expect((await patch('factory', next, { isHomepage: true, swapHomepage: true }, options)).status).toBe(200)
     const flag = async (id: string) => ((await payload.findByID({ overrideAccess: true, collection: 'nodrafts', id } as never)) as Doc).isHomepage
     expect([await flag(id), await flag(next)]).toEqual([false, true])
+
+    // `canEdit` is asked about the current homepage too, even where collection access is off.
+    const base = routes(true, 'nodrafts')
+    for (const extra of [{}, { dangerouslyDisableCollectionAccessControl: true as const }]) {
+      const canEdit = (_: unknown, pageId: string) => ({ allowed: pageId !== next })
+      const { PATCH } = createPuckApiRoutesWithId({ ...base, ...extra, auth: { ...base.auth, canEdit } })
+      expect((await PATCH(request('PATCH', 'admin', { title: 'Taken over', isHomepage: true, swapHomepage: true }), at(id))).status).toBe(403)
+      expect([await flag(id), await flag(next)]).toEqual([false, true])
+      expect(await payload.findByID({ overrideAccess: true, collection: 'nodrafts', id } as never)).toMatchObject({ title: 'Edited' })
+    }
   })
 })
 
