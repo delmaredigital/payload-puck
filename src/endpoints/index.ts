@@ -11,6 +11,7 @@
 import type { PayloadHandler, CollectionSlug } from 'payload'
 import { APIError } from 'payload'
 import { collectionHasDrafts, requireLanguagesOfOtherHomepages, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
+import { documentId } from '../utils/documentId.js'
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
@@ -267,7 +268,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           collection: collection as CollectionSlug,
           req,
           overrideAccess: false,
-          id,
+          id: documentId(req.payload, collection, id),
           data: updateData,
           draft: !shouldPublish,
           context: {

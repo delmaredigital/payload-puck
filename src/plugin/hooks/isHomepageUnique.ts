@@ -6,6 +6,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
+import { documentId } from '../../utils/documentId.js'
 import { inLanguage, languageOf, mayBePublished, publishedLanguages, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
@@ -208,7 +209,7 @@ export async function unsetHomepageAs(
 ): Promise<void> {
   const target = {
     collection: collectionSlug,
-    id: pageId,
+    id: documentId(payload, collectionSlug, String(pageId)),
     // Skip hooks to avoid infinite loops
     context: { skipIsHomepageHook: true },
     ...(locale ? { locale: locale.toString() } : {}),

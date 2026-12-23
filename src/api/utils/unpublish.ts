@@ -5,6 +5,7 @@
 
 import type { CollectionSlug, Payload } from 'payload'
 import { Forbidden } from 'payload'
+import { documentId } from '../../utils/documentId.js'
 import { localRequest } from '../../utils/localRequest.js'
 import { inLanguage, languageOf, mayUpdate, writeLiveDocument, writeNewestVersion, type Transaction } from './liveDocument.js'
 
@@ -50,7 +51,7 @@ export async function takeOffline({ payload, transaction, collection, id, data, 
   const { _status: _ignored, ...content } = data
   const offline = { _status: 'draft', ...(content.isHomepage === false && { isHomepage: false }) }
   const hasContent = Object.keys(content).length > Object.keys(offline).length - 1
-  const target = { collection: collection as CollectionSlug, id, ...(locale && { locale: locale as never, context: { locale } }) }
+  const target = { collection: collection as CollectionSlug, id: documentId(payload, collection, id), ...(locale && { locale: locale as never, context: { locale } }) }
   const saveDraft = (access: object) => payload.update({ ...target, ...access, data: { ...content, _status: 'draft' }, draft: true } as never)
 
   if (onlyLanguage) {

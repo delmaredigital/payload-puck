@@ -13,6 +13,7 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import type { PayloadAccessArgs } from './utils/access.js'
+import { documentId } from '../utils/documentId.js'
 import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
 import { languageOf, mayBePublished, ownTransaction, readAllLanguages } from './utils/liveDocument.js'
@@ -387,7 +388,7 @@ export function createPuckApiRoutesWithId(
         payload.update({
           collection,
           ...access(),
-          id,
+          id: documentId(payload, collection, id),
           data: updateData,
           ...(locale && { locale }),
           context: { ...(locale && { locale }), ...(isSwap && { replacesHomepages: previousHomepages }) },

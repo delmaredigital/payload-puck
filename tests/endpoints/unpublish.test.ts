@@ -53,6 +53,8 @@ beforeAll(async () => {
   config = await buildConfig({
     secret: 'unpublish-test-secret',
     telemetry: false,
+    // Without a localized field, which Payload 4 writes in another way
+    localization: { locales: ['en', 'es'], defaultLocale: 'en' },
     typescript: { autoGenerate: false },
     db: await testDatabase(),
     collections: [
