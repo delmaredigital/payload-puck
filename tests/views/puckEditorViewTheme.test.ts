@@ -18,6 +18,7 @@ async function renderEditor(config: Config) {
   const payload = {
     config,
     collections: { pages: { config: { fields: [] } } },
+    db: { findOne: async () => null },
     findByID: vi.fn(async () => ({ id: 'p1', title: 'Home', slug: 'home' })),
   }
   const rendered = await PuckEditorView({

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.14.3] - 2026-12-23
 
+### Security
+
+- **A rule that refuses one page by its id now holds however the id is written.** Databases also find page `1` as `01` or `1.0`, and Postgres finds a UUID in capitals. A hook or rule that refuses `1` was asked about `01`, allowed it, and page 1 was then read or changed.
+
+  You are affected if a hook of your route factories (`canView`, `canEdit`, `canPublish`, `canDelete`) refuses **specific** pages by comparing the id, and the collection's own access rules would allow the user. An access rule that compares the id is affected in the same way. You are not affected if you list the pages someone **may** use, or decide by role or by the page's fields. If you are affected, look through the version history of the pages you protect for changes you don't expect.
+
+  Every route now looks up the real id first, and gives it to all hooks, rules, reads and writes. Where ids are numbers, any other way to write one answers 404.
+- **Access rules get a number where ids are numbers**, as they do from Payload's own API. The plugin's routes gave some of them text, so a rule such as `id !== 1` allowed page 1. If a rule of yours compares with text (`id !== '1'`), change it to `String(id) !== '1'`, which works everywhere. Hooks of the route factories still get text.
+
 ### Fixed
 
 Restoring a version, in sites with more than one language:

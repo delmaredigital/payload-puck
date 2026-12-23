@@ -27,7 +27,7 @@ type User = { id: string; role: 'admin' | 'author' }
 /** Collection read access: admins only. */
 const canRead = (user: User | null | undefined) => user?.role === 'admin'
 
-function renderView(user: User) {
+function renderView(user: User, { id = 'p1', db = {} }: { id?: string; db?: object } = {}) {
   const findByID = vi.fn(async (args: Record<string, unknown>) => {
     if (args.overrideAccess !== false) return PAGE
     const req = args.req as { user?: User } | undefined
@@ -39,6 +39,7 @@ function renderView(user: User) {
   const payload = {
     config: { routes: { admin: '/admin' }, custom: { puck: {} } },
     collections: { pages: { config: { fields: [] } } },
+    db: { findOne: async () => null, ...db },
     findByID,
     find: vi.fn(async () => ({ docs: [] })),
   }
@@ -46,7 +47,7 @@ function renderView(user: User) {
 
   const element = PuckEditorView({
     initPageResult: { req } as never,
-    params: Promise.resolve({ segments: ['puck-editor', 'pages', 'p1'] }),
+    params: Promise.resolve({ segments: ['puck-editor', 'pages', id] }),
     searchParams: Promise.resolve({}),
   } as never)
 
@@ -72,5 +73,26 @@ describe('PuckEditorView — page read access', () => {
 
     expect(editor.type).toBe(PuckEditorStub)
     expect(editor.props.pageTitle).toBe('Board minutes')
+    expect(editor.props.pageId).toBe('p1')
+  })
+
+  it('asks for the page by its real id', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const admin: User = { id: 'u1', role: 'admin' }
+    const editorProps = async (view: ReturnType<typeof renderView>) => (await view.element).props.children[1].props
+
+    // An access rule gets a number where the ids are numbers, as from Payload's own API
+    const numbers = { db: { defaultIDType: 'number' } }
+    const seven = renderView(admin, { id: '7', ...numbers })
+    expect((await editorProps(seven)).pageId).toBe('7')
+    expect(seven.findByID).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }))
+
+    const other = renderView(admin, { id: '07', ...numbers })
+    expect((await other.element).props.isError).toBe(true)
+    expect(other.findByID).not.toHaveBeenCalled()
+
+    const capitals = renderView(admin, { id: 'P1', db: { findOne: async () => ({ id: 'p1' }) } })
+    expect((await editorProps(capitals)).pageId).toBe('p1')
+    expect(capitals.findByID).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }))
   })
 })

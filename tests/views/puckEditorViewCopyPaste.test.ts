@@ -10,6 +10,7 @@ async function editorProps(copyPaste: unknown) {
   const payload = {
     config: { routes: { admin: '/admin' }, custom: { puck: copyPaste === undefined ? {} : { copyPaste } } },
     collections: { pages: { config: { slug: 'pages', fields: [], access: {} } } },
+    db: { findOne: async () => null },
     findByID: vi.fn(async () => ({ id: 'p1', title: 'Home', slug: 'home' })),
     find: vi.fn(async () => ({ docs: [] })),
   }

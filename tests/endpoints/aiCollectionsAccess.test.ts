@@ -44,6 +44,7 @@ function fakeRequest(overrides: Partial<PayloadRequest> = {}) {
     query: {},
     json: async () => ({ name: 'n', content: 'c' }),
     payload: {
+      db: { findOne: async () => null },
       find: op('find'),
       create: op('create'),
       update: op('update'),

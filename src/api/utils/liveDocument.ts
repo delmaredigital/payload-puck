@@ -56,7 +56,7 @@ export function sameStatus(a: WithStatus, b: WithStatus): boolean {
 export async function readAllLanguages(
   payload: Payload,
   mintAccess: TransactionAccess,
-  target: { collection: string; id: string; draft: boolean; disableErrors?: boolean }
+  target: { collection: string; id: string | number; draft: boolean; disableErrors?: boolean }
 ): Promise<Record<string, unknown> | null> {
   const access = mintAccess()
   const req = access.req as Partial<PayloadRequest> | undefined
@@ -111,7 +111,7 @@ export function ownTransaction(payload: Payload, access: AccessArgsFactory) {
 export async function mayPublish(
   req: PayloadRequest,
   collection: string,
-  id: string,
+  id: string | number,
   page?: Record<string, unknown> | null
 ): Promise<boolean> {
   return mayUpdate(req, collection, id, { _status: 'published' }, page)
@@ -127,7 +127,7 @@ export async function mayPublish(
 export async function mayUpdate(
   req: PayloadRequest,
   collection: string,
-  id: string,
+  id: string | number,
   changes: Record<string, unknown>,
   page?: Record<string, unknown> | null
 ): Promise<boolean> {
@@ -159,7 +159,7 @@ export async function mayUpdate(
   }
 }
 
-async function isPublicInAnyLanguage(req: PayloadRequest, collection: string, id: string): Promise<boolean> {
+async function isPublicInAnyLanguage(req: PayloadRequest, collection: string, id: string | number): Promise<boolean> {
   if (!req.payload.config?.localization) return false
   const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess
   return mayBePublished(await readAllLanguages(req.payload, access, { collection, id, draft: false, disableErrors: true }))
@@ -173,7 +173,7 @@ async function isPublicInAnyLanguage(req: PayloadRequest, collection: string, id
 export async function writeNewestVersion({ payload, collection, id, req, change }: {
   payload: Payload
   collection: string
-  id: string
+  id: string | number
   req: PayloadRequest
   /** Gets the version in every language. Returns the new values, or null to leave it alone. */
   change: (version: Record<string, unknown>) => Record<string, unknown> | null
@@ -190,11 +190,11 @@ export async function writeNewestVersion({ payload, collection, id, req, change 
 }
 
 /** The newest version as it is stored, in every language. */
-export async function newestVersion(payload: Payload, { collection, id, req }: { collection: string; id: string; req: PayloadRequest }) {
+export async function newestVersion(payload: Payload, { collection, id, req }: { collection: string; id: string | number; req: PayloadRequest }) {
   const { docs } = await payload.db.findVersions<Record<string, unknown>>({
     collection: collection as CollectionSlug, where: { parent: { equals: id } }, sort: '-updatedAt', limit: 1, pagination: false, locale: 'all', req,
   })
-  return docs[0] as { id: string; version: Record<string, unknown> } | undefined
+  return docs[0] as { id: string | number; version: Record<string, unknown> } | undefined
 }
 
 /**
@@ -213,7 +213,7 @@ export async function newestVersion(payload: Payload, { collection, id, req }: {
 export async function writeLiveDocument({ payload, collection, id, change, locale, access }: {
   payload: Payload
   collection: string
-  id: string
+  id: string | number
   change: (stored: Record<string, unknown>) => Record<string, unknown>
   locale?: string
   access: TransactionAccess

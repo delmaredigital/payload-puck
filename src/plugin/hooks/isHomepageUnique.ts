@@ -5,6 +5,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
+import { typedId } from '../../utils/documentId.js'
 import { inLanguage, languageOf, mayBePublished, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
@@ -177,7 +178,7 @@ export function createIsHomepageUniqueHook(
 export async function unsetHomepage(
   payload: any,
   collectionSlug: string,
-  pageId: string,
+  pageId: string | number,
   locale?: string,
   req?: PayloadRequest
 ): Promise<void> {
@@ -185,7 +186,8 @@ export async function unsetHomepage(
   // previous homepage is invariant maintenance on behalf of an already-authorized
   // edit, not a user-initiated write to that document.
   const access = () => ({ overrideAccess: true as const, ...(req ? { req } : {}) })
-  await unsetHomepageAs(access as TransactionAccess, payload, collectionSlug, pageId, locale)
+  const id = typedId(payload, collectionSlug, String(pageId)) ?? pageId
+  await unsetHomepageAs(access as TransactionAccess, payload, collectionSlug, id, locale)
 }
 
 /**
@@ -198,7 +200,7 @@ export async function unsetHomepageAs(
   access: TransactionAccess,
   payload: any,
   collectionSlug: string,
-  pageId: string,
+  pageId: string | number,
   locale?: string
 ): Promise<void> {
   const target = {
@@ -242,7 +244,7 @@ export async function unsetHomepageAs(
 export async function unsetOtherHomepages(
   req: PayloadRequest,
   collectionSlug: string,
-  homepageId: string,
+  homepageId: string | number,
   locale?: string
 ): Promise<void> {
   // `overrideAccess: true` is deliberate, as in the uniqueness hook: the previous

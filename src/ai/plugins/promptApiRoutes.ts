@@ -6,6 +6,7 @@ import {
   createAccessResolver,
   accessMisconfigurationResponse,
 } from '../../api/utils/access.js'
+import { documentId } from '../../utils/documentId.js'
 import { payloadErrorResponse } from '../../utils/payloadErrors.js'
 
 /**
@@ -202,10 +203,11 @@ export function createPromptApiRoutesWithId(config: PromptApiRoutesConfig): {
 
         // Get ID from params
         const params = await context.params
-        const id = params.id
 
         // Get Payload instance
         const payload = await getPayload({ config: await payloadConfig })
+        const id = await documentId(payload, collection, params.id)
+        if (id === null) return Response.json({ error: 'Not found' }, { status: 404 })
 
         // Parse body
         const body = await request.json()
@@ -257,10 +259,11 @@ export function createPromptApiRoutesWithId(config: PromptApiRoutesConfig): {
 
         // Get ID from params
         const params = await context.params
-        const id = params.id
 
         // Get Payload instance
         const payload = await getPayload({ config: await payloadConfig })
+        const id = await documentId(payload, collection, params.id)
+        if (id === null) return Response.json({ error: 'Not found' }, { status: 404 })
 
         // Delete prompt
         const access = await resolveAccess(authResult, request)
