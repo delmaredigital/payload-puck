@@ -245,7 +245,7 @@ export function createPuckApiRoutesWithId(
       }
 
       const mayChangeLive = (pageId: string) =>
-        mayChangeLivePage({ auth, user: authResult.user!, payload, access, collection, id: pageId, locale })
+        mayChangeLivePage({ auth, user: authResult.user!, payload, access, collection, id: pageId, locale, canEditAsked: pageId === id })
 
       // Without `draft: true` this writes the live page, whatever status it asks for,
       // or none. On a public page that changes what visitors see, so it needs the
