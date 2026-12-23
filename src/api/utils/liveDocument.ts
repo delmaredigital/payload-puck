@@ -5,9 +5,9 @@
  */
 
 import type { CollectionSlug, Payload, PayloadRequest, SanitizedCollectionConfig, TypeWithID } from 'payload'
-import { APIError, commitTransaction, docAccessOperation, initTransaction, killTransaction, restoreVersionOperation } from 'payload'
+import { APIError, commitTransaction, docAccessOperation, initTransaction, killTransaction } from 'payload'
 import { localRequest } from '../../utils/localRequest.js'
-import type { PayloadAccessArgs } from './access.js'
+import type { AccessArgsFactory, PayloadAccessArgs } from './access.js'
 
 interface WithStatus {
   _status?: unknown
@@ -24,6 +24,24 @@ export function mayBePublished(live: WithStatus | null | undefined): boolean {
   return status && typeof status === 'object' ? Object.values(status).includes('published') : status === 'published'
 }
 
+/** The languages in which a document is published, if its status is kept per language. */
+export function publishedLanguages(doc: WithStatus | null | undefined): string[] {
+  const status = doc?._status
+  return status && typeof status === 'object' ? Object.keys(status).filter((code) => (status as Record<string, unknown>)[code] === 'published') : []
+}
+
+/** The language a request is about: the one it names, or the default one. */
+export function languageOf(payload: Payload, locale: string | undefined): string | undefined {
+  const { localization } = payload.config
+  return locale ?? (localization ? localization.defaultLocale : undefined)
+}
+
+/** A stored value with `value` in it: in one language, if the field is kept per language. */
+export function inLanguage(stored: unknown, value: unknown, language: string | undefined): unknown {
+  if (stored === null || stored === undefined) return stored
+  return typeof stored === 'object' && language ? { ...stored, [language]: value } : value
+}
+
 /** Whether two documents have the same status, in every language if it is kept per language. */
 export function sameStatus(a: WithStatus, b: WithStatus): boolean {
   if (typeof a._status !== 'object' || !a._status || typeof b._status !== 'object' || !b._status) return a._status === b._status
@@ -31,45 +49,23 @@ export function sameStatus(a: WithStatus, b: WithStatus): boolean {
   return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((code) => (left[code] ?? 'draft') === (right[code] ?? 'draft'))
 }
 
-/** The languages in which a document is published, if its status is kept per language (Payload 4). */
-export function publishedLanguages(doc: WithStatus | null | undefined): string[] {
-  const status = doc?._status
-  return status && typeof status === 'object' ? Object.keys(status).filter((code) => (status as Record<string, unknown>)[code] === 'published') : []
-}
-
 /**
- * Read in every language. Payload keeps the `locale` of a call on its request, so the
- * request's own is put back afterwards.
+ * One document with every language in it, live or as the newest draft. Payload keeps
+ * the `locale` of a call on its request, so the request's own is put back afterwards.
  */
-async function inAllLanguages<Result>(mintAccess: TransactionAccess, read: (access: PayloadAccessArgs) => Promise<Result>): Promise<Result> {
-  const access = mintAccess()
-  const req = access.req as Partial<PayloadRequest> | undefined
-  const { locale, fallbackLocale } = req ?? {}
-  try {
-    return await read(access)
-  } finally {
-    if (req) Object.assign(req, { locale, fallbackLocale })
-  }
-}
-
-/** One document with every language in it, live or as the newest draft. */
 export async function readAllLanguages(
   payload: Payload,
   mintAccess: TransactionAccess,
   target: { collection: string; id: string; draft: boolean; disableErrors?: boolean }
 ): Promise<Record<string, unknown> | null> {
-  return inAllLanguages(mintAccess, async (access) =>
-    (await payload.findByID({ ...target, ...access, depth: 0, locale: 'all' } as never)) as Record<string, unknown> | null)
-}
-
-/** One version with every language in it. */
-export async function readVersion(
-  payload: Payload,
-  mintAccess: TransactionAccess,
-  target: { collection: string; id: string }
-): Promise<{ parent: unknown; version: WithStatus }> {
-  return inAllLanguages(mintAccess, async (access) =>
-    (await payload.findVersionByID({ ...target, ...access, depth: 0, locale: 'all' } as never)) as unknown as { parent: unknown; version: WithStatus })
+  const access = mintAccess()
+  const req = access.req as Partial<PayloadRequest> | undefined
+  const { locale, fallbackLocale } = req ?? {}
+  try {
+    return (await payload.findByID({ ...target, ...access, depth: 0, locale: 'all' } as never)) as Record<string, unknown> | null
+  } finally {
+    if (req) Object.assign(req, { locale, fallbackLocale })
+  }
 }
 
 /** Mints the access arguments of one Local API call that belongs to a transaction. */
@@ -97,12 +93,20 @@ export function transactionOn(holder: { payload: Payload; transactionID?: unknow
   }
 }
 
+/** A {@link Transaction} of its own, for the route factories, which hold no request. */
+export function ownTransaction(payload: Payload, access: AccessArgsFactory) {
+  const holder: { payload: Payload; transactionID?: number | string | Promise<number | string> } = { payload }
+  // Still a promise when the database has no transactions
+  const transactionID = () => (holder.transactionID instanceof Promise ? undefined : holder.transactionID)
+  return { transactionID, transaction: transactionOn(holder, () => access(transactionID())) }
+}
+
 /**
  * Whether the collection's `update` access lets this user save the document as
  * published: the check Payload's own admin makes before it offers Publish. Used for
  * everything that changes what visitors see. Fails closed.
  *
- * The rule also gets the page. Pass it when it is already loaded.
+ * The rule also gets the page. Pass the newest draft when it is already loaded.
  */
 export async function mayPublish(
   req: PayloadRequest,
@@ -113,7 +117,13 @@ export async function mayPublish(
   return mayUpdate(req, collection, id, { _status: 'published' }, page)
 }
 
-/** Whether `update` access lets this user save the document with these `changes`. Fails closed. */
+/**
+ * Whether `update` access lets this user save the document with these `changes`. Fails closed.
+ *
+ * On a public page the rule must allow it for the newest draft and for the live page.
+ * Anyone who may save drafts decides what the newest draft says, so a rule about the
+ * content could otherwise be passed by editing the draft first.
+ */
 export async function mayUpdate(
   req: PayloadRequest,
   collection: string,
@@ -124,66 +134,67 @@ export async function mayUpdate(
   try {
     const config = req.payload.collections[collection as CollectionSlug]?.config
     if (!config) return false
-    const doc = page ?? await req.payload.findByID({
-      collection: collection as CollectionSlug, id, req, overrideAccess: false, draft: true, depth: 0, disableErrors: true,
-    })
-    const permissions = await docAccessOperation({
-      id,
-      collection: { config } as never,
-      data: { ...doc, ...changes },
-      req,
-    })
-    // A rule that returns a query gives `{ permission, where }`, already checked for this document
-    const update = permissions.update as boolean | { permission?: boolean } | undefined
-    return typeof update === 'object' ? update.permission === true : update === true
+    const read = (draft: boolean) => req.payload.findByID({
+      collection: collection as CollectionSlug, id, req, overrideAccess: false, draft, depth: 0, disableErrors: true,
+    }) as Promise<Record<string, unknown> | null>
+    const pages = [page ?? await read(true)]
+    const live = await read(false)
+    if (live && (mayBePublished(live) || (await isPublicInAnyLanguage(req, collection, id)))) pages.push(live)
+
+    for (const doc of pages) {
+      const permissions = await docAccessOperation({
+        id,
+        collection: { config } as never,
+        data: { ...doc, ...changes },
+        req,
+      })
+      // A rule that returns a query gives `{ permission, where }`, already checked for the live document
+      const update = permissions.update as boolean | { permission?: boolean } | undefined
+      if (!(typeof update === 'object' ? update.permission === true : update === true)) return false
+    }
+    return true
   } catch (error) {
     console.error('[payload-puck] Could not check update access, so it is refused:', error)
     return false
   }
 }
 
-/**
- * Whether restoring this version (from {@link readVersion}) over the live page would
- * put a draft there. A restore writes every language, with the status each had. So on
- * Payload 4 a version is only safe if it is published in the language being edited,
- * and in every other language that visitors can open now.
- */
-export async function isDraftVersion(
-  payload: Payload,
-  mintAccess: TransactionAccess,
-  { version, collection, id, locale }: { version: WithStatus; collection: string; id: string; locale?: string }
-): Promise<boolean> {
-  if (!version._status || typeof version._status !== 'object') return version._status === 'draft'
-  const { localization } = payload.config
-  const language = locale ?? (localization ? localization.defaultLocale : undefined)
-  const published = publishedLanguages(version)
-  if (!language || !published.includes(language)) return true
-  const live = await readAllLanguages(payload, mintAccess, { collection, id, draft: false, disableErrors: true })
-  return !live || publishedLanguages(live).some((code) => !published.includes(code))
+async function isPublicInAnyLanguage(req: PayloadRequest, collection: string, id: string): Promise<boolean> {
+  if (!req.payload.config?.localization) return false
+  const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess
+  return mayBePublished(await readAllLanguages(req.payload, access, { collection, id, draft: false, disableErrors: true }))
 }
 
 /**
- * Restore a version as the newest draft, under the caller's access. The live document
- * stays as it is. This calls Payload's operation itself, because `payload.restoreVersion`
- * ignores `draft` on Payload 3 and would write the live document.
+ * Change the newest version in place. Like {@link writeLiveDocument} this goes to the
+ * database: call it only after an access-checked write it serves, or after an explicit
+ * check, with a request in the same transaction.
  */
-export async function restoreAsDraft({ payload, access, collection, versionId, locale }: {
+export async function writeNewestVersion({ payload, collection, id, req, change }: {
   payload: Payload
-  access: { req?: unknown; user?: unknown; overrideAccess: boolean }
   collection: string
-  versionId: string
-  locale?: string
-}): Promise<unknown> {
-  // A draft never becomes the live homepage, so the uniqueness check does not apply
-  const context = { skipIsHomepageHook: true }
-  const req = await localRequest(payload, { req: access.req, user: access.user, locale, context })
-  return restoreVersionOperation({
-    collection: payload.collections[collection as CollectionSlug],
-    id: versionId,
-    draft: true,
-    overrideAccess: access.overrideAccess,
-    req,
-  } as never)
+  id: string
+  req: PayloadRequest
+  /** Gets the version in every language. Returns the new values, or null to leave it alone. */
+  change: (version: Record<string, unknown>) => Record<string, unknown> | null
+}): Promise<void> {
+  const newest = await newestVersion(payload, { collection, id, req })
+  const values = newest && change(newest.version)
+  if (!newest || !values) return
+  const { id: versionId, ...versionData } = newest
+  await payload.db.updateVersion({
+    collection: collection as CollectionSlug, id: versionId, req,
+    // The whole version, for the same reason as in `writeLiveDocument`
+    versionData: { ...versionData, version: { ...newest.version, ...values } } as never,
+  })
+}
+
+/** The newest version as it is stored, in every language. */
+export async function newestVersion(payload: Payload, { collection, id, req }: { collection: string; id: string; req: PayloadRequest }) {
+  const { docs } = await payload.db.findVersions<Record<string, unknown>>({
+    collection: collection as CollectionSlug, where: { parent: { equals: id } }, sort: '-updatedAt', limit: 1, pagination: false, locale: 'all', req,
+  })
+  return docs[0] as { id: string; version: Record<string, unknown> } | undefined
 }
 
 /**

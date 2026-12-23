@@ -17,6 +17,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
 
+## [0.14.3] - 2026-12-23
+
+### Fixed
+
+Restoring a version, in sites with more than one language:
+
+- **Restoring a version no longer removes a translation from the site.** Payload writes a version back in every language. If the French text was added after that version, restoring it from the editor's History emptied the French page, or took it offline where each language has its own status (`localizeStatus`). Now such a version comes back as a draft and the live page stays as it is. In the draft, the other languages keep the text they have now, so publishing it removes nothing either. The language you are editing shows the version exactly as it was. A version that would remove nothing still goes live at once.
+
+  If you restored a version from the editor on a site with several languages, open the page in the other languages. A text that is missing is still in version history. This includes text fields in groups and tabs, but not text inside array or blocks fields.
+
+Restoring a version, in every site:
+
+- **The homepage stays the homepage.** Restoring a version from before a page became the homepage left the site without one. Restoring a version from the time a page was the homepage failed if another page had taken over. A restore now leaves that setting alone. If you restored a version of your homepage, check that a page is still marked as homepage.
+- **A version without a status comes back as a draft.** Versions saved before the collection had drafts have none, and restoring one took the page offline.
+
+In sites with their own routes from `createPuckApiRoutesWithId`:
+
+- **A change without a status no longer takes the page offline.** If a published page had a newer draft, a request such as `{ title: 'New' }` put that draft over the live page and took it offline. The change is now saved in the draft, the live page stays, and the answer says `_status: 'draft'`. Without a newer draft the change goes live, as before.
+- **`status: 'draft'` takes one language offline where each has its own status.** It covers the language in `?locale=`, or the default language. Since 0.14.1 it took down every language. To take the whole page offline, send `unpublish: true`. In a collection with one status per page nothing changes: `status: 'draft'` takes the page offline.
+
+  If you use either request, check that the pages it changed are still online.
+
+Unpublishing:
+
+- **Unpublish works where drafts are validated.** With `drafts: { validate: true }` on Payload before 3.90, an incomplete newest draft kept the page public and Unpublish answered with an error. If someone could not unpublish a page, it is still online: unpublish it again.
+- **An unpublished homepage stays marked as homepage** where `isHomepage` is a localized field. Since 0.14.1 unpublishing cleared it. Mark the page again if it should be the homepage when you publish it.
+- **A rule about a page's content is checked on the live page too.** If your `update` rule decides by content who may publish, such as "only lawyers change the legal page", someone who could save drafts was able to pass it by editing the draft first, and then unpublish the page or, through the route factories, change it. The rule must now allow it for the live page and for the newest draft.
+
+Thanks to @0xGondarxyz for tests that cover languages with their own status and direct calls to Payload's restore.
+
 ## [0.14.2] - 2026-12-23
 
 ### Fixed

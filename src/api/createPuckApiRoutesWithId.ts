@@ -15,7 +15,7 @@ import {
 import type { PayloadAccessArgs } from './utils/access.js'
 import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
-import { mayBePublished, readAllLanguages, transactionOn } from './utils/liveDocument.js'
+import { languageOf, mayBePublished, ownTransaction, readAllLanguages } from './utils/liveDocument.js'
 import { mayChangeLivePage } from './utils/publishPermission.js'
 import { keepHomepage, takeOffline } from './utils/unpublish.js'
 import { collectionHasDrafts, requireHomepageLanguages, unsetHomepageAs } from '../plugin/hooks/isHomepageUnique.js'
@@ -159,8 +159,10 @@ export function createPuckApiRoutesWithId(
    * - puckData?: PuckData - Full Puck editor data
    * - title?: string - Override title (also synced from root.props)
    * - slug?: string - Override slug (also synced from root.props)
-   * - status?: 'draft' | 'published' - Publishing status
-   * - unpublish?: boolean - Take the live page offline
+   * - status?: 'draft' | 'published' - Publishing status, of the request's language if
+   *   the collection keeps one per language. Without it a public page stays public: the
+   *   change goes live, or into the newer draft if there is one.
+   * - unpublish?: boolean - Take the live page offline, in every language
    *
    * The content language is `?locale=`, as in Payload's REST API.
    *
@@ -208,7 +210,9 @@ export function createPuckApiRoutesWithId(
       const { puckData, title, slug, status: statusField, _status, unpublish, draft: draftField, _locale, isHomepage, swapHomepage, folder, pageSegment } = body
       // Accept both `status` and `_status` (editor sends `_status` per Payload convention)
       const requestedStatus = statusField || _status
-      // Unpublishing writes the live document, so it is never a draft save
+      // Unpublishing writes the live document, so it is never a draft save. An editor opened
+      // before the flag existed sends `_status: 'draft'` and nothing else.
+      const olderEditor = _status === 'draft' && Object.keys(body).length === 1 && !new URL(request.url).searchParams.has('locale')
       const unpublishing = unpublish === true && requestedStatus !== 'published'
       const status = unpublishing ? 'draft' : requestedStatus
       const draft = unpublishing ? false : draftField
@@ -265,21 +269,26 @@ export function createPuckApiRoutesWithId(
         }
       }
       const takesOffline = unpublishing || (isPublic && status === 'draft')
+      // `status` belongs to the language of the request where each has its own, as in
+      // Payload's API. `unpublish` is about the page, so it covers all of them.
+      const language = languageOf(payload, locale)
+      const onlyLanguage = !unpublishing && !olderEditor && typeof live?._status === 'object' ? language : undefined
 
-      // With no status, Payload keeps that of the newest version. A newer draft
-      // takes the page offline here.
-      let becomesDraft = takesOffline
+      // With no status, Payload writes the newest version over the live page, status
+      // included. If that is an unfinished draft, the change is saved in the draft:
+      // nobody asked to publish the draft or to take the page offline.
+      let joinsDraft = false
       if (isPublic && !status) {
         const newest = await payload.findByID({
           collection, ...access(), id, draft: true, depth: 0, ...(locale && { locale }), disableErrors: true,
         }) as Record<string, unknown> | null
-        becomesDraft = newest?._status !== 'published'
+        joinsDraft = newest?._status !== 'published'
       }
 
       // Only a page that visitors can open may take over as the homepage. A draft
       // save, or a page going offline, would leave the site without one.
       const isSwap =
-        swapHomepage === true && isHomepage === true && (!hasDrafts || status === 'published' || (isPublic && !becomesDraft))
+        swapHomepage === true && isHomepage === true && (!hasDrafts || status === 'published' || (isPublic && !takesOffline && !joinsDraft))
 
       const previousHomepages: string[] = []
       if (isSwap) {
@@ -350,8 +359,8 @@ export function createPuckApiRoutesWithId(
         updateData.pageSegment = pageSegment
       }
 
-      if (becomesDraft) {
-        keepHomepage(updateData, live, collectionConfig)
+      if (takesOffline) {
+        keepHomepage(updateData, live, collectionConfig, language)
       }
 
       // A live write without a status must not publish a page that is offline
@@ -361,15 +370,12 @@ export function createPuckApiRoutesWithId(
         updateData._status = 'draft'
       }
 
-      const holder: { payload: Payload; transactionID?: number | string | Promise<number | string> } = { payload }
-      // Still a promise when the database has no transactions
-      const transactionID = () => (holder.transactionID instanceof Promise ? undefined : holder.transactionID)
-      const transaction = transactionOn(holder as PayloadRequest, () => access(transactionID()))
+      const { transaction, transactionID } = ownTransaction(payload, access)
 
       if (takesOffline) {
         // Not a change of editor: a legacy page that goes offline stays legacy
         if (!puckData) delete updateData.editorVersion
-        const doc = await takeOffline({ payload, transaction, collection, id, data: updateData, locale })
+        const doc = await takeOffline({ payload, transaction, collection, id, data: updateData, locale, onlyLanguage })
         return NextResponse.json({ doc })
       }
 
@@ -388,7 +394,7 @@ export function createPuckApiRoutesWithId(
           // Only pass draft: true when explicitly saving as draft (not publishing)
           // When publishing (_status: 'published'), we omit the draft option entirely
           // to let Payload handle it correctly
-          ...(draft === true && status !== 'published' && { draft: true }),
+          ...((joinsDraft || (draft === true && status !== 'published')) && { draft: true }),
         })
 
       // In a transaction the previous homepage is unset first, as the caller: a second
