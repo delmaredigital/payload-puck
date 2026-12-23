@@ -11,7 +11,7 @@
 import type { PayloadHandler, CollectionSlug } from 'payload'
 import { APIError } from 'payload'
 import { collectionHasDrafts, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
-import { resolveLocale } from '../utils/locale.js'
+import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
 import { mayBePublished, mayPublish, readAllLanguages, restoreAsDraft, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
@@ -114,7 +114,7 @@ export function createCreateHandler(options: PuckEndpointOptions): PayloadHandle
 
       const body = await req.json?.()
       const { _locale, ...data } = body || {}
-      const locale = resolveLocale(req, _locale)
+      const locale = resolveWriteLocale(req, _locale)
 
       const createData = applyRootPropsMapping(data, rootPropsMapping)
 
@@ -201,7 +201,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
 
       const body = await req.json?.()
       const { _status, _locale, swapHomepage, unpublish, ...data } = body || {}
-      const locale = resolveLocale(req, _locale)
+      const locale = resolveWriteLocale(req, _locale)
 
       // Determine if this is a publish or draft save
       const shouldPublish = _status === 'published'
@@ -417,7 +417,8 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
       }
 
       const body = await req.json?.()
-      const { versionId, locale } = body || {}
+      const { versionId } = body || {}
+      const locale = resolveWriteLocale(req, body?.locale)
 
       if (!versionId) {
         return Response.json(
@@ -444,13 +445,13 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
         collectionHasDrafts(req.payload.collections?.[collection]?.config) && !(await mayPublish(req, collection, id))
 
       const doc = asDraft
-        ? await restoreAsDraft({ payload: req.payload, access: { req, overrideAccess: false }, collection, versionId, locale: locale?.toString() })
+        ? await restoreAsDraft({ payload: req.payload, access: { req, overrideAccess: false }, collection, versionId, locale })
         : await req.payload.restoreVersion({
             collection: collection as CollectionSlug,
             req,
             overrideAccess: false,
             id: versionId,
-            ...(locale ? { locale: locale.toString() } : {}),
+            ...(locale ? { locale } : {}),
           })
 
       return Response.json({ doc })

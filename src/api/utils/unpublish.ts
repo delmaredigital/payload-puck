@@ -4,7 +4,7 @@
  */
 
 import type { CollectionSlug, Payload } from 'payload'
-import { readAllLanguages, writeLiveDocument, type Transaction } from './liveDocument.js'
+import { writeLiveDocument, type Transaction } from './liveDocument.js'
 
 /**
  * Keep a page from becoming the homepage while it goes offline: the site would
@@ -59,11 +59,13 @@ export async function takeOffline({ payload, transaction, collection, id, data, 
     // under the caller's access, then change only the status of the live document.
     return transaction(async (access) => {
       const doc = await payload.update({ ...target, ...access(), data: { ...content, _status: 'draft' }, draft: true } as never)
-      const live = await readAllLanguages(payload, access, { collection, id, draft: false, disableErrors: true })
-      const _status = live?._status && typeof live._status === 'object'
-        ? Object.fromEntries(Object.keys(live._status).map((code) => [code, 'draft']))
-        : 'draft'
-      await writeLiveDocument({ payload, collection, id, data: { ...offline, _status }, locale, access })
+      await writeLiveDocument({
+        payload, collection, id, locale, access,
+        change: ({ _status }) => ({
+          ...offline,
+          _status: _status && typeof _status === 'object' ? Object.fromEntries(Object.keys(_status).map((code) => [code, 'draft'])) : 'draft',
+        }),
+      })
       return doc
     })
   }

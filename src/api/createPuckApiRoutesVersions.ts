@@ -97,12 +97,12 @@ export function createPuckApiRoutesVersions(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request)
 
       // Parse query params for pagination
       const url = new URL(request.url)
       const limit = parseInt(url.searchParams.get('limit') || '20', 10)
       const page = parseInt(url.searchParams.get('page') || '1', 10)
-      const locale = resolveLocaleFromNextRequest(request)
 
       const access = await resolveAccess(authResult, request)
 
@@ -195,7 +195,6 @@ export function createPuckApiRoutesVersions(
       // Parse request body
       const body = await request.json()
       const { versionId, locale: bodyLocale } = body as { versionId: string; locale?: string }
-      const locale = resolveLocaleFromNextRequest(request, bodyLocale)
 
       if (!versionId) {
         return NextResponse.json(
@@ -207,6 +206,7 @@ export function createPuckApiRoutesVersions(
       // Get Payload instance with provided config
       const config = await payloadConfig
       const payload = await getPayload({ config })
+      const locale = resolveLocaleFromNextRequest(payload, request, bodyLocale)
 
       const access = await resolveAccess(authResult, request)
 
