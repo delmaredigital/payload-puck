@@ -157,6 +157,12 @@ describe('save-completed signal', () => {
     await click('Unpublish')
     await vi.waitFor(() => expect(events).toHaveLength(1))
     expect(events[0].result).toStrictEqual({ operation: 'unpublish', ok: true, id: '42', collection: undefined, apiEndpoint: '/api/puck/pages', status: 'draft' })
+    // The endpoint tells an unpublish from a draft save by this exact body
+    expect(writes()[0].body).toStrictEqual({ _status: 'draft' })
+    // "Unpublished Changes" would mean a published version is still live
+    const badges = [...container.querySelectorAll('span')].map((span) => span.textContent)
+    expect(badges).toContain('Draft')
+    expect(badges).not.toContain('Unpublished Changes')
   })
 
   it('reports nothing when the user declines a homepage swap', async () => {

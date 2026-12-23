@@ -72,7 +72,8 @@ export interface HeaderActionsProps {
    */
   documentStatus?: 'draft' | 'published'
   /**
-   * Whether the document has ever been published (initially or during this session)
+   * Whether a published version is live, as far as the editor knows: published
+   * on load or during this session, and not unpublished since
    * Used to show "Unpublished Changes" vs "Draft" badge
    */
   wasPublished?: boolean

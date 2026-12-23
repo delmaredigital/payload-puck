@@ -422,7 +422,7 @@ export function PuckEditorImpl({
     },
     [pageId, collection, apiEndpoint],
   )
-  // Track if document was ever published (initially or during this session)
+  // Whether a published version is live, as far as this session knows
   const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
   const { hasUnsavedChanges, markClean, markDirty } = useUnsavedChanges()
 
@@ -703,6 +703,7 @@ export function PuckEditorImpl({
         setLastSaved(new Date())
         setSaveError(null)
         setDocumentStatus('draft')
+        setWasPublished(false) // The badge says "Draft", not "Unpublished Changes"
         reportSave('unpublish', { status: 'draft' })
       } catch (error) {
         console.error('Error unpublishing page:', error)

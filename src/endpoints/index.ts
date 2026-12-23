@@ -180,7 +180,7 @@ export function createGetHandler(options: PuckEndpointOptions): PayloadHandler {
 
 /**
  * PATCH /api/puck/:collection/:id
- * Update a document (supports draft saving, publishing, and homepage swapping)
+ * Update a document (supports draft saving, publishing, unpublishing, and homepage swapping)
  */
 export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandler {
   const { collections, rootPropsMapping } = options
@@ -203,6 +203,12 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
 
       // Determine if this is a publish or draft save
       const shouldPublish = _status === 'published'
+
+      // The editor's Unpublish sends `_status: 'draft'` and nothing else. As a
+      // draft save it would only add a version and leave the live page up, so it
+      // has to be written to the live document. A request that also carries
+      // content stays a draft save.
+      const isUnpublish = _status === 'draft' && Object.keys(data).length === 0
 
       // Sync Puck root.props → Payload fields (e.g. conversionTracking, meta,
       // pageLayout) so values edited via Puck root fields persist to their
@@ -236,7 +242,11 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           overrideAccess: false,
           id,
           data: updateData,
-          draft: !shouldPublish,
+          draft: !shouldPublish && !isUnpublish,
+          // As Payload's own Unpublish: every language, where each has its own
+          // status (Payload 3.72+). From 3.90 Payload then validates only the
+          // status, so an incomplete newer draft cannot keep the page live.
+          ...(isUnpublish && { unpublishAllLocales: true }),
           context: {
             // The swap below restores uniqueness, so the conflict check is moot
             ...(isSwap && { skipIsHomepageHook: true }),

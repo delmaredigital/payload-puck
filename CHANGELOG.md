@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
 
+### Fixed
+
+- **Unpublish takes the page off the site.** The admin editor's Unpublish saved a draft instead, so the editor said the page was a draft while visitors could still open it. It now returns the live document to draft, as Payload's own Unpublish does, and the badge reads "Draft". A page you unpublished from the Puck editor before may still be live: check it on the site, and use Unpublish in Payload's own edit view to take it down.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added
