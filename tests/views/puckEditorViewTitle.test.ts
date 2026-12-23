@@ -12,6 +12,7 @@ function renderView(title?: string) {
   const payload = {
     config: {},
     collections: {},
+    db: { findOne: async () => null },
     findByID: vi.fn(async () => ({ id: 'p1', title })),
   }
   return PuckEditorView({

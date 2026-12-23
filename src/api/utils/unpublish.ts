@@ -42,7 +42,7 @@ export async function takeOffline({ payload, transaction, collection, id, data, 
   payload: Payload
   transaction: Transaction
   collection: string
-  id: string
+  id: string | number
   data: Record<string, unknown>
   locale?: string
   onlyLanguage?: string

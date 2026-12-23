@@ -11,6 +11,7 @@
 import type { PayloadHandler, CollectionSlug } from 'payload'
 import { APIError } from 'payload'
 import { collectionHasDrafts, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
+import { documentId } from '../utils/documentId.js'
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
@@ -149,13 +150,17 @@ export function createGetHandler(options: PuckEndpointOptions): PayloadHandler {
   return async (req) => {
     try {
       const collection = req.routeParams?.collection as string
-      const id = req.routeParams?.id as string
 
       if (!collections.includes(collection)) {
         return Response.json(
           { error: `Collection '${collection}' is not configured for Puck` },
           { status: 400 }
         )
+      }
+
+      const id = await documentId(req.payload, collection, req.routeParams?.id)
+      if (id === null) {
+        return Response.json({ error: 'Not Found' }, { status: 404 })
       }
 
       const locale = resolveLocale(req)
@@ -191,13 +196,17 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
   return async (req) => {
     try {
       const collection = req.routeParams?.collection as string
-      const id = req.routeParams?.id as string
 
       if (!collections.includes(collection)) {
         return Response.json(
           { error: `Collection '${collection}' is not configured for Puck` },
           { status: 400 }
         )
+      }
+
+      const id = await documentId(req.payload, collection, req.routeParams?.id)
+      if (id === null) {
+        return Response.json({ error: 'Not Found' }, { status: 404 })
       }
 
       const body = await req.json?.()
@@ -328,13 +337,17 @@ export function createDeleteHandler(options: PuckEndpointOptions): PayloadHandle
   return async (req) => {
     try {
       const collection = req.routeParams?.collection as string
-      const id = req.routeParams?.id as string
 
       if (!collections.includes(collection)) {
         return Response.json(
           { error: `Collection '${collection}' is not configured for Puck` },
           { status: 400 }
         )
+      }
+
+      const id = await documentId(req.payload, collection, req.routeParams?.id)
+      if (id === null) {
+        return Response.json({ error: 'Not Found' }, { status: 404 })
       }
 
       await req.payload.delete({
@@ -365,7 +378,6 @@ export function createVersionsHandler(options: PuckEndpointOptions): PayloadHand
   return async (req) => {
     try {
       const collection = req.routeParams?.collection as string
-      const id = req.routeParams?.id as string
       const locale = resolveLocale(req)
 
       if (!collections.includes(collection)) {
@@ -373,6 +385,11 @@ export function createVersionsHandler(options: PuckEndpointOptions): PayloadHand
           { error: `Collection '${collection}' is not configured for Puck` },
           { status: 400 }
         )
+      }
+
+      const id = await documentId(req.payload, collection, req.routeParams?.id)
+      if (id === null) {
+        return Response.json({ error: 'Not Found' }, { status: 404 })
       }
 
       const versions = await req.payload.findVersions({
@@ -409,13 +426,17 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
   return async (req) => {
     try {
       const collection = req.routeParams?.collection as string
-      const id = req.routeParams?.id as string
 
       if (!collections.includes(collection)) {
         return Response.json(
           { error: `Collection '${collection}' is not configured for Puck` },
           { status: 400 }
         )
+      }
+
+      const id = await documentId(req.payload, collection, req.routeParams?.id)
+      if (id === null) {
+        return Response.json({ error: 'Not Found' }, { status: 404 })
       }
 
       const body = await req.json?.()

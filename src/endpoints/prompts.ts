@@ -1,4 +1,5 @@
 import type { PayloadHandler } from 'payload'
+import { documentId } from '../utils/documentId.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 
 /**
@@ -92,12 +93,14 @@ export function createPromptsUpdateHandler(): PayloadHandler {
       return Response.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const id = req.routeParams?.id as string
-    if (!id) {
+    if (!req.routeParams?.id) {
       return Response.json({ error: 'Prompt ID is required' }, { status: 400 })
     }
 
     try {
+      const id = await documentId(req.payload, COLLECTION, req.routeParams.id)
+      if (id === null) return Response.json({ error: 'Not Found' }, { status: 404 })
+
       const data = await req.json?.()
       if (!data) {
         return Response.json({ error: 'Request body is required' }, { status: 400 })
@@ -132,12 +135,14 @@ export function createPromptsDeleteHandler(): PayloadHandler {
       return Response.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const id = req.routeParams?.id as string
-    if (!id) {
+    if (!req.routeParams?.id) {
       return Response.json({ error: 'Prompt ID is required' }, { status: 400 })
     }
 
     try {
+      const id = await documentId(req.payload, COLLECTION, req.routeParams.id)
+      if (id === null) return Response.json({ error: 'Not Found' }, { status: 404 })
+
       await req.payload.delete({
         collection: COLLECTION,
         req,

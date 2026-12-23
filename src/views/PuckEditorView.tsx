@@ -15,6 +15,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { AdminViewProps } from 'payload'
 import { PuckEditor } from '../editor/PuckEditor.js'
+import { documentId } from '../utils/documentId.js'
 import { mayPublish } from '../api/utils/liveDocument.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
@@ -47,9 +48,9 @@ export async function PuckEditorView({
   const segments = (await params)?.segments as string[] | undefined
   // segments[0] = 'puck-editor' (route prefix), segments[1] = collection, segments[2] = id
   const collection = segments?.[1] || 'pages'
-  const pageId = segments?.[2]
+  const requestedId = segments?.[2]
 
-  if (!pageId) {
+  if (!requestedId) {
     return (
       <EditorMessage backUrl={`${adminRoute}/collections/${collection}`}>
         No page ID provided. Please navigate from the collection view.
@@ -76,6 +77,7 @@ export async function PuckEditorView({
   // Fetch the page data
   // Use depth: 1 if previewUrl is a function (may need relationship data like organization)
   let page: any = null
+  let id: string | number = requestedId
   let error: string | null = null
   const needsRelationships = typeof previewUrlConfig === 'function'
 
@@ -87,9 +89,12 @@ export async function PuckEditorView({
   // `overrideAccess: true`, which would hand any admin user the draft of a page
   // the collection's read access denies them. Passing `req` carries the user.
   try {
+    const found = await documentId(payload, collection, requestedId)
+    if (found === null) throw new Error('Not Found')
+    id = found
     page = await payload.findByID({
       collection: collection as any,
-      id: pageId,
+      id,
       draft: true, // Always get draft for editing
       depth: needsRelationships ? 1 : 0,
       locale,
@@ -175,6 +180,8 @@ export async function PuckEditorView({
     }
   }
 
+  const pageId = String(id)
+
   // Build back URL to collection
   const backUrl = `${adminRoute}/collections/${collection}/${pageId}`
 
@@ -221,7 +228,7 @@ export async function PuckEditorView({
   // publish this page. This is the check Payload's own admin makes, and the
   // same rule the save endpoint enforces, so the buttons can't drift from it.
   // Fails closed: if the check fails, the buttons are hidden.
-  const canPublish = await mayPublish(req, collection, pageId, page)
+  const canPublish = await mayPublish(req, collection, id, page)
 
   const pageTitle = page?.title || 'Untitled'
 

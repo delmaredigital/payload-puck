@@ -36,6 +36,7 @@ async function canPublishFor(user: User | null, update: Access = publishersOnly,
         },
       },
     },
+    db: { findOne: async () => null },
     findByID: vi.fn(async () => PAGE),
     find: vi.fn(async () => ({ docs: [] })),
   }

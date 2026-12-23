@@ -49,6 +49,7 @@ function fakeRequest(
         return { id: args.id }
       }),
       db: {
+        findOne: async () => null,
         beginTransaction: async () => {
           tx.begun++
           return 'tx1'
