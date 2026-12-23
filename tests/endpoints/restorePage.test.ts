@@ -253,7 +253,8 @@ describe.each(['endpoint', 'factory'] as const)('restoring a version through the
       // so no write may unset it, not even for a moment
       const write = vi.spyOn(payload.db, 'updateOne')
       expect(await restore('pages', id, published)).toMatchObject({ _status: 'published', isHomepage: true, puckData: puckData('First') })
-      expect(write.mock.calls.map(([{ data }]) => (data as Doc).isHomepage)).toEqual([true])
+      // In a transaction, the write that locks the page comes first and leaves the setting out
+      expect(write.mock.calls.map(([{ data }]) => data as Doc).filter((data) => 'isHomepage' in data).map((data) => data.isHomepage)).toEqual([true])
       expect(await read('pages', id)).toMatchObject({ _status: 'published', isHomepage: true })
 
       // The draft must not take the homepage away when it is published
