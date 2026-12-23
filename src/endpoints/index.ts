@@ -13,7 +13,7 @@ import { APIError } from 'payload'
 import { collectionHasDrafts, requireLanguagesOfOtherHomepages, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
 import { documentId } from '../utils/documentId.js'
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
-import { payloadErrorStatus } from '../utils/payloadErrors.js'
+import { payloadErrorStatus, writeConflictResponse } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
 import { languageOf, mayBePublished, mayPublish, readAllLanguages, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
 import { restorePage } from '../api/utils/restore.js'
@@ -132,6 +132,8 @@ export function createCreateHandler(options: PuckEndpointOptions): PayloadHandle
       return Response.json({ doc })
     } catch (error) {
       console.error('[payload-puck] Create error:', error)
+      const conflict = writeConflictResponse(error)
+      if (conflict) return conflict
       return Response.json(
         { error: error instanceof Error ? error.message : 'Create failed' },
         { status: payloadErrorStatus(error) ?? 500 }
@@ -300,6 +302,8 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       return Response.json({ doc, published: shouldPublish })
     } catch (error) {
       console.error('[payload-puck] Update error:', error)
+      const conflict = writeConflictResponse(error)
+      if (conflict) return conflict
 
       // Handle HomepageConflictError specially - pass through existingHomepage data
       if (error instanceof HomepageConflictError) {
@@ -361,6 +365,8 @@ export function createDeleteHandler(options: PuckEndpointOptions): PayloadHandle
       return Response.json({ success: true })
     } catch (error) {
       console.error('[payload-puck] Delete error:', error)
+      const conflict = writeConflictResponse(error)
+      if (conflict) return conflict
       return Response.json(
         { error: error instanceof Error ? error.message : 'Delete failed' },
         { status: payloadErrorStatus(error) ?? 500 }
@@ -463,6 +469,8 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
       return Response.json({ doc })
     } catch (error) {
       console.error('[payload-puck] Restore error:', error)
+      const conflict = writeConflictResponse(error)
+      if (conflict) return conflict
       return Response.json(
         { error: error instanceof Error ? error.message : 'Restore failed' },
         { status: payloadErrorStatus(error) ?? 500 }

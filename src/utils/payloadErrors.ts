@@ -60,8 +60,34 @@ const CLIENT_ERROR_MESSAGES: Record<number, string> = {
   409: 'Conflict',
 }
 
+/** What databases call it when two transactions change the same page: the second one is undone. */
+const WRITE_CONFLICTS = new Set<unknown>([
+  112, // MongoDB: WriteConflict
+  251, // MongoDB: NoSuchTransaction, for the writes that follow one
+  '40001', '40P01', // Postgres: serialization failure, deadlock
+])
+
+/**
+ * The response for a write that the database refused because someone else was changing the
+ * page, or null. MongoDB does that where Postgres waits. The whole transaction is undone.
+ * It is not repeated here, because that would run the site's own hooks a second time.
+ */
+export function writeConflictResponse(error: unknown): Response | null {
+  // The adapters for SQL wrap the driver's error
+  for (let cause = error, depth = 0; cause && typeof cause === 'object' && depth < 5; depth++) {
+    const { code, cause: next } = cause as { code?: unknown; cause?: unknown }
+    if (WRITE_CONFLICTS.has(code)) {
+      return Response.json({ error: 'Someone else changed this page at the same moment, so nothing was saved. Please try again.' }, { status: 409 })
+    }
+    cause = next
+  }
+  return null
+}
+
 /**
  * Turn a Payload client error (4xx) into the response it should have produced.
+ *
+ * Also answers a write conflict in the database, which is no fault either.
  *
  * Returns `null` for anything that is not a Payload 4xx — including genuine 5xx
  * faults — so callers fall through to their existing generic handling. Call it
@@ -73,6 +99,9 @@ const CLIENT_ERROR_MESSAGES: Record<number, string> = {
  * echoed back to the caller.
  */
 export function payloadErrorResponse(error: unknown): Response | null {
+  const conflict = writeConflictResponse(error)
+  if (conflict) return conflict
+
   const status = payloadErrorStatus(error)
   if (status === null || status < 400 || status >= 500) return null
 

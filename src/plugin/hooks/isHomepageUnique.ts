@@ -177,7 +177,7 @@ export function createIsHomepageUniqueHook(
         and: [
           { isHomepage: { equals: true } },
           // Exclude current document if it has an ID
-          ...(originalDoc?.id ? [{ id: { not_equals: originalDoc.id } }] : []),
+          ...(originalDoc?.id !== undefined ? [{ id: { not_equals: originalDoc.id } }] : []),
           ...(replaced.length ? [{ id: { not_in: replaced } }] : []),
         ],
       },

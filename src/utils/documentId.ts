@@ -19,7 +19,8 @@ export async function documentId(payload: Payload, collection: string, requested
   const found = await payload.db.findOne<{ id: string }>({
     collection: collection as CollectionSlug, where: { id: { equals: id } }, joins: false, select: { id: true },
   })
-  return found ? String(found.id) : id
+  // The MongoDB adapter leaves out an id of 0
+  return found ? String(found.id ?? id) : id
 }
 
 /**
@@ -39,8 +40,9 @@ export function typedId(payload: Payload, collection: string, id: string): strin
   const number = canonicalNumber(id)
   // An id field of the site's own can hold fractions. The database's ids are whole.
   if (number === null || (!customType && !Number.isInteger(number))) return null
-  // The Local API takes the number 0 for no id at all
-  return defaultType === 'number' ? number || id : id
+  // Rules must see the number 0 too. Payload reads such a document, but refuses to update or
+  // delete it: `0` is no id there, and the Local API then wants a `where`.
+  return defaultType === 'number' ? number : id
 }
 
 /** The number, if this is the one way JavaScript writes it. An id can be negative. */

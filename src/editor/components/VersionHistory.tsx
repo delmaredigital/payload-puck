@@ -298,7 +298,9 @@ export const VersionHistory = memo(function VersionHistory({
         })
 
         if (!response.ok) {
-          throw new Error('Failed to restore version')
+          // 409: someone else changed the page at that moment, and the server says so
+          const { error } = response.status === 409 ? await response.json().catch(() => ({})) : {}
+          throw new Error(error || 'Failed to restore version')
         }
 
         onRestore?.(version)

@@ -93,7 +93,7 @@ beforeEach(() => {
 
 describe('the editor endpoints', () => {
   it('create, save a draft, publish, unpublish and delete a page', async () => {
-    expect(payload.db.name).toBe(process.env.POSTGRES_URL ? 'postgres' : 'sqlite')
+    if (process.env.POSTGRES_URL) expect(payload.db.name).toBe('postgres')
     const id = await newPage({ title: 'About', slug: 'about', puckData: puckData('First') })
     const first = await live(id)
     expect(first).toMatchObject({ _status: 'draft', editorVersion: 'puck' })

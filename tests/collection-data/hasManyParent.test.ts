@@ -98,7 +98,7 @@ beforeAll(async () => {
   const show = (title: string, stages: string[], extra: Record<string, unknown> = {}) => payload.create({
     overrideAccess: true,
     collection: 'shows', draft: extra._status === 'draft',
-    data: { title, stages: stages.map((name) => Number(ids[name])), _status: 'published', ...extra } as never,
+    data: { title, stages: stages.map((name) => (payload.db.defaultIDType === 'number' ? Number(ids[name]) : ids[name])), _status: 'published', ...extra } as never,
   })
   await show('Hamlet', ['Big Hall', 'Studio'])
   // The same stage twice: the show is still listed once there.

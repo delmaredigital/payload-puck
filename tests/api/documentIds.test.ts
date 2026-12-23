@@ -225,14 +225,30 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
     }
   })
 
-  it.runIf(field === 'number')('takes 0 for an id', async () => {
+  it.runIf(field === 'number')('treats page 0 as Payload does', async () => {
     if (!(await live(0))) await create('Zero', 0)
-    for (const route of ['factory PATCH, publishing', 'endpoint PATCH, publishing', 'factory GET', 'endpoint DELETE'] as const) {
-      expect((await routes()[route]('0')).status, route).toBe(200)
+    const byRest = async (method: string) => {
+      const request = new Request('http://localhost/api/pages/0', { method, headers: { 'Content-Type': 'application/json' }, ...(method === 'PATCH' && { body: '{"title":"Rest"}' }) })
+      return (await handleEndpoints({ config, request, payloadInstanceCacheKey: name })).status
     }
-    expect(new Set(asked.hooks)).toEqual(new Set(['0']))
-    expect(await live(0)).toBe(null)
-    expect(await live(page.id)).toMatchObject({ title: 'Live' })
+    const writes = ['factory PATCH, publishing', 'endpoint PATCH, publishing', 'factory PATCH, unpublishing', 'endpoint PATCH, unpublishing', 'factory DELETE', 'endpoint DELETE'] as const
+
+    // A rule can refuse it, by the type that Payload gives
+    refused = typeof ruleId === 'number' ? 0 : '0'
+    expect(await byRest('GET')).toBe(403)
+    for (const route of ['factory GET', 'endpoint GET', ...writes] as const) expect((await routes()[route]('0')).status, route).not.toBe(200)
+    expect(await live(0)).toMatchObject({ title: 'Zero' })
+
+    refused = undefined
+    expect(await byRest('GET')).toBe(200)
+    for (const route of ['factory GET', 'endpoint GET'] as const) expect((await routes()[route]('0')).status, route).toBe(200)
+    if (typeof ruleId === 'number') {
+      // The number 0 is no id to Payload when it writes. That must not become a write to every page.
+      expect(await byRest('PATCH')).toBe(400)
+      for (const route of writes) expect((await routes()[route]('0')).status, route).toBe(400)
+      expect(await live(0)).toMatchObject({ title: 'Zero' })
+    }
+    expect(await live(page.id)).toMatchObject({ title: 'Live', _status: 'published' })
   })
 
   it('gives the rules of AI prompts and context the id as Payload does', async () => {
