@@ -8,7 +8,7 @@ import { NextRequest } from 'next/server'
 import { buildConfig, getPayload, handleEndpoints, type Payload, type PayloadRequest, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPuckApiRoutes, createPuckApiRoutesVersions, createPuckApiRoutesWithId } from '../../src/api/index.js'
-import { mayBePublished } from '../../src/api/utils/liveDocument.js'
+import { mayBePublished, readAllLanguages } from '../../src/api/utils/liveDocument.js'
 import { createPuckPlugin } from '../../src/plugin/index.js'
 import { testDatabase } from '../database.js'
 
@@ -319,6 +319,14 @@ describe.each(BOTH)('a homepage swap through the %s', (via) => {
     expect((await patch(via, next, claim)).status).toBe(200)
     expect(await find(home)).toMatchObject({ isHomepage: false, _status: 'draft' })
   })
+})
+
+it('reads every language without changing the language of the request', async () => {
+  const id = await publishedPage({ summary: 'Hello' })
+  const req = { payload, locale: 'es', fallbackLocale: 'en' } as unknown as PayloadRequest
+  const page = await readAllLanguages(payload, () => ({ req, overrideAccess: true }) as never, { collection: 'pages', id, draft: false })
+  expect(page?.summary).toEqual({ en: 'Hello' })
+  expect(req).toMatchObject({ locale: 'es', fallbackLocale: 'en' })
 })
 
 it('writes the language of the request through the route factory', async () => {

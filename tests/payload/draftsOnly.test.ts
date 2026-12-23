@@ -62,7 +62,7 @@ async function send(role: string, method: string, path: string, body?: object) {
   const { id } = await payload.create({ overrideAccess: true, collection: pages, data: { title: 'Live', slug, _status: 'published' } as never }) as { id: string }
   const { docs } = await payload.findVersions({ overrideAccess: true, collection: pages, where: { parent: { equals: id } } })
   const url = `http://localhost/api${path.replace('ID', id).replace('VERSION', docs[0].id)}`
-  const { status } = await handleEndpoints({ config, request: new Request(url, { method, headers: headers[role], ...(body && { body: JSON.stringify(body) }) }) })
+  const { status } = await handleEndpoints({ config, request: new Request(url, { method, headers: headers[role], ...(body && { body: JSON.stringify(body).replace('VERSION', docs[0].id) }) }) })
   const { title, _status } = await payload.findByID({ overrideAccess: true, collection: pages, id }) as unknown as Record<string, unknown>
   return { status, untouched: title === 'Live' && _status === 'published' }
 }
@@ -74,6 +74,7 @@ it.each([
   ['a draft in the admin panel', 'PATCH', '/pages/ID?draft=true', draft],
   ['an autosave', 'PATCH', '/pages/ID?draft=true&autosave=true', draft],
   ['an older version as a draft', 'POST', '/pages/versions/VERSION?draft=true', undefined],
+  ['an older version restored in the editor', 'POST', '/puck/pages/ID/restore', { versionId: 'VERSION' }],
 ])('a writer may save %s', async (_, method, path, body) => {
   expect(await send('writer', method, path, body)).toEqual({ status: 200, untouched: true })
 })
