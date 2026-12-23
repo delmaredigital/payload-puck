@@ -13,6 +13,7 @@ import { buildConfig, getPayload, type Payload, type SanitizedConfig } from 'pay
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { createPuckApiRoutesWithId } from '../../src/api/index.js'
 import { createPuckPlugin } from '../../src/plugin/index.js'
+import { testDatabase } from '../database.js'
 
 type Doc = { id: number; isHomepage?: boolean }
 
@@ -31,7 +32,7 @@ beforeAll(async () => {
     secret: 'swap-transaction-secret',
     telemetry: false,
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({ client: { url: `file:${folder}/test.db` }, transactionOptions: {} }),
+    db: process.env.POSTGRES_URL ? await testDatabase() : sqliteAdapter({ client: { url: `file:${folder}/test.db` }, transactionOptions: {} }),
     collections: [
       { slug: 'users', auth: true, fields: [] },
       { slug: 'media', fields: [{ name: 'alt', type: 'text' }] },
@@ -95,4 +96,16 @@ it('puts the previous homepage back when the new one cannot be saved', async () 
   expect(await swap(next)).toBe(400)
   expect(written).toEqual([home])
   expect(await homepages()).toEqual([home])
+})
+
+// SQLite has one writer at a time, so it refuses the second transaction itself.
+it.runIf(process.env.POSTGRES_URL)('leaves one homepage when two pages replace it at the same moment', async () => {
+  for (let round = 0; round < 5; round++) {
+    await page({ isHomepage: true })
+    const rivals = [await page(), await page()]
+    const statuses = await Promise.all(rivals.map(swap))
+    expect([...statuses].sort()).toEqual([200, 400])
+    expect(await homepages()).toEqual([rivals[statuses.indexOf(200)]])
+    await payload.delete({ overrideAccess: true, collection: 'pages', where: { id: { exists: true } } } as never)
+  }
 })
