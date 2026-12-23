@@ -13,8 +13,9 @@
  */
 
 import type { CSSProperties, ReactNode } from 'react'
-import { docAccessOperation, type AdminViewProps } from 'payload'
+import type { AdminViewProps } from 'payload'
 import { PuckEditor } from '../editor/PuckEditor.js'
+import { mayPublish } from '../api/utils/liveDocument.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { ThemeConfig } from '../theme/types.js'
@@ -220,21 +221,7 @@ export async function PuckEditorView({
   // publish this page. This is the check Payload's own admin makes, and the
   // same rule the save endpoint enforces, so the buttons can't drift from it.
   // Fails closed: if the check fails, the buttons are hidden.
-  let canPublish = false
-  try {
-    const collectionConfig = payload.collections[collection as keyof typeof payload.collections]?.config
-    if (collectionConfig) {
-      const permissions = await docAccessOperation({
-        id: pageId,
-        collection: { config: collectionConfig } as never,
-        data: { ...page, _status: 'published' },
-        req,
-      })
-      canPublish = permissions.update === true
-    }
-  } catch (err) {
-    console.error('[PuckEditorView] Could not check publish access; hiding Publish:', err)
-  }
+  const canPublish = await mayPublish(req, collection, pageId, page)
 
   const pageTitle = page?.title || 'Untitled'
 
