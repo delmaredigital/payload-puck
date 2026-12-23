@@ -13,7 +13,7 @@ import { mayPublish, mayUpdate } from './liveDocument.js'
  * access for a published page.
  *
  * In a collection without drafts every page is public and every save is live, so
- * there `canEdit`, which the route already asked, and `update` access decide.
+ * there `canEdit` and `update` access decide.
  */
 export async function mayChangeLivePage({ auth, user, payload, access, collection, id, locale }: {
   auth: PuckApiAuthHooks
@@ -25,8 +25,9 @@ export async function mayChangeLivePage({ auth, user, payload, access, collectio
   locale?: string
 }): Promise<PermissionResult> {
   const hasDrafts = collectionHasDrafts(payload.collections?.[collection]?.config)
-  const hook = hasDrafts ? auth.canPublish || auth.canEdit : undefined
-  const permission = hook ? await hook(user, id) : { allowed: true }
+  const hook = hasDrafts ? auth.canPublish || auth.canEdit : auth.canEdit
+  // SQL databases have numeric ids; the hooks compare with the string from the URL
+  const permission = hook ? await hook(user, String(id)) : { allowed: true }
   if (!permission.allowed) return permission
 
   const args = access()
