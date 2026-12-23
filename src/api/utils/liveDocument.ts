@@ -4,7 +4,7 @@
  * a newer draft it would put that draft's content live, or take the page offline.
  */
 
-import type { CollectionSlug, Payload, PayloadRequest, SanitizedCollectionConfig } from 'payload'
+import type { CollectionSlug, Payload, PayloadRequest, SanitizedCollectionConfig, TypeWithID } from 'payload'
 import { commitTransaction, docAccessOperation, initTransaction, killTransaction, restoreVersionOperation } from 'payload'
 import { localRequest } from '../../utils/localRequest.js'
 import type { PayloadAccessArgs } from './access.js'
@@ -156,7 +156,10 @@ export async function writeLiveDocument({ payload, collection, id, data, locale,
   })
 
   const previousDoc = await read()
-  await payload.db.updateOne({ collection: collection as CollectionSlug, id, data: { ...data, updatedAt: new Date().toISOString() }, locale, req })
+  // Write the whole document back, as Payload does: given only a localized field, the
+  // SQL adapters empty the other localized fields and every blocks field.
+  const stored = await payload.db.findOne<TypeWithID>({ collection: collection as CollectionSlug, where: { id: { equals: id } }, locale: 'all', req })
+  await payload.db.updateOne({ collection: collection as CollectionSlug, id, data: { ...stored, ...data, updatedAt: new Date().toISOString() }, req })
   let doc = await read()
 
   const config: SanitizedCollectionConfig = payload.collections[collection as CollectionSlug].config
