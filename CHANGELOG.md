@@ -9,17 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Integrations can prepare the page for Preview.** An integration whose blocks get their data on the server can now set `preview.load`, so the editor's Preview shows those blocks as visitors see them. Several integrations can do this on one page, alongside Collection List, and each works on what the one before it returned. See [Integrations](https://plugins.delmaredigital.com/docs/puck/guides/integrations#showing-server-data-in-preview).
-- **Payload 4.** The same package now works on Payload 3 (3.69.0 or later) and Payload 4 (from 4.0.0-beta.15). Nothing changes on Payload 3, and nothing in this plugin's data needs to move. Before upgrading a site to 4:
+- **Integrations can prepare the page for Preview.** An integration whose blocks get their data on the server can now set `preview.load`, so the editor's Preview shows those blocks as visitors see them. Several integrations can do this on one page, alongside Collection List, and each works on what the one before it returned. If one of them or a block fails, Preview says so and offers to try again; the editor and unsaved changes stay as they are. See [Integrations](https://plugins.delmaredigital.com/docs/puck/guides/integrations#showing-server-data-in-preview). Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only Collection List could do this.
+- **Payload 4, which is still a beta.** The same package now works on Payload 3 (3.69.0 or later) and Payload 4 (from 4.0.0-beta.15). A later beta can still change something this plugin relies on, so try it on a copy of your site first. Nothing changes on Payload 3, and nothing in this plugin's data needs to move. Before upgrading a site to 4:
   - Payload 4 checks access in the Local API by default. The plugin always stated its own, but your page routes should too: pass `overrideAccess: false` where a page is read for visitors, and `overrideAccess: true` in scripts you trust.
   - With localized fields and drafts, Payload 4 publishes each language separately. Publish in the editor publishes the language being edited, Unpublish takes the page offline in every language, and a Collection List shows a record only in the languages it is published in. The homepage setting covers all languages, so a page can only replace the homepage once it is published in every language the current homepage is published in. A version you restore covers all languages too. It goes live only if it was published in the language you are editing and in every language that is public now; otherwise it comes back as a draft.
-  - Payload 4 requires Node 24.22.3 or later, and Next.js 16.4.5 or later.
+  - Payload 4 requires Node 24 from 24.22.3, or Node 26.13.1 or later (`^24.22.3 || >=26.13.1`), and Next.js 16.4.5 or later.
 
   Before you move an existing site, read [Payload 4](https://plugins.delmaredigital.com/docs/puck/upgrading#payload-4). With languages and drafts, Payload's own migration turns every published page into a draft unless you copy the status first. If you use payload-page-tree, wait: 0.4.2 and earlier don't support Payload 4.
 
 ### Changed
 
 - **A save that collides with someone else's now says so.** MongoDB with transactions refuses the second of two people who change a page at the same moment, also when one of them restores a version or replaces the homepage. The plugin answered with a server error. It now answers 409, and the editor shows that nothing was saved and to try again.
+- **Payload 3 with the experimental `localizeStatus`: replacing the homepage can now be refused.** If the current homepage is published in a language the new page is not, the swap answers 400 and names the missing languages. Before, visitors in those languages were left without a homepage. The same rule applies on Payload 4.
 - **Page `0` works as in Payload.** In a collection with its own number `id`, on a database that numbers its documents, a rule such as `id !== 0` was asked about the text `'0'` and allowed the page. Rules now get the number. Payload itself refuses to change or delete a page with id `0`, so the plugin's editor and routes now refuse that too. You can still read it.
 - The choices under **Show Header** and **Show Footer** in the editor read Default, Show and Hide, so they fit on one line on Payload 4.
 
@@ -31,8 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - On Payload 3 with MongoDB and the experimental `localizeStatus`, a version can't come back as a draft: the restore fails and nothing changes. Payload's own restore fails there in the same way. Payload 4 is not affected.
 - On Payload 4 beta.15, a collection with its own number `id` in a database with UUIDs can refuse every update because a unique field is "invalid". Payload's own API does the same.
-
-Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
 
 ## [0.14.3] - 2026-12-23
 

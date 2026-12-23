@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ComponentConfig, Data } from '@puckeditor/core'
-import { act, createElement } from 'react'
+import { act, createElement, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { baseConfig } from '../../src/config/index.js'
@@ -148,4 +148,120 @@ it('never shows an earlier result while the same language loads again', async ()
   expect(texts()).toEqual([])
   await act(async () => finish[2]())
   expect(texts()).toEqual(['de 2'])
+})
+
+/** The modal beside something of the editor's own, in one React root. */
+const beside = (data: Data, config: ReturnType<typeof setup>, isOpen = true) => act(async () => {
+  root.render(createElement('div', null, createElement('input', { id: 'editor', defaultValue: 'typed' }),
+    createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
+})
+const alertText = () => document.querySelector('[role="alert"]')?.textContent
+const button = (label: string) => [...document.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)
+const editorIsThere = () => expect((document.getElementById('editor') as HTMLInputElement | null)?.value).toBe('typed')
+
+it.each([
+  ['content that is no list', { root: { props: {} }, content: 'x' }],
+  ['an empty block', page(null)],
+  ['a block without props', page({ type: 'A' })],
+])('stays open with a message when a loader returns %s, and can try again', async (_, bad) => {
+  let output: unknown = bad
+  const config = setup(addOn('A', () => output as Data))
+  await beside(page({ type: 'A', props: { id: 'a', text: '' } }), config)
+  editorIsThere()
+  expect(alertText()).toBe('Could not load the preview')
+  expect(button('Close Preview')).toBeDefined()
+  expect(vi.mocked(console.error).mock.calls).toContainEqual([expect.stringContaining('[payload-puck]'), expect.any(Error)])
+
+  output = page({ type: 'A', props: { id: 'a', text: 'Better' } })
+  await act(async () => button('Try again')!.click())
+  expect(alertText()).toBeUndefined()
+  expect(texts()).toEqual(['Better'])
+})
+
+it('keeps the editor when a block throws, with and without loaders', async () => {
+  let broken = true
+  const problem = new Error('no such chart')
+  const Chart: ComponentConfig<any> = { render: () => { if (broken) throw problem; return createElement('p', null, 'Chart') } }
+  const data = page({ type: 'Chart', props: { id: 'c' } })
+  for (const integration of [{ name: 'chart', components: { Chart } }, { name: 'chart', components: { Chart }, preview: { load: (input: Data) => input } }]) {
+    broken = true
+    vi.mocked(console.error).mockClear()
+    await beside(data, setup(integration))
+    editorIsThere()
+    expect(alertText()).toBe('Could not load the preview')
+    expect(vi.mocked(console.error).mock.calls).toContainEqual([expect.stringContaining('[payload-puck]'), problem])
+    // Opened again, it starts over
+    await beside(data, setup(integration), false)
+    broken = false
+    await beside(data, setup(integration))
+    expect(texts()).toEqual(['Chart'])
+    await beside(data, setup(integration), false)
+  }
+})
+
+it('keeps the editor when a block throws while Preview closes', async () => {
+  function Player() {
+    useEffect(() => () => { throw new Error('already stopped') }, [])
+    return createElement('p', null, 'Player')
+  }
+  const config = setup({ name: 'player', components: { Player: { render: () => createElement(Player) } } })
+  const data = page({ type: 'Player', props: { id: 'p' } })
+  for (let round = 0; round < 2; round++) {
+    await beside(data, config)
+    expect(texts()).toEqual(['Player'])
+    await beside(data, config, false)
+    editorIsThere()
+    expect(texts()).toEqual([])
+  }
+})
+
+it('gives loaders a copy, a new one each time, and leaves alone what cannot be copied', async () => {
+  const element = createElement('em', null, 'Hi')
+  const onClick = () => {}
+  class Money { constructor(public cents: number) {} }
+  const price = new Money(500)
+  const data = {
+    root: { props: { title: 'Mine', seo: { tags: ['a'] } } }, zones: { 'a:old': [{ type: 'A', props: { id: 'z', text: 'zone' } }] },
+    content: [{ type: 'A', props: { id: 'a', text: 'Mine', element, onClick, price, items: [{ body: [{ type: 'A', props: { id: 'n', text: 'nested' } }] }] } }],
+  } as any
+  const before = JSON.stringify(data)
+  const seen: any[] = []
+  const config = setup(addOn('A', (input: any) => {
+    seen.push({ ...input.content[0].props })
+    input.root.props.title = 'Changed'
+    input.root.props.seo.tags.push('b')
+    input.zones['a:old'][0].props.text = 'Changed'
+    input.content[0].props.text += '!'
+    input.content[0].props.items[0].body[0].props.text = 'Changed'
+    input.content.push({ type: 'A', props: { id: 'x', text: 'Added' } })
+    return input
+  }))
+  for (const locale of ['de', 'fr']) {
+    await show(data, config, true, locale)
+    expect(texts()).toEqual(['Mine!', 'Added'])
+  }
+  await show(data, config, false, 'fr')
+  await show(data, config, true, 'fr')
+  expect(texts()).toEqual(['Mine!', 'Added'])
+  expect(JSON.stringify(data)).toBe(before)
+  expect(data.content).toHaveLength(1)
+  expect(seen[0]).toMatchObject({ element, onClick })
+  expect(seen[0].element).toBe(element)
+  expect(seen[0].price).toBe(price)
+})
+
+it('can be closed while a loader never answers, and a late answer or error does nothing', async () => {
+  for (const late of ['answer', 'error'] as const) {
+    let settle = () => {}
+    const config = setup(addOn('A', (data) => new Promise((resolve, reject) => { settle = () => (late === 'answer' ? resolve(data) : reject(new Error('late'))) })))
+    const data = page({ type: 'A', props: { id: 'a', text: 'Late' } })
+    await beside(data, config)
+    expect(button('Close Preview')).toBeDefined()
+    await beside(data, config, false)
+    vi.mocked(console.error).mockClear()
+    await act(async () => settle())
+    editorIsThere()
+    expect(texts()).toEqual([])
+    expect(console.error).not.toHaveBeenCalled()
+  }
 })

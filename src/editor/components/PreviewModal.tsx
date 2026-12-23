@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties } from 'react'
+import { Component, useContext, useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 
@@ -12,10 +12,10 @@ import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 const EDITOR_ONLY_PROPS = ['editorPreviewFilter'] as const
 
 /**
- * Removes editor-only props from every block in the data: top-level content,
- * legacy zones, and blocks nested in slots at any depth (found by shape: an
- * object with a string `type` and a `props` object). This keeps the preview
- * rendering as the frontend would, without editor-specific state interfering.
+ * Copies the data without the editor-only props of its blocks, at any depth
+ * (found by shape: an object with a string `type` and a `props` object). This
+ * keeps the preview rendering as the frontend would, and an integration that
+ * changes what it gets can't change the page being edited.
  */
 function stripEditorOnlyProps(data: PuckData): PuckData {
   const strip = (value: unknown): unknown => {
@@ -36,11 +36,7 @@ function stripEditorOnlyProps(data: PuckData): PuckData {
     }
     return out
   }
-  return {
-    ...data,
-    content: strip(data.content) as PuckData['content'],
-    ...(data.zones ? { zones: strip(data.zones) as PuckData['zones'] } : {}),
-  }
+  return strip(data) as PuckData
 }
 
 /** Tests only. */
@@ -308,14 +304,44 @@ const styles = {
   } as CSSProperties,
 }
 
+function PreviewFailure({ message = 'Could not load the preview', onRetry }: { message?: string; onRetry: () => void }) {
+  return (
+    <div style={{ ...styles.emptyState, flexDirection: 'column', gap: '12px' }}>
+      <div role="alert">{message}</div>
+      <button type="button" onClick={onRetry} style={styles.buttonSecondary}>Try again</button>
+    </div>
+  )
+}
+
+/** Keeps an error in Preview from taking the editor, and its unsaved changes, down with it. */
+class PreviewBoundary extends Component<{ resetOn: unknown; showFailure?: boolean; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    console.error('[payload-puck] Preview failed:', error)
+  }
+  componentDidUpdate(before: { resetOn: unknown }, { failed }: { failed: boolean }) {
+    // Only for an earlier failure: this update may itself be the one that failed.
+    if (failed && this.state.failed && before.resetOn !== this.props.resetOn) this.setState({ failed: false })
+  }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return this.props.showFailure ? <PreviewFailure onRetry={() => this.setState({ failed: false })} /> : null
+  }
+}
+
 // Mount only while Preview is open. Keep rendered data out of Puck's save state.
-function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: LayoutDefinition[]; config?: PreviewConfig }) {
+function PreviewContent({ data: edited, layouts, config }: { data: PuckData; layouts?: LayoutDefinition[]; config?: PreviewConfig }) {
+  const data = useMemo(() => stripEditorOnlyProps(edited), [edited])
+  const [attempt, setAttempt] = useState(0)
   const locale = useContext(EditorLocale)
   const loaders = config?.[previewLoaders]
   const renderConfig = useMemo(() => loaders?.reduce<PreviewConfig | undefined>(
     (current, loader) => current && loader.renderConfig ? loader.renderConfig(current) : current, config) ?? config, [config, loaders])
   // A new identity whenever the input changes, so an earlier result is never shown for it.
-  const run = useMemo(() => ({}), [loaders, data, config, locale])
+  const run = useMemo(() => ({}), [loaders, data, config, locale, attempt])
   const [result, setResult] = useState<{ run: object; pending?: boolean; output?: PuckData; message?: string }>()
   useEffect(() => {
     if (!loaders || !config) return
@@ -327,7 +353,8 @@ function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: L
       for (const loader of loaders) {
         setResult({ run, pending: true, message: loader.loading })
         try {
-          output = await loader.load(output, config, locale, signal)
+          output = await loader.load(stripEditorOnlyProps(output), config, locale, signal)
+          if (!output) throw new Error('An integration returned no data for Preview')
         } catch (error) {
           if (signal.aborted) return
           console.error('[payload-puck] Preview could not load its data:', error)
@@ -346,7 +373,7 @@ function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: L
     const message = result?.run === run ? result.message : loaders[0]?.loading
     return <div role="status" style={styles.emptyState}>{message ?? 'Loading…'}</div>
   }
-  if (!result.output) return <div role="alert" style={styles.emptyState}>{result.message ?? 'Could not load the preview'}</div>
+  if (!result.output) return <PreviewFailure message={result.message} onRetry={() => setAttempt(attempt + 1)} />
   return <PageRenderer data={result.output} layouts={layouts} config={renderConfig} />
 }
 
@@ -362,7 +389,16 @@ function PreviewContent({ data, layouts, config }: { data: PuckData; layouts?: L
  * - Interactive elements (accordions, hover states) still work
  * - Links show confirmation dialog before navigating
  */
-export const PreviewModal = memo(function PreviewModal({
+export const PreviewModal = memo(function PreviewModal(props: PreviewModalProps) {
+  // Stays while Preview is closed: a block can also throw as it is removed.
+  return (
+    <PreviewBoundary resetOn={props.isOpen}>
+      <PreviewOverlay {...props} />
+    </PreviewBoundary>
+  )
+})
+
+function PreviewOverlay({
   isOpen,
   onClose,
   data,
@@ -376,11 +412,6 @@ export const PreviewModal = memo(function PreviewModal({
   editorCss,
   config,
 }: PreviewModalProps) {
-  // Strip editor-only props from data to ensure preview renders like frontend
-  const cleanedData = useMemo(() => {
-    return data ? stripEditorOnlyProps(data) : null
-  }, [data])
-
   // Navigation confirmation state
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(null)
   const [isNavigating, setIsNavigating] = useState(false)
@@ -543,8 +574,10 @@ export const PreviewModal = memo(function PreviewModal({
         style={styles.content}
         onClickCapture={handleContentClick}
       >
-        {cleanedData ? (
-          <PreviewContent data={cleanedData} layouts={layouts} config={config} />
+        {data ? (
+          <PreviewBoundary showFailure resetOn={data}>
+            <PreviewContent data={data} layouts={layouts} config={config} />
+          </PreviewBoundary>
         ) : (
           <div style={styles.emptyState}>
             No content to preview
@@ -631,4 +664,4 @@ export const PreviewModal = memo(function PreviewModal({
       )}
     </div>
   )
-})
+}

@@ -27,10 +27,10 @@ export interface IntegrationPreviewContext {
 /** Prepares page data for the editor's Preview, as the site's server does before it renders the page. */
 export interface IntegrationPreview {
   /**
-   * Returns the data to show. `data` is the page being edited, unsaved changes
-   * included, after earlier integrations have prepared it. Return it as it is
-   * when the page has none of your blocks, and never change it in place. Runs
-   * in the browser, so the server must check what it sends back.
+   * Returns the data to show. `data` is a copy of the page being edited, unsaved
+   * changes included, after earlier integrations have prepared it. Return it as
+   * it is when the page has none of your blocks. Runs in the browser, so the
+   * server must check what it sends back.
    */
   load(data: Data, context: IntegrationPreviewContext): Data | Promise<Data>
   /** Shown while the data loads. */
