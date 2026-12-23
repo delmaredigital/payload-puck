@@ -16,7 +16,7 @@ import {
   createDeleteHandler, createGetHandler, createRestoreHandler, createUpdateHandler, createVersionsHandler,
 } from '../../src/endpoints/index.js'
 import { createPromptsDeleteHandler, createPromptsUpdateHandler } from '../../src/endpoints/prompts.js'
-import { canonicalNumber } from '../../src/utils/documentId.js'
+import { canonicalNumber, typedId } from '../../src/utils/documentId.js'
 
 // The route factories ask Payload for its one site. This file has several.
 const current = vi.hoisted(() => ({ site: undefined as unknown }))
@@ -35,7 +35,7 @@ const database = async (idType: 'uuid' | undefined): Promise<Config['db']> =>
 const capitals = (id: Id) => String(id).toUpperCase()
 const kinds: { name: string; idType?: 'uuid'; field?: 'text' | 'number'; ids?: [Id, Id]; spellings: (id: Id) => string[] }[] = [
   { name: 'numbers', spellings: (id) => [`0${id}`, ` ${id}`, `${id} `, `${id}.0`, `${id}e0`, `+${id}`, `0x${Number(id).toString(16)}`, `${id}\n`] },
-  { name: 'numbers of its own', field: 'number', ids: [-5, 1.5], spellings: (id) => [`${id}.0`, ` ${id}`, `${id}e0`, `-05`] },
+  { name: 'numbers of its own', field: 'number', ids: [-5, 12], spellings: (id) => [`${id}.0`, ` ${id}`, `${id}e0`, `-05`] },
   { name: 'UUIDs', idType: 'uuid', spellings: (id) => [capitals(id), ` ${id}`, `${id} `, `{${id}}`, String(id).replaceAll('-', '')] },
   { name: 'text of its own', field: 'text', ids: ['about', 'other'], spellings: (id) => [capitals(id), ` ${id}`, `${id} `, 'About'] },
 ]
@@ -230,6 +230,11 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
       expect((await call()).status).toBe(200)
     }
   })
+})
+
+it('takes fractions only for an id field of the site itself', () => {
+  const payload = { db: { defaultIDType: 'number' }, collections: { pages: {}, prices: { customIDType: 'number' }, tags: { customIDType: 'text' } } } as never
+  expect(['pages', 'prices', 'tags'].map((collection) => typedId(payload, collection, '1.5'))).toEqual([null, 1.5, '1.5'])
 })
 
 it('knows one way to write a number', () => {
