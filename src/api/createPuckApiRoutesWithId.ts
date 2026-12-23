@@ -13,6 +13,7 @@ import {
 } from './utils/access.js'
 import type { PayloadAccessArgs } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { keepHomepage, mayBePublished } from './utils/unpublish.js'
 import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
 
 /**
@@ -226,14 +227,45 @@ export function createPuckApiRoutesWithId(
       // unset the existing homepage first
       const access = await resolveAccess(authResult, request)
 
-      // A draft save never swaps: it leaves the live document untouched, so
-      // unsetting the live homepage now would leave the site without one.
-      const isDraftSave =
-        draft === true &&
-        status !== 'published' &&
-        collectionHasDrafts(payload.collections?.[collection]?.config)
+      const collectionConfig = payload.collections?.[collection]?.config
+      const hasDrafts = collectionHasDrafts(collectionConfig)
 
-      if (swapHomepage && isHomepage === true && !isDraftSave) {
+      // Without `draft: true`, a draft status is written to the live document. If
+      // that is published, this takes it offline just as `unpublish` does.
+      let takesOffline = unpublishing
+      let live: Record<string, unknown> | null = null
+      if (unpublishing || (hasDrafts && status === 'draft' && draft !== true)) {
+        live = await payload.findByID({
+          collection,
+          ...access(),
+          id,
+          draft: false,
+          depth: 0,
+          locale: 'all',
+          disableErrors: true,
+        })
+        takesOffline ||= mayBePublished(live)
+      }
+
+      // Unpublishing changes what visitors see, so it needs the same permission
+      if (takesOffline) {
+        const canUnpublish = auth.canPublish || auth.canEdit
+        if (canUnpublish) {
+          const permission = await canUnpublish(authResult.user, id)
+          if (!permission.allowed) {
+            return NextResponse.json(
+              { error: permission.error || 'Not authorized to unpublish pages' },
+              { status: 403 }
+            )
+          }
+        }
+      }
+
+      // Only a page that visitors can open may take over as the homepage. A draft
+      // save, or a page going offline, would leave the site without one.
+      const staysDraft = hasDrafts && status !== 'published' && (draft === true || status === 'draft')
+
+      if (swapHomepage && isHomepage === true && !staysDraft && !takesOffline) {
         const existingHomepage = await payload.find({
           collection,
           ...access(),
@@ -298,6 +330,10 @@ export function createPuckApiRoutesWithId(
       }
       if (pageSegment !== undefined) {
         updateData.pageSegment = pageSegment
+      }
+
+      if (takesOffline) {
+        keepHomepage(updateData, live, collectionConfig)
       }
 
       // Set status if provided (for explicit publish)

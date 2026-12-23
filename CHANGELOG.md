@@ -22,6 +22,8 @@ Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing o
 - **Unpublish takes the page offline.** With the plugin's built-in endpoints, the editor's Unpublish button only saved a draft: the editor showed the page as a draft while visitors could still open it. If you unpublished a page from the editor to hide it, check whether it still opens on your site. If it does, choose Unpublish on the page's normal edit screen in the admin panel, or publish it in the editor and unpublish it there. A site with its own routes from `createPuckApiRoutesWithId` was not affected.
 
   Requests to `PATCH /api/puck/:collection/:id` can now send `unpublish: true`. Saving a draft with `_status: 'draft'` still leaves the live page alone.
+- **Unpublishing asks `canPublish`.** In routes from `createPuckApiRoutesWithId`, taking a published page offline now needs the same permission as publishing it. Before, `canEdit` was enough. Saving drafts still needs only `canEdit`.
+- **A page that goes offline never becomes the homepage.** A request that unpublished a page and also made it the homepage left the site without a homepage visitors could open, or with two pages marked as one.
 
 ## [0.14.0] - 2026-12-21
 
