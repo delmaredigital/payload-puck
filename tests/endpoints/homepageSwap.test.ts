@@ -101,7 +101,7 @@ describe('homepage swap on the Puck update endpoint', () => {
 
     const [target, lookup, unset] = calls
     expect(target.args).toMatchObject({ overrideAccess: false })
-    expect(target.args.context).toMatchObject({ skipIsHomepageHook: true })
+    expect(target.args.context).toMatchObject({ skipIsHomepageHook: { collection: 'pages', id: 'target', isSwap: true } })
     // Privileged invariant maintenance, but only after authorization succeeded,
     // and threaded through `req` so it shares the caller's transaction.
     expect(lookup.args).toMatchObject({ overrideAccess: true, pagination: false })

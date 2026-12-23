@@ -14,7 +14,7 @@ import {
 } from './utils/access.js'
 import type { PayloadAccessArgs } from './utils/access.js'
 import { resolveLocaleFromNextRequest } from '../utils/locale.js'
-import { documentId } from '../utils/documentId.js'
+import { documentId, typedId } from '../utils/documentId.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
 import { languageOf, mayBePublished, ownTransaction, readAllLanguages } from './utils/liveDocument.js'
 import { mayChangeLivePage } from './utils/publishPermission.js'
@@ -225,9 +225,7 @@ export function createPuckApiRoutesWithId(
       const { puckData, title, slug, status: statusField, _status, unpublish, draft: draftField, _locale, isHomepage, swapHomepage, folder, pageSegment } = body
       // Accept both `status` and `_status` (editor sends `_status` per Payload convention)
       const requestedStatus = statusField || _status
-      // Unpublishing writes the live document, so it is never a draft save. An editor opened
-      // before the flag existed sends `_status: 'draft'` and nothing else.
-      const olderEditor = _status === 'draft' && Object.keys(body).length === 1 && !new URL(request.url).searchParams.has('locale')
+      // Unpublishing writes the live document, so it is never a draft save
       const unpublishing = unpublish === true && requestedStatus !== 'published'
       const status = unpublishing ? 'draft' : requestedStatus
       const draft = unpublishing ? false : draftField
@@ -284,7 +282,7 @@ export function createPuckApiRoutesWithId(
       // `status` belongs to the language of the request where each has its own, as in
       // Payload's API. `unpublish` is about the page, so it covers all of them.
       const language = languageOf(payload, locale)
-      const onlyLanguage = !unpublishing && !olderEditor && typeof live?._status === 'object' ? language : undefined
+      const onlyLanguage = !unpublishing && typeof live?._status === 'object' ? language : undefined
 
       // With no status, Payload writes the newest version over the live page, status
       // included. If that is an unfinished draft, the change is saved in the draft:
@@ -317,7 +315,7 @@ export function createPuckApiRoutesWithId(
           depth: 0,
           ...(locale && { locale }),
         })
-        previousHomepages.push(...existingHomepage.docs.map((doc) => doc.id))
+        previousHomepages.push(...existingHomepage.docs.map((doc) => typedId(payload, collection, String(doc.id)) ?? doc.id))
         // The swap changes that page for visitors too. Ask before anything is written.
         for (const homepageId of previousHomepages) {
           const permission = await mayChangeLive(homepageId)
@@ -402,7 +400,7 @@ export function createPuckApiRoutesWithId(
           id,
           data: updateData,
           ...(locale && { locale }),
-          context: { ...(locale && { locale }), ...(isSwap && { replacesHomepages: previousHomepages }) },
+          context: { ...(locale && { locale }), ...(isSwap && { replacesHomepages: { collection, id, pages: previousHomepages } }) },
           // Only pass draft: true when explicitly saving as draft (not publishing)
           // When publishing (_status: 'published'), we omit the draft option entirely
           // to let Payload handle it correctly

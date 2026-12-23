@@ -78,9 +78,10 @@ function argumentText(source: string, openParen: number): string {
  * hooks. Each exception must be commented where it is made.
  */
 const DATABASE_WRITES: Record<string, string[]> = {
+  // `lockDocument`: writes `updatedAt` back as it is, to hold the row in a transaction.
   // `writeNewestVersion` and `writeLiveDocument`: change the newest version, or the live
   // document alone, after an access-checked write or an explicit check.
-  'api/utils/liveDocument.ts': ['updateVersion', 'updateOne'],
+  'api/utils/liveDocument.ts': ['updateOne', 'updateVersion', 'updateOne'],
 }
 
 function databaseWrites(source: string): string[] {

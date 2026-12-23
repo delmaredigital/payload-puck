@@ -311,11 +311,15 @@ describe('the route factory saving content with status draft', () => {
       // The title belongs to every language, so on the English page it must not change
       expect(await stored('perlanguage', id)).toMatchObject({ title: 'T', _status: { en: 'published', es: 'draft' }, puckData: { en: puckData('Hello') } })
       expect(await payload.findByID({ overrideAccess: true, collection: 'perlanguage', id, draft: true, locale: 'es' } as never)).toMatchObject({ title: 'Draft', puckData: puckData('Borrador') })
-      // `unpublish` is about the page, and so is the button of an editor opened before the update
-      for (const body of [{ unpublish: true, status: 'draft' }, { _status: 'draft' }]) {
+      // `unpublish` is about the page. A status without a language is about the default one.
+      for (const [body, query, _status] of [
+        [{ unpublish: true, status: 'draft' }, '?locale=es', { en: 'draft', es: 'draft' }],
+        [{ status: 'draft' }, '', { en: 'draft', es: 'published' }],
+        [{ _status: 'draft' }, '', { en: 'draft', es: 'published' }],
+      ] as const) {
         const page = await make('perlanguage')
-        expect((await patch('factory', page, body, { collection: 'perlanguage', query: 'unpublish' in body ? '?locale=es' : '' })).status).toBe(200)
-        expect(await stored('perlanguage', page)).toMatchObject({ _status: { en: 'draft', es: 'draft' } })
+        expect((await patch('factory', page, body, { collection: 'perlanguage', query })).status).toBe(200)
+        expect(await stored('perlanguage', page)).toMatchObject({ _status })
       }
     }
     // Without a status per language the page has only one

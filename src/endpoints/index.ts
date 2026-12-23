@@ -281,7 +281,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           draft: !shouldPublish,
           context: {
             // The swap below restores uniqueness, so the conflict check is moot
-            ...(isSwap && { skipIsHomepageHook: true }),
+            ...(isSwap && { skipIsHomepageHook: { collection, id, isSwap } }),
             // Pass locale to context so hooks can access it without re-reading body
             ...(locale && { locale }),
           },

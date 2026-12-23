@@ -166,6 +166,19 @@ async function isPublicInAnyLanguage(req: PayloadRequest, collection: string, id
 }
 
 /**
+ * Make other writers of this page wait until the transaction of `req` ends, so that what
+ * is read from here on is still true when it is written. Changes nothing in the page, and
+ * does nothing without a transaction. This goes to the database and checks no access: the
+ * access-checked write must follow in the same transaction.
+ */
+export async function lockDocument(payload: Payload, { collection, id, req }: { collection: string; id: string | number; req: PayloadRequest }): Promise<void> {
+  if (!(await req.transactionID)) return
+  const target = { collection: collection as CollectionSlug, where: { id: { equals: id } }, req }
+  const stored = await payload.db.findOne<TypeWithID & { updatedAt?: string }>({ ...target, select: { updatedAt: true } })
+  if (stored?.updatedAt) await payload.db.updateOne({ ...target, data: { updatedAt: stored.updatedAt } })
+}
+
+/**
  * Change the newest version in place. Like {@link writeLiveDocument} this goes to the
  * database: call it only after an access-checked write it serves, or after an explicit
  * check, with a request in the same transaction.
@@ -219,7 +232,7 @@ export async function writeLiveDocument({ payload, collection, id, change, local
   access: TransactionAccess
 }): Promise<void> {
   const args: { user?: unknown; req?: unknown } = access()
-  const context = { skipIsHomepageHook: true }
+  const context = { skipIsHomepageHook: { collection, id } }
   const req = await localRequest(payload, { req: args.req, user: args.user, locale, context })
   // `overrideAccess: true` is deliberate: hooks get the whole document, and it is not returned to the caller.
   const read = () => payload.findByID({
