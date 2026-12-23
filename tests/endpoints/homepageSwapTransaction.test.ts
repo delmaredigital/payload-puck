@@ -18,6 +18,8 @@ type Doc = { id: number; isHomepage?: boolean }
 
 let config: SanitizedConfig
 let payload: Payload
+/** A real one: Payload 4 stores who changed a page. */
+let user: object
 let count = 0
 /** The pages written, in order. */
 let written: number[] = []
@@ -43,6 +45,8 @@ beforeAll(async () => {
     ],
   })
   payload = await getPayload({ config })
+  const account = await payload.create({ overrideAccess: true, collection: 'users', data: { email: 'a@example.com', password: 'a-long-password' } } as never)
+  user = { ...(account as object), collection: 'users' }
 }, 60_000)
 
 afterAll(async () => {
@@ -65,7 +69,7 @@ async function swap(id: number): Promise<number> {
   const { PATCH } = createPuckApiRoutesWithId({
     collection: 'pages',
     payloadConfig: Promise.resolve(config),
-    auth: { authenticate: async () => ({ authenticated: true, user: { id: '1', collection: 'users' } as never }) },
+    auth: { authenticate: async () => ({ authenticated: true, user: user as never }) },
   })
   const body = JSON.stringify({ isHomepage: true, swapHomepage: true, _status: 'published' })
   return (await PATCH(new NextRequest('http://localhost/', { method: 'PATCH', body }), { params: Promise.resolve({ id: String(id) }) })).status
