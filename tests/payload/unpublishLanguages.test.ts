@@ -97,10 +97,16 @@ async function factoryResponse(id: string, body: object, canPublish = true, quer
 }
 const factoryPatch = async (id: string, body: object, canPublish = true) => (await factoryResponse(id, body, canPublish)).status
 
-it.each([['the editor', editor], ['an editor from before the update', olderEditor]])('the route factory unpublishes every language for %s', async (_, body) => {
-  const id = await published(`factory-${Object.keys(body).length}`)
-  expect(await factoryPatch(id, body)).toBe(200)
+it('the route factory unpublishes every language for the editor', async () => {
+  const id = await published('factory-2')
+  expect(await factoryPatch(id, editor)).toBe(200)
   expect(await visitor(id)).toEqual([null, null])
+})
+
+it('the route factory takes the default language offline for a status alone, where each has its own', async () => {
+  const id = await published('factory-1')
+  expect(await factoryPatch(id, olderEditor)).toBe(200)
+  expect(await visitor(id)).toEqual(process.env.PAYLOAD_MAJOR === '4' ? [null, 'Hola'] : [null, null])
 })
 
 it('asks canPublish when only another language is public', async () => {

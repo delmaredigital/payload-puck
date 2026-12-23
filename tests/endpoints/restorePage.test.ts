@@ -30,7 +30,7 @@ async function endpoint(method: string, path: string, body: object, as = 'admin'
 
 const restoreThrough = {
   endpoint: (collection: string, id: string, body: object, as: string) => endpoint('POST', `/puck/${collection}/${id}/restore`, body, as),
-  factory: async (collection: string, id: string, body: object, as: string) => {
+  factory: async (collection: string, id: string, body: object, as: string, hooks: object = {}) => {
     const { POST } = createPuckApiRoutesVersions({
       collection,
       payloadConfig: Promise.resolve(config),
@@ -39,6 +39,7 @@ const restoreThrough = {
           const { user } = await payload.auth({ headers: request.headers })
           return user ? { authenticated: true, user: user as never } : { authenticated: false }
         },
+        ...hooks,
       },
     })
     const request = new NextRequest('http://localhost/api/restore', { method: 'POST', headers: signedIn(as), body: JSON.stringify(body) })
@@ -127,6 +128,20 @@ beforeEach(() => {
   return () => vi.restoreAllMocks()
 })
 
+it('keeps a language that is published while a permission hook answers', async () => {
+  const id = await create('translated')
+  const [version] = await versions('translated', id)
+  await save('translated', id, { puckData: puckData('Second') })
+  const canPublish = async () => {
+    await save('translated', id, { puckData: puckData('Bonjour') }, { locale: 'fr' })
+    return { allowed: true }
+  }
+  const { body } = await restoreThrough.factory('translated', id, { versionId: version, locale: 'en' }, 'admin', { canPublish })
+  expect(body.doc).toMatchObject({ _status: 'draft', puckData: puckData('First') })
+  expect(await visitor('translated', id)).toEqual(['Second', 'Bonjour'])
+  expect(textOf(await read('translated', id, { draft: true, locale: 'fr' }))).toBe('Bonjour')
+})
+
 describe.each(['endpoint', 'factory'] as const)('restoring a version through the %s', (via) => {
   const restore = async (collection: string, id: string, versionId: string, { locale = 'en', as = 'admin' } = {}) => {
     const { status, body } = await restoreThrough[via](collection, id, { versionId, locale }, as)
@@ -213,6 +228,19 @@ describe.each(['endpoint', 'factory'] as const)('restoring a version through the
     })
   })
 
+  it('keeps a language that is published at the same moment', async () => {
+    for (let round = 0; round < 10; round++) {
+      const id = await create('translated')
+      const [version] = await versions('translated', id)
+      await save('translated', id, { puckData: puckData('Second') })
+      await Promise.all([
+        restore('translated', id, version),
+        save('translated', id, { puckData: puckData('Bonjour') }, { locale: 'fr' }),
+      ])
+      expect((await visitor('translated', id))[1]).toBe('Bonjour')
+    }
+  })
+
   describe('of the homepage', () => {
     it('keeps the homepage when the version is from before it became that', async () => {
       const id = await create('pages')
@@ -225,7 +253,8 @@ describe.each(['endpoint', 'factory'] as const)('restoring a version through the
       // so no write may unset it, not even for a moment
       const write = vi.spyOn(payload.db, 'updateOne')
       expect(await restore('pages', id, published)).toMatchObject({ _status: 'published', isHomepage: true, puckData: puckData('First') })
-      expect(write.mock.calls.map(([{ data }]) => (data as Doc).isHomepage)).toEqual([true])
+      // In a transaction, the write that locks the page comes first and leaves the setting out
+      expect(write.mock.calls.map(([{ data }]) => data as Doc).filter((data) => 'isHomepage' in data).map((data) => data.isHomepage)).toEqual([true])
       expect(await read('pages', id)).toMatchObject({ _status: 'published', isHomepage: true })
 
       // The draft must not take the homepage away when it is published

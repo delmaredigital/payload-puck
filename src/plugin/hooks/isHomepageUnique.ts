@@ -63,6 +63,25 @@ export interface IsHomepageUniqueHookOptions {
 }
 
 /**
+ * A site's own hooks can change other pages with the same `req`, and they inherit its
+ * `context`. So whatever the plugin sets there names the page it is about.
+ */
+interface PageFlag {
+  collection: string
+  id: string | number
+}
+
+/** What the plugin puts in the `context` of its own writes for the hook below. */
+export interface HomepageFlags {
+  /** `true` is for a site's own code: it skips the check for every page. */
+  skipIsHomepageHook?: true | (PageFlag & { isSwap?: boolean })
+  /** Restoring a version of this page: whether it is the homepage now. */
+  restoreWithHomepage?: PageFlag & { isHomepage: boolean }
+  /** This page takes over from `pages`, which are unset around this save. */
+  replacesHomepages?: PageFlag & { pages: (string | number)[] }
+}
+
+/**
  * Creates a beforeChange hook that ensures only one page can have isHomepage: true.
  *
  * When a user tries to set isHomepage to true on a page, this hook:
@@ -87,13 +106,25 @@ export function createIsHomepageUniqueHook(
   options: IsHomepageUniqueHookOptions = {}
 ): CollectionBeforeChangeHook {
   return async ({ data, originalDoc, req, collection, context, ...args }) => {
+    const flags = (context ?? {}) as HomepageFlags
+    const isFor = (flag: PageFlag | undefined) =>
+      flag !== undefined && flag.collection === collection.slug && originalDoc?.id !== undefined && String(flag.id) === String(originalDoc.id)
+
     // Restoring a version brings back the page's content, not its place on the site
-    if (typeof context?.restoreWithHomepage === 'boolean') {
-      return { ...data, isHomepage: context.restoreWithHomepage }
+    if (flags.restoreWithHomepage && isFor(flags.restoreWithHomepage)) {
+      return { ...data, isHomepage: flags.restoreWithHomepage.isHomepage }
     }
 
-    // Skip if explicitly bypassed (used during homepage swap)
-    if (context?.skipIsHomepageHook) {
+    // Skip if explicitly bypassed: by a site's own code for every page, or for this one
+    const skip = flags.skipIsHomepageHook
+    if (skip === true || (skip && isFor(skip))) {
+      return data
+    }
+
+    // A swap has not unset this page yet, and a site's hook changes something else in it
+    const replaces = flags.replacesHomepages
+    const beingReplaced = replaces?.collection === collection.slug && replaces.pages.some((id) => String(id) === String(originalDoc?.id))
+    if ((beingReplaced || (skip && skip.isSwap && skip.collection === collection.slug)) && originalDoc?.isHomepage === true) {
       return data
     }
 
@@ -123,8 +154,8 @@ export function createIsHomepageUniqueHook(
     // so a page that really is the only homepage passes it.
 
     const collectionSlug = options.collectionSlug || collection.slug
-    // Use locale from context (passed by endpoint handler) or fall back to req.locale
-    const locale = context?.locale || req.locale
+    // A nested save by a site's hook can be in another language, and inherits this context
+    const locale = req.locale || context?.locale
 
     // Query for existing homepage (excluding current document).
     //
@@ -135,7 +166,7 @@ export function createIsHomepageUniqueHook(
     // cannot see the first — a correctness bug, not a safeguard.
     //
     // `replacesHomepages` lists the pages that a swap unsets right after this save.
-    const replaced = Array.isArray(context?.replacesHomepages) ? context.replacesHomepages : []
+    const replaced = replaces && isFor(replaces) ? replaces.pages : []
     const existingHomepage = await req.payload.find({
       collection: collectionSlug,
       overrideAccess: true,
@@ -212,7 +243,7 @@ export async function unsetHomepageAs(
     collection: collectionSlug,
     id: pageId,
     // Skip hooks to avoid infinite loops
-    context: { skipIsHomepageHook: true },
+    context: { skipIsHomepageHook: { collection: collectionSlug, id: pageId } },
     ...(locale ? { locale: locale.toString() } : {}),
   }
 

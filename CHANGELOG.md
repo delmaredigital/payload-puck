@@ -26,25 +26,26 @@ Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing o
   You are affected if a hook of your route factories (`canView`, `canEdit`, `canPublish`, `canDelete`) refuses **specific** pages by comparing the id, and the collection's own access rules would allow the user. An access rule that compares the id is affected in the same way. You are not affected if you list the pages someone **may** use, or decide by role or by the page's fields. If you are affected, look through the version history of the pages you protect for changes you don't expect.
 
   Every route now looks up the real id first, and gives it to all hooks, rules, reads and writes. Where ids are numbers, any other way to write one answers 404.
-- **Access rules get a number where ids are numbers**, as they do from Payload's own API. The plugin's routes gave some of them text, so a rule such as `id !== 1` allowed page 1. If a rule of yours compares with text (`id !== '1'`), change it to `String(id) !== '1'`, which works everywhere. Hooks of the route factories still get text.
+- **Access rules get the id in the same type as from Payload's own API.** That is a number where the database numbers its documents, as Postgres and SQLite do by default. The plugin's routes gave some rules text there, so a rule such as `id !== 1` allowed page 1. It is text with UUIDs or MongoDB, also in a collection whose own `id` field is a number, and in a collection whose own `id` field is text. If a rule of yours compares the id, `String(id) !== '1'` works everywhere. Hooks of the route factories always get text.
 
 ### Fixed
 
 Restoring a version, in sites with more than one language:
 
-- **Restoring a version no longer removes a translation from the site.** Payload writes a version back in every language. If the French text was added after that version, restoring it from the editor's History emptied the French page, or took it offline where each language has its own status (`localizeStatus`). Now such a version comes back as a draft and the live page stays as it is. In the draft, the other languages keep the text they have now, so publishing it removes nothing either. The language you are editing shows the version exactly as it was. A version that would remove nothing still goes live at once.
+- **Restoring a version no longer removes a translation from the site.** Payload writes a version back in every language. If the French text was added after that version, restoring it from the editor's History emptied the French page, or took it offline where each language has its own status (`localizeStatus`). Now such a version comes back as a draft and the live page stays as it is. In the draft, the other languages keep the text they have now, so publishing it removes nothing either. The language you are editing shows the version exactly as it was. A version that would remove nothing still goes live at once. A translation published at the same moment as the restore is kept too. Without database transactions, which SQLite and a single MongoDB server don't use by default, there is still a very short moment in which it can be lost.
 
   If you restored a version from the editor on a site with several languages, open the page in the other languages. A text that is missing is still in version history. This includes text fields in groups and tabs, but not text inside array or blocks fields.
 
 Restoring a version, in every site:
 
 - **The homepage stays the homepage.** Restoring a version from before a page became the homepage left the site without one. Restoring a version from the time a page was the homepage failed if another page had taken over. A restore now leaves that setting alone. If you restored a version of your homepage, check that a page is still marked as homepage.
+- **A hook of your site can save other pages without changing the homepage.** If an `afterChange` hook saved another page with the same `req` during a homepage swap, the check for a second homepage was skipped for that page too.
 - **A version without a status comes back as a draft.** Versions saved before the collection had drafts have none, and restoring one took the page offline.
 
 In sites with their own routes from `createPuckApiRoutesWithId`:
 
 - **A change without a status no longer takes the page offline.** If a published page had a newer draft, a request such as `{ title: 'New' }` put that draft over the live page and took it offline. The change is now saved in the draft, the live page stays, and the answer says `_status: 'draft'`. Without a newer draft the change goes live, as before.
-- **`status: 'draft'` takes one language offline where each has its own status.** It covers the language in `?locale=`, or the default language. Since 0.14.1 it took down every language. To take the whole page offline, send `unpublish: true`. In a collection with one status per page nothing changes: `status: 'draft'` takes the page offline.
+- **`status: 'draft'` takes one language offline where each has its own status.** It covers the language in `?locale=`, or the default language, and so does `_status: 'draft'`. Since 0.14.1 it took down every language. To take the whole page offline, send `unpublish: true`. In a collection with one status per page nothing changes: `status: 'draft'` takes the page offline.
 
   If you use either request, check that the pages it changed are still online.
 
