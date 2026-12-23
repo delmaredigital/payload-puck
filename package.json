@@ -129,6 +129,7 @@
     "typecheck:examples": "pnpm generate-version && tsc -p tsconfig.examples.json",
     "test": "pnpm generate-version && vitest run",
     "test:payload-4": "pnpm generate-version && PAYLOAD_MAJOR=4 PAYLOAD_DISABLE_DEPENDENCY_CHECKER=true vitest run",
+    "test:postgres": "sh scripts/test-postgres.sh",
     "test:watch": "pnpm generate-version && vitest",
     "test:coverage": "pnpm generate-version && vitest run --coverage",
     "clean": "rm -rf dist",
@@ -183,6 +184,7 @@
     "lucide-react": "^1.89.0"
   },
   "devDependencies": {
+    "@payloadcms/db-postgres": "^3.95.0",
     "@payloadcms/db-sqlite": "^3.95.0",
     "@payloadcms/next": "^3.95.0",
     "@payloadcms/ui": "^3.95.0",

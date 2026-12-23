@@ -3,7 +3,7 @@
  * editor's draft saves send `_status: 'draft'` too, and must leave it public.
  */
 
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { NextRequest } from 'next/server'
 import { buildConfig, getPayload, handleEndpoints, type Payload, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,7 +54,7 @@ beforeAll(async () => {
     secret: 'unpublish-test-secret',
     telemetry: false,
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({ client: { url: ':memory:' } }),
+    db: await testDatabase(),
     collections: [
       { slug: 'users', auth: true, fields: [] },
       { slug: 'media', fields: [{ name: 'alt', type: 'text' }] },

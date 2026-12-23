@@ -151,7 +151,9 @@ describe('order', () => {
   })
 
   it('applies an order of the source, over several fields', async () => {
-    expect(titles(await resolve({ preset: 'all', order: 'venueFirst' }))).toEqual(['Hamlet', 'Tempest', 'Published Title'])
+    // Only Hamlet has a venue. In descending order SQLite puts empty values last, Postgres first.
+    expect(titles(await resolve({ preset: 'all', order: 'venueFirst' }))).toEqual(
+      process.env.POSTGRES_URL ? ['Tempest', 'Published Title', 'Macbeth'] : ['Hamlet', 'Tempest', 'Published Title'])
   })
 })
 
@@ -401,13 +403,13 @@ describe('fields endpoint', () => {
 describe('start-up', () => {
   const start = (fields: Record<string, true>, presets?: Record<string, unknown>, orders?: Record<string, unknown>, sort?: string) =>
     import('payload').then(async ({ buildConfig, getPayload }) => {
-      const { sqliteAdapter } = await import('@payloadcms/db-sqlite')
+      const { testDatabase } = await import('../database.js')
       const { createCollectionDataPlugin } = await import('../../src/collection-data/index.js')
       const config = buildConfig({
         secret: 'x',
         telemetry: false,
         typescript: { autoGenerate: false },
-        db: sqliteAdapter({ client: { url: ':memory:' } }),
+        db: await testDatabase(),
         collections: [
           {
             slug: 'things',

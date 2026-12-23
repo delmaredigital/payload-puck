@@ -3,7 +3,7 @@
  * localized fields. Unpublish is about the page, so it covers every language.
  */
 
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { NextRequest } from 'next/server'
 import { buildConfig, getPayload, handleEndpoints, type Payload, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -42,7 +42,7 @@ beforeAll(async () => {
     telemetry: false,
     typescript: { autoGenerate: false },
     localization: { locales: ['en', 'es'], defaultLocale: 'en' },
-    db: sqliteAdapter({ client: { url: ':memory:' } }),
+    db: await testDatabase(),
     collections: [
       { slug: 'users', auth: true, fields: [] },
       { slug: 'media', fields: [{ name: 'alt', type: 'text' }] },

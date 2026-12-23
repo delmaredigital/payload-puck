@@ -1,7 +1,7 @@
 /** Array fields and per-field date formats, against a real Payload. */
 
 import type { Data } from '@puckeditor/core'
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { buildConfig, getPayload, type Payload } from 'payload'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -40,7 +40,7 @@ async function boot(definition: CollectionSources, timeZone = 'America/New_York'
     telemetry: false,
     localization: { locales: ['en', 'de'], defaultLocale: 'en' },
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({ client: { url: ':memory:' } }),
+    db: await testDatabase(),
     collections: [
       { slug: 'users', auth: true, fields: [] },
       {

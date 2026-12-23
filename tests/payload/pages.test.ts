@@ -10,7 +10,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { NextRequest } from 'next/server'
 import { buildConfig, getPayload, handleEndpoints, type Access, type Payload, type PayloadRequest, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +58,7 @@ beforeAll(async () => {
     secret: 'pages-test-secret',
     telemetry: false,
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({ client: { url: ':memory:' } }),
+    db: await testDatabase(),
     collections: [
       { slug: 'users', auth: true, fields: [{ name: 'role', type: 'text', saveToJWT: true }] },
       { slug: 'media', upload: { staticDir: mkdtempSync(join(tmpdir(), 'pages-media-')) }, fields: [{ name: 'alt', type: 'text' }] },
@@ -93,6 +93,7 @@ beforeEach(() => {
 
 describe('the editor endpoints', () => {
   it('create, save a draft, publish, unpublish and delete a page', async () => {
+    expect(payload.db.name).toBe(process.env.POSTGRES_URL ? 'postgres' : 'sqlite')
     const id = await newPage({ title: 'About', slug: 'about', puckData: puckData('First') })
     const first = await live(id)
     expect(first).toMatchObject({ _status: 'draft', editorVersion: 'puck' })

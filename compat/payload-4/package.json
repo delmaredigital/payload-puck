@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@payloadcms/db-postgres": "4.0.0-beta.15",
     "@payloadcms/db-sqlite": "4.0.0-beta.15",
     "@payloadcms/next": "4.0.0-beta.15",
     "@payloadcms/ui": "4.0.0-beta.15",

@@ -6,7 +6,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { buildConfig, getPayload, type Payload, type Endpoint, type PayloadRequest } from 'payload'
 import { defineCollectionSources, createCollectionDataPlugin, type CollectionDataPluginOptions } from '../../src/collection-data/index.js'
 import type { RequestUser } from '../../src/collection-data/sources.js'
@@ -25,7 +25,7 @@ export const sources = defineCollectionSources({
     sort: 'startsAt',
     maxRecords: 3,
     orders: {
-      // Several fields; nulls sort last in descending order, so Hamlet (the only venue) comes first.
+      // Several fields. Only Hamlet has a venue.
       venueFirst: { label: 'Venue, then title Z–A', sort: ['-venue', '-title'] },
     },
     presets: {
@@ -68,7 +68,7 @@ export async function createFixture(options?: CollectionDataPluginOptions): Prom
     // Payload would otherwise start a `generate:types` process on every boot, which
     // cannot find this in-memory config and never exits.
     typescript: { autoGenerate: false },
-    db: sqliteAdapter({ client: { url: ':memory:' } }),
+    db: await testDatabase(),
     collections: [
       { slug: 'users', auth: true, fields: [] },
       {

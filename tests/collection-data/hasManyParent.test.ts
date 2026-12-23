@@ -7,7 +7,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Data } from '@puckeditor/core'
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { buildConfig, getPayload, type Endpoint, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { extendConfig, baseConfig } from '../../src/config/index.js'
@@ -43,7 +43,7 @@ beforeAll(async () => {
     key: 'hasmany-parent',
     config: buildConfig({
       secret: 'hasmany', telemetry: false, typescript: { autoGenerate: false },
-      db: sqliteAdapter({ client: { url: ':memory:' } }),
+      db: await testDatabase(),
       collections: [
         { slug: 'users', auth: true, fields: [] },
         { slug: 'media', upload: { staticDir: mkdtempSync(join(tmpdir(), 'hasmany-')) }, fields: [] },

@@ -5,7 +5,7 @@
  */
 
 import type { Data } from '@puckeditor/core'
-import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { testDatabase } from '../database.js'
 import { buildConfig, getPayload, type Payload } from 'payload'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -154,7 +154,7 @@ beforeAll(async () => {
       secret: 'collection-rich-text-secret',
       telemetry: false,
       typescript: { autoGenerate: false },
-      db: sqliteAdapter({ client: { url: ':memory:' } }),
+      db: await testDatabase(),
       collections: [
         { slug: 'users', auth: true, fields: [] },
         {
