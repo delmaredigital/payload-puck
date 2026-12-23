@@ -17,7 +17,8 @@ export function localRequest(
   options: { req?: unknown; user?: unknown; locale?: string; context?: Record<string, unknown> }
 ): Promise<PayloadRequest> {
   const available = payloadExports as unknown as Record<string, CreateRequest | undefined>
-  const create = NAMES.map((name) => available[name]).find(Boolean)
+  const name = NAMES.find((name) => name in available)
+  const create = name && available[name]
   if (!create) throw new Error('[payload-puck] This version of Payload is not supported: it cannot create a request.')
   return create({ ...options, payload }, payload)
 }

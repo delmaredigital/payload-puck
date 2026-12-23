@@ -225,7 +225,7 @@ export function createPuckApiRoutesVersions(
       // may not publish gets the version back as a draft.
       const asDraft =
         collectionHasDrafts(payload.collections?.[collection]?.config) &&
-        !(await mayChangeLivePage({ auth, user: authResult.user, payload, access, collection, id, locale })).allowed
+        !(await mayChangeLivePage({ auth, user: authResult.user, payload, access, collection, id, locale, canEditAsked: true })).allowed
 
       // Restore the version. Payload evaluates `update` access on the parent
       // document, so restoring is gated by the same rules as editing it.
