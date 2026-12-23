@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Restoring a draft version no longer takes the page offline.** Restoring one from the editor's History wrote it over the live page as a draft, so a published page disappeared from the site. It now comes back as a draft, and the live page stays until you publish, as in Payload's own version view. Restoring a published version still puts it live, for people who may publish. This covers the built-in endpoint and `createPuckApiRoutesVersions`. The status badge and the Unpublish button now follow the restore. Pages that went offline this way stay offline until someone publishes them. (Thanks to @0xGondarxyz.)
 - **Saving from Preview keeps the language you are editing.** Following a link in the editor's Preview and choosing **Save & Navigate** saved the page without its language. Where `puckData` is localized, the text went into the default language's draft and replaced it. Preview now sends the same request as the Save button, and the save event names the language. Text already saved into the wrong language is not repaired; the earlier draft is still in version history. (Thanks to @0xGondarxyz.)
 
 ## [0.14.1] - 2026-12-23
@@ -33,9 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No Unpublish where it cannot work.** In a collection without drafts every page is public. The editor no longer offers Unpublish there, and a request with `unpublish: true` gets a 400 instead of a false success.
 - **A page that goes offline never becomes the homepage.** A request that unpublished a page and also made it the homepage left the site without a homepage visitors could open, or with two pages marked as one.
 - **Every collection hook you pass is used.** `beforeOperation`, and a few others such as `afterError`, were ignored in `collectionOverrides.hooks`.
-
-### Fixed
-
 
 ## [0.14.0] - 2026-12-21
 

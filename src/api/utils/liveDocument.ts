@@ -120,6 +120,10 @@ export async function mayUpdate(
   }
 }
 
+/** Whether a version is a draft, in the language it was read in where each has its own status. */
+export const isDraftVersion = (version: { version?: unknown }): boolean =>
+  (version.version as { _status?: unknown } | undefined)?._status === 'draft'
+
 /**
  * Restore a version as the newest draft, under the caller's access. The live document
  * stays as it is. This calls Payload's operation itself, because `payload.restoreVersion`

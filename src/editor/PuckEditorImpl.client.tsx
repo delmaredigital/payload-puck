@@ -912,12 +912,14 @@ export function PuckEditorImpl({
   // restore performs fires an onChange that diffs against the pre-restore
   // baseline and immediately re-flags the (already saved) document as dirty.
   const handleRestoreSuccess = useCallback(
-    (restoredData?: Data) => {
+    (restoredData?: Data, status?: 'draft' | 'published') => {
       if (restoredData) {
         const typedData = restoredData as PuckDataWithMeta
         savedDataRef.current = typedData
         latestDataRef.current = typedData
       }
+      if (status) setDocumentStatus(status)
+      if (status === 'published') setWasPublished(true)
       markClean()
     },
     [markClean]
