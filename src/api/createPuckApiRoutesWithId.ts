@@ -153,6 +153,7 @@ export function createPuckApiRoutesWithId(
    * - title?: string - Override title (also synced from root.props)
    * - slug?: string - Override slug (also synced from root.props)
    * - status?: 'draft' | 'published' - Publishing status
+   * - unpublish?: boolean - Take the live page offline
    *
    * Root props from puckData are automatically synced to Payload fields
    * based on the configured mappings.
@@ -195,9 +196,13 @@ export function createPuckApiRoutesWithId(
 
       // Parse request body
       const body = (await request.json()) as UpdatePageBody
-      const { puckData, title, slug, status: statusField, _status, draft, isHomepage, swapHomepage, folder, pageSegment } = body
+      const { puckData, title, slug, status: statusField, _status, unpublish, draft: draftField, isHomepage, swapHomepage, folder, pageSegment } = body
       // Accept both `status` and `_status` (editor sends `_status` per Payload convention)
-      const status = statusField || _status
+      const requestedStatus = statusField || _status
+      // Unpublishing writes the live document, so it is never a draft save
+      const unpublishing = unpublish === true && requestedStatus !== 'published'
+      const status = unpublishing ? 'draft' : requestedStatus
+      const draft = unpublishing ? false : draftField
 
       // Check publish permission only if explicitly publishing
       if (status === 'published') {

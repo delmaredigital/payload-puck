@@ -158,6 +158,30 @@ describe('save-completed signal', () => {
     expect(events[0].result).toStrictEqual({ operation: 'unpublish', ok: true, id: '42', collection: undefined, apiEndpoint: '/api/puck/pages', status: 'draft' })
   })
 
+  it('asks the server to take the page offline, which a draft save never does', async () => {
+    vi.stubGlobal('confirm', () => true)
+    respond = () => new Response(JSON.stringify({ doc: {}, published: false, unpublished: true }), { status: 200 })
+    await mount({ initialStatus: 'published' })
+    await click('Unpublish')
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(writes()[0].body).toEqual({ _status: 'draft', unpublish: true })
+    expect(container.textContent).not.toContain('Unpublished Changes')
+
+    await save()
+    await vi.waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1].body).not.toHaveProperty('unpublish')
+  })
+
+  it('reports a failure when a server from before the update only saved a draft', async () => {
+    vi.stubGlobal('confirm', () => true)
+    respond = () => new Response(JSON.stringify({ doc: { _status: 'draft' }, published: false }), { status: 200 })
+    await mount({ initialStatus: 'published' })
+    await click('Unpublish')
+    await vi.waitFor(() => expect(events).toHaveLength(1))
+    expect(events[0].result).toMatchObject({ operation: 'unpublish', ok: false, status: 'published' })
+    expect(button('Unpublish')).toBeDefined()
+  })
+
   it('reports nothing when the user declines a homepage swap', async () => {
     vi.stubGlobal('confirm', vi.fn(() => false))
     respond = () => new Response(JSON.stringify({ data: { existingHomepage: { id: '1', title: 'Old', slug: 'old' } } }), { status: 409 })
