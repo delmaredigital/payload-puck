@@ -175,6 +175,7 @@ export async function writeLiveDocument({ payload, collection, id, change, local
 
   let data: Record<string, unknown> = {}
   let previousDoc
+  let refusedAt: unknown
   for (let attempt = 1; ; attempt++) {
     previousDoc = await read()
     // Write the whole document back, as Payload does: given only a localized field, the
@@ -184,7 +185,9 @@ export async function writeLiveDocument({ payload, collection, id, change, local
     })
     if (!stored) throw new APIError('This page no longer exists.', 404, undefined, true)
     data = change(stored)
-    const unchanged = stored.updatedAt ? [{ updatedAt: { equals: stored.updatedAt } }] : []
+    // SQLite keeps an imported date as it was given, and a query for it never matches
+    // `2026-01-01T00:00:00Z`. If the date is still the same, nobody changed the page.
+    const unchanged = stored.updatedAt && stored.updatedAt !== refusedAt ? [{ updatedAt: { equals: stored.updatedAt } }] : []
     const written = await payload.db.updateOne({
       collection: collection as CollectionSlug,
       where: { and: [{ id: { equals: id } }, ...unchanged] },
@@ -192,6 +195,7 @@ export async function writeLiveDocument({ payload, collection, id, change, local
       req,
     })
     if (written) break
+    refusedAt = stored.updatedAt
     if (attempt === 5) throw new APIError('This page is being changed by someone else. Try again.', 409, undefined, true)
   }
   let doc = await read()
