@@ -23,17 +23,20 @@ export async function documentId(payload: Payload, collection: string, requested
 }
 
 /**
- * The id in the type the collection's ids have, or null if it is not written the way
- * such an id is. Payload's own API passes numbers on as numbers, so access rules expect them.
+ * The id in the type that Payload's REST API gives access rules, or null if it is not
+ * written the way such an id is. That type follows the database: it is a number only
+ * where the database's own ids are numbers. With UUIDs or ObjectIDs a rule gets text,
+ * also in a collection whose own `id` field is a number.
  */
 export function typedId(payload: Payload, collection: string, id: string): string | number | null {
   const customType = payload.collections?.[collection as CollectionSlug]?.customIDType
-  if ((customType ?? payload.db?.defaultIDType) !== 'number') return id
+  const defaultType = payload.db?.defaultIDType
+  if ((customType ?? defaultType) !== 'number') return id
   const number = canonicalNumber(id)
   // An id field of the site's own can hold fractions. The database's ids are whole.
   if (number === null || (!customType && !Number.isInteger(number))) return null
-  // Payload takes the number 0 for no id at all
-  return number || id
+  // The Local API takes the number 0 for no id at all
+  return defaultType === 'number' ? number || id : id
 }
 
 /** The number, if this is the one way JavaScript writes it. An id can be negative. */

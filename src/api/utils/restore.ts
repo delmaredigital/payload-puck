@@ -4,8 +4,8 @@ import type { CollectionSlug, FlattenedField, Payload, PayloadRequest } from 'pa
 import { restoreVersionOperation } from 'payload'
 import { canonicalNumber } from '../../utils/documentId.js'
 import { localRequest } from '../../utils/localRequest.js'
-import { collectionHasDrafts } from '../../plugin/hooks/isHomepageUnique.js'
-import { languageOf, newestVersion, publishedLanguages, writeLiveDocument, writeNewestVersion, type Transaction, type TransactionAccess } from './liveDocument.js'
+import { collectionHasDrafts, type HomepageFlags } from '../../plugin/hooks/isHomepageUnique.js'
+import { languageOf, lockDocument, newestVersion, publishedLanguages, writeLiveDocument, writeNewestVersion, type Transaction, type TransactionAccess } from './liveDocument.js'
 
 type Doc = Record<string, unknown>
 
@@ -106,31 +106,44 @@ export async function restorePage({ payload, access, transaction, collection, id
     const { req, user } = access() as { user?: unknown; req?: unknown }
     return localRequest(payload, { req, user, locale, context })
   }
-  // Read as stored, because it decides what is written. The caller gets none of it.
-  const req = await request(access)
   const stored = (req: PayloadRequest) =>
     payload.db.findOne<Doc & { id: string }>({ collection: slug, where: { id: { equals: id } }, locale: 'all', req })
-  const live = await stored(req)
-  const { docs: [found] } = await payload.db.findVersions<Doc>({ collection: slug, where: { id: { equals: versionId } }, limit: 1, pagination: false, locale: 'all', req })
-  if (!live || !found) return null
-  const version = found.version as Doc
-  const current = (await newestVersion(payload, { collection, id, req }))?.version ?? live
+  // Read as stored, because it decides what is written. The caller gets none of it.
+  const readPages = async (req: PayloadRequest) => {
+    const live = await stored(req)
+    const { docs: [found] } = await payload.db.findVersions<Doc>({ collection: slug, where: { id: { equals: versionId } }, limit: 1, pagination: false, locale: 'all', req })
+    if (!live || !found) return null
+    const version = found.version as Doc
+    const losesText =
+      withOtherLanguages(fields, version, live, language) !== version ||
+      (language !== undefined && languagesWithText(fields, live).includes(language) && !languagesWithText(fields, version).includes(language))
+    return { live, current: (await newestVersion(payload, { collection, id, req }))?.version ?? live, takesAway: losesText || !isPublishedVersion(version, live, language) }
+  }
 
-  const losesText =
-    withOtherLanguages(fields, version, live, language) !== version ||
-    (language !== undefined && languagesWithText(fields, live).includes(language) && !languagesWithText(fields, version).includes(language))
+  const before = await readPages(await request(access))
+  if (!before) return null
   const hasDrafts = collectionHasDrafts(config)
-  const asDraft = hasDrafts && (!isPublishedVersion(version, live, language) || losesText || !(await mayGoLive()))
-
+  const allowedLive = !hasDrafts || (!before.takesAway && (await mayGoLive()))
   const hasHomepage = config.flattenedFields.some((field) => field.name === 'isHomepage')
-  // A site can make the field localized, with a homepage per language
-  const homepage = isRecord(live.isHomepage) ? live.isHomepage : live.isHomepage === true
-  // The plugin's hook applies this in the restore itself. What it cannot do, because the
-  // field is localized or the collection does not have the hook, is corrected afterwards.
-  const context = { skipIsHomepageHook: true, ...(hasHomepage && typeof homepage === 'boolean' && { restoreWithHomepage: homepage }) }
 
   return transaction(async (access) => {
-    const req = await request(access, context)
+    // Someone can publish a language while the permission hooks answer. So look again, and
+    // keep others from changing the page in between, where the database has transactions.
+    const reading = await request(access)
+    await lockDocument(payload, { collection, id, req: reading })
+    const now = await readPages(reading)
+    if (!now) return null
+    const { live, current } = now
+    const asDraft = hasDrafts && (!allowedLive || now.takesAway)
+
+    // A site can make the field localized, with a homepage per language
+    const homepage = isRecord(live.isHomepage) ? live.isHomepage : live.isHomepage === true
+    // The plugin's hook applies this in the restore itself. What it cannot do, because the
+    // field is localized or the collection does not have the hook, is corrected afterwards.
+    const req = await request(access, {
+      skipIsHomepageHook: { collection, id },
+      ...(hasHomepage && typeof homepage === 'boolean' && { restoreWithHomepage: { collection, id, isHomepage: homepage } }),
+    } satisfies HomepageFlags)
     // Payload's operation itself, because `payload.restoreVersion` ignores `draft` on
     // Payload 3 and would write the live document.
     const restored = await restoreVersionOperation({

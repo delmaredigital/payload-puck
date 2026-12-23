@@ -7,7 +7,7 @@
 
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import { NextRequest } from 'next/server'
-import { buildConfig, createLocalReq, getPayload, type Config, type Payload, type PayloadHandler, type SanitizedConfig } from 'payload'
+import { buildConfig, createLocalReq, getPayload, handleEndpoints, type Config, type Payload, type PayloadHandler, type SanitizedConfig } from 'payload'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPromptApiRoutesWithId } from '../../src/ai/plugins/promptApiRoutes.js'
 import { createPuckApiRoutesVersions, createPuckApiRoutesWithId } from '../../src/api/index.js'
@@ -36,6 +36,7 @@ const capitals = (id: Id) => String(id).toUpperCase()
 const kinds: { name: string; idType?: 'uuid'; field?: 'text' | 'number'; ids?: [Id, Id]; spellings: (id: Id) => string[] }[] = [
   { name: 'numbers', spellings: (id) => [`0${id}`, ` ${id}`, `${id} `, `${id}.0`, `${id}e0`, `+${id}`, `0x${Number(id).toString(16)}`, `${id}\n`] },
   { name: 'numbers of its own', field: 'number', ids: [-5, 12], spellings: (id) => [`${id}.0`, ` ${id}`, `${id}e0`, `-05`] },
+  { name: 'numbers of its own, among UUIDs', idType: 'uuid', field: 'number', ids: [-5, 12], spellings: (id) => [`${id}.0`, ` ${id}`, `${id}e0`, `-05`] },
   { name: 'UUIDs', idType: 'uuid', spellings: (id) => [capitals(id), ` ${id}`, `${id} `, `{${id}}`, String(id).replaceAll('-', '')] },
   { name: 'text of its own', field: 'text', ids: ['about', 'other'], spellings: (id) => [capitals(id), ` ${id}`, `${id} `, 'About'] },
 ]
@@ -59,6 +60,8 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
   let page: Doc
   let other: Doc
   let version: Id
+  /** The page's id as a rule gets it from Payload's own REST API. */
+  let ruleId: Id
 
   const create = (title: string, id?: Id) =>
     payload.create({ collection: 'pages', overrideAccess: true, data: { ...(id !== undefined && { id }), title, _status: 'published' } as never }) as unknown as Promise<Doc>
@@ -66,6 +69,15 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
     payload.findByID({ collection: 'pages', id, overrideAccess: true, disableErrors: true }) as unknown as Promise<Doc | null>
   const versions = async (id: Id) =>
     (await payload.findVersions({ collection: 'pages', overrideAccess: true, where: { parent: { equals: id } }, sort: 'createdAt' })).docs as unknown as Doc[]
+
+  /** The ids that rules are asked about for one request to Payload's own REST API. */
+  const askedByRest = async (method: string, path: string, body?: object) => {
+    asked.rules = []
+    const request = new Request(`http://localhost/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })
+    const response = await handleEndpoints({ config, request, payloadInstanceCacheKey: name })
+    expect(response.status, `${method} ${path}`).toBe(200)
+    return [...new Set(asked.rules)]
+  }
 
   beforeAll(async () => {
     const access = { create: () => true, read: rule, update: rule, delete: rule, readVersions: () => true }
@@ -98,6 +110,7 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
     page = await create('Live', ids?.[0])
     other = await create('Other', ids?.[1])
     version = (await versions(page.id))[0].id
+    ruleId = (await askedByRest('GET', `/pages/${page.id}`))[0] as Id
     asked.hooks = []
     asked.rules = []
   })
@@ -147,7 +160,8 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
   it('covers every route', () => expect(Object.keys(routes())).toEqual(names))
 
   it.each(names)('%s refuses the page under every spelling of its id', async (route) => {
-    refused = page.id
+    // Payload's restore takes the id from the version, where a number stays one among UUIDs
+    refused = route === 'endpoint restore' ? page.id : ruleId
     const before = [await live(page.id), (await versions(page.id)).length]
     asked.hooks = []
     asked.rules = []
@@ -163,16 +177,34 @@ describe.each(kinds)('a collection whose ids are $name', ({ name, idType, field,
       expect(answers, `${JSON.stringify(spelling)}: ${response.status}`).toContain(response.status)
     }
     expect([await live(page.id), (await versions(page.id)).length]).toEqual(before)
-    // Numbers get one spelling only. Hooks get a string, access rules what Payload's own API gives them.
+    // Numbers get one spelling only. Hooks get a string.
     if (typeof page.id === 'number') {
       expect(new Set(asked.hooks)).toEqual(new Set(route.startsWith('factory') ? [String(page.id)] : []))
-      expect(asked.rules.every((id) => id === page.id)).toBe(true)
+      expect(asked.rules.every((id) => id === ruleId || (route.endsWith('restore') && id === page.id))).toBe(true)
+    }
+  })
+
+  it.each([['GET', 'GET'], ['PATCH', 'PATCH, publishing'], ['DELETE', 'DELETE'], ['restore', 'restore']])('asks the rules about the same id as Payload does (%s)', async (method, route) => {
+    const target = String(page.id)
+    const rest = method === 'restore'
+      ? await askedByRest('POST', `/pages/versions/${version}`)
+      : await askedByRest(method, `/pages/${target}`, method === 'PATCH' ? { title: 'Rest', _status: 'published' } : undefined)
+    expect(rest).toHaveLength(1)
+    for (const via of ['factory', 'endpoint'] as const) {
+      if (method === 'DELETE') {
+        if (ids) { if (!(await live(page.id))) await create('Again', page.id) } else page = await create('Again')
+      }
+      asked.rules = []
+      expect((await routes()[`${via} ${route}` as 'factory GET'](String(page.id))).status).toBe(200)
+      // Before it restores, the plugin also reads the page and asks who may publish it
+      const wanted = method === 'DELETE' && !ids ? [typeof rest[0] === 'number' ? page.id : String(page.id)] : method === 'restore' ? [...new Set([...rest, ruleId])] : rest
+      expect(new Set(asked.rules), via).toEqual(new Set(wanted))
     }
   })
 
   it.each(names)('%s works with the id itself', async (route) => {
     const [target, second] = route.endsWith('restore') ? [page, other] : [other, page]
-    refused = second.id
+    refused = typeof ruleId === 'number' ? second.id : String(second.id)
     const response = await routes()[route](String(target.id))
     expect(response.status).toBe(200)
     if (route.startsWith('factory')) expect(new Set(asked.hooks)).toEqual(new Set([String(target.id)]))
