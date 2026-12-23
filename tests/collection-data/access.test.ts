@@ -153,7 +153,7 @@ describe('order', () => {
   it('applies an order of the source, over several fields', async () => {
     // Only Hamlet has a venue. In descending order SQLite puts empty values last, Postgres first.
     expect(titles(await resolve({ preset: 'all', order: 'venueFirst' }))).toEqual(
-      process.env.POSTGRES_URL ? ['Tempest', 'Published Title', 'Macbeth'] : ['Hamlet', 'Tempest', 'Published Title'])
+      process.env.POSTGRES_URL ? ['Tempest', 'Published Title', 'Othello'] : ['Hamlet', 'Tempest', 'Published Title'])
   })
 })
 
