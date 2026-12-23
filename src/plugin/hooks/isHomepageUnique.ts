@@ -6,7 +6,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
-import { mayBePublished, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
+import { mayBePublished, publishedLanguages, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
  * Information about an existing homepage page
@@ -85,7 +85,7 @@ export interface IsHomepageUniqueHookOptions {
 export function createIsHomepageUniqueHook(
   options: IsHomepageUniqueHookOptions = {}
 ): CollectionBeforeChangeHook {
-  return async ({ data, originalDoc, req, collection, context }) => {
+  return async ({ data, originalDoc, req, collection, context, ...args }) => {
     // Skip if explicitly bypassed (used during homepage swap)
     if (context?.skipIsHomepageHook) {
       return data
@@ -98,7 +98,11 @@ export function createIsHomepageUniqueHook(
     // runs. Match exactly that: a save with no `_status` on a drafts-enabled
     // collection is a *live* write (Local API or REST without `draft: true`),
     // and must still be checked.
-    if (collectionHasDrafts(collection) && data?._status === 'draft') {
+    //
+    // Payload 4 restores a version with a status per language and shows this hook only
+    // that of the default one. If it writes the live page (`draft: false`), check it.
+    const restoresLive = context?.isRestoringVersion === true && (args as { draft?: boolean }).draft === false
+    if (collectionHasDrafts(collection) && data?._status === 'draft' && !restoresLive) {
       return data
     }
 
@@ -230,12 +234,6 @@ export async function unsetHomepageAs(
   await payload.update({ ...target, ...access(), data: { isHomepage: false } })
 }
 
-/** The languages in which a page is public, if its status is kept per language (Payload 4). */
-function publicLanguages(page: Record<string, unknown> | null): string[] {
-  const status = page?._status
-  return status && typeof status === 'object' ? Object.keys(status).filter((code) => (status as Record<string, unknown>)[code] === 'published') : []
-}
-
 /**
  * Refuse a homepage swap that would leave a language without a homepage: `isHomepage`
  * is one flag for all languages, but Payload 4 publishes each language by itself.
@@ -254,9 +252,9 @@ export async function requireHomepageLanguages(
   const { localization } = payload.config
   if (!localization) return
   const read = (id: string) => readAllLanguages(payload, access, { collection, id, draft: false, disableErrors: true })
-  const covered = [...publicLanguages(await read(homepageId)), publishing]
+  const covered = [...publishedLanguages(await read(homepageId)), publishing]
   for (const id of previousIds) {
-    const missing = publicLanguages(await read(id)).filter((code) => !covered.includes(code))
+    const missing = publishedLanguages(await read(id)).filter((code) => !covered.includes(code))
     if (!missing.length) continue
     const names = missing.map((code) => {
       const label = localization.locales.find((locale) => locale.code === code)?.label

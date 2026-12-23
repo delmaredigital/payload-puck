@@ -14,7 +14,7 @@ import { collectionHasDrafts, requireLanguagesOfOtherHomepages, unsetOtherHomepa
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
-import { mayBePublished, mayPublish, readAllLanguages, restoreAsDraft, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
+import { isDraftVersion, mayBePublished, mayPublish, readAllLanguages, readVersion, restoreAsDraft, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
 import { keepHomepage, takeOffline } from '../api/utils/unpublish.js'
 import type { RootPropsMapping } from '../api/types.js'
 
@@ -400,7 +400,8 @@ export function createVersionsHandler(options: PuckEndpointOptions): PayloadHand
 
 /**
  * POST /api/puck/:collection/:id/restore
- * Restore a specific version, as a draft for users who may not publish
+ * Restore a specific version. A draft version comes back as a draft, and so does
+ * every version for users who may not publish.
  */
 export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandler {
   const { collections } = options
@@ -429,21 +430,18 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
       }
 
       // The checks below are about the page in the URL, so the version must be its own
-      const version = await req.payload.findVersionByID({
-        collection: collection as CollectionSlug,
-        req,
-        overrideAccess: false,
-        id: versionId,
-        depth: 0,
-      })
-      if (String(version.parent) !== id) {
+      const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess
+      const { parent, version } = await readVersion(req.payload, access, { collection, id: versionId })
+      if (String(parent) !== id) {
         return Response.json({ error: 'This page has no such version' }, { status: 404 })
       }
 
-      // Restoring writes the live page, with the status the version had. Someone who
-      // may not publish gets the version back as a draft.
+      // Restoring writes the live page, with the status the version had. A draft would
+      // take the page offline, so it comes back as a draft, and so does every version
+      // for someone who may not publish.
       const asDraft =
-        collectionHasDrafts(req.payload.collections?.[collection]?.config) && !(await mayPublish(req, collection, id))
+        collectionHasDrafts(req.payload.collections?.[collection]?.config) &&
+        ((await isDraftVersion(req.payload, access, { version, collection, id, locale })) || !(await mayPublish(req, collection, id)))
 
       const doc = asDraft
         ? await restoreAsDraft({ payload: req.payload, access: { req, overrideAccess: false }, collection, versionId, locale })

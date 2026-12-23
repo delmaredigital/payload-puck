@@ -1,14 +1,14 @@
 /**
  * Payload 4 keeps a status per language when a collection has drafts and
- * localized fields. Unpublish and the homepage are about the page, so they cover
- * every language.
+ * localized fields. Unpublish, the homepage and a restore are about the page, so they
+ * cover every language.
  */
 
 import { testDatabase } from '../database.js'
 import { NextRequest } from 'next/server'
 import { buildConfig, getPayload, handleEndpoints, type Payload, type SanitizedConfig } from 'payload'
-import { afterAll, beforeAll, expect, it } from 'vitest'
-import { createPuckApiRoutesWithId } from '../../src/api/index.js'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createPuckApiRoutesVersions, createPuckApiRoutesWithId } from '../../src/api/index.js'
 import { createPuckPlugin } from '../../src/plugin/index.js'
 
 let config: SanitizedConfig
@@ -34,7 +34,7 @@ async function published(slug: string, languages = ['en', 'es']) {
     const response = await send(`/puck/pages/${id}?locale=${locale}`, { method: 'PATCH', headers, body: JSON.stringify({ summary, _status: 'published' }) })
     expect(response.status).toBe(200)
   }
-  return id as string
+  return String(id)
 }
 
 beforeAll(async () => {
@@ -75,20 +75,23 @@ it.each([['the editor', editor], ['an editor from before the update', olderEdito
   expect(await visitor(id)).toEqual([null, null])
 })
 
-async function factoryResponse(id: string, body: object, canPublish = true) {
-  const { PATCH } = createPuckApiRoutesWithId({
-    collection: 'pages',
-    payloadConfig: Promise.resolve(config),
-    auth: {
-      authenticate: async (request) => {
-        const { user } = await payload.auth({ headers: request.headers })
-        return user ? { authenticated: true, user: user as never } : { authenticated: false }
-      },
-      canPublish: () => ({ allowed: canPublish }),
+const factoryOptions = (canPublish = true) => ({
+  collection: 'pages',
+  payloadConfig: Promise.resolve(config),
+  rootPropsMapping: [{ from: 'summary', to: 'summary' }],
+  auth: {
+    authenticate: async (request: NextRequest) => {
+      const { user } = await payload.auth({ headers: request.headers })
+      return user ? { authenticated: true, user: user as never } : { authenticated: false }
     },
-  })
+    canPublish: () => ({ allowed: canPublish }),
+  },
+})
+
+async function factoryResponse(id: string, body: object, canPublish = true, query = '') {
+  const { PATCH } = createPuckApiRoutesWithId(factoryOptions(canPublish))
   return PATCH(
-    new NextRequest(`http://localhost/api/puck/pages/${id}`, { method: 'PATCH', headers, body: JSON.stringify(body) }),
+    new NextRequest(`http://localhost/api/puck/pages/${id}${query}`, { method: 'PATCH', headers, body: JSON.stringify(body) }),
     { params: Promise.resolve({ id }) },
   )
 }
@@ -152,4 +155,80 @@ it.each([
   expect((await makeHomepage(both)).status).toBe(200)
   expect(await flags(home, english, both)).toEqual([false, false, true])
   expect(await visitor(home)).toEqual(['Hello', 'Hola'])
+})
+
+describe.each([
+  ['endpoint', async (id: string, versionId: string, locale: string) =>
+    (await (await send(`/puck/pages/${id}/restore`, { method: 'POST', headers, body: JSON.stringify({ versionId, locale }) })).json()).doc],
+  ['route factory', async (id: string, versionId: string, locale: string) =>
+    (await (await createPuckApiRoutesVersions(factoryOptions()).POST(
+      new NextRequest('http://localhost/api/puck/pages/1/restore', { method: 'POST', headers, body: JSON.stringify({ versionId, locale }) }),
+      { params: Promise.resolve({ id }) },
+    )).json()).doc],
+])('restoring a version through the %s', (name, restore) => {
+  const slug = name.replace(' ', '-')
+  const save = async (id: string, locale: string, data: object) =>
+    expect((await send(`/puck/pages/${id}?locale=${locale}`, { method: 'PATCH', headers, body: JSON.stringify(data) })).status).toBe(200)
+  const newestVersion = async (id: string) => {
+    const { docs } = await payload.findVersions({ overrideAccess: true, collection: 'pages', where: { parent: { equals: id } }, sort: '-createdAt', limit: 1, depth: 0 })
+    return String(docs[0].id)
+  }
+
+  /** English is published in the version, and Spanish is a draft. */
+  async function mixedVersion(page: string) {
+    const id = await published(`${slug}-${page}`, ['en'])
+    await save(id, 'es', { summary: 'Borrador', _status: 'draft' })
+    return { id, mixed: await newestVersion(id) }
+  }
+
+  it.each(['en', 'es'])('never takes another language offline, or shows its draft (editing %s)', async (locale) => {
+    const { id, mixed } = await mixedVersion(`mixed-${locale}`)
+    await save(id, 'es', { summary: 'Hola', _status: 'published' })
+    await save(id, 'en', { summary: 'Hello again', _status: 'published' })
+
+    expect(await restore(id, mixed, locale)).toMatchObject({ _status: 'draft', summary: locale === 'en' ? 'Hello' : 'Borrador' })
+    expect(await visitor(id)).toEqual(['Hello again', 'Hola'])
+    // Publishing the restored text publishes that language alone. Payload 3 has one status for all.
+    await save(id, 'en', { _status: 'published' })
+    expect(await visitor(id)).toEqual(['Hello', perLanguage ? 'Hola' : 'Borrador'])
+  })
+
+  it.runIf(perLanguage)('goes live when every public language is published in the version', async () => {
+    const { id, mixed } = await mixedVersion('live')
+    await save(id, 'en', { summary: 'Hello again', _status: 'published' })
+    expect(await restore(id, mixed, 'en')).toMatchObject({ _status: 'published', summary: 'Hello' })
+    expect(await visitor(id)).toEqual(['Hello', null])
+    // While Spanish is being edited, the version is a draft.
+    await save(id, 'en', { summary: 'Hello again', _status: 'published' })
+    expect(await restore(id, mixed, 'es')).toMatchObject({ _status: 'draft', summary: 'Borrador' })
+    expect(await visitor(id)).toEqual(['Hello again', null])
+  })
+
+  it('does not make a second homepage from a version published in another language only', async () => {
+    const isHomepage = async (id: string) => (await payload.findByID({ overrideAccess: true, collection: 'pages', id })).isHomepage
+    const claim = { isHomepage: true, swapHomepage: true, _status: 'published' }
+    const old = await published(`${slug}-old-home`, ['es'])
+    await payload.update({ overrideAccess: true, collection: 'pages', where: { isHomepage: { equals: true } }, data: { isHomepage: false } as never })
+    await save(old, 'es', claim)
+    const version = await newestVersion(old)
+    const home = await published(`${slug}-new-home`)
+    await save(home, 'es', claim)
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await restore(old, version, 'es')
+    vi.restoreAllMocks()
+    expect([await isHomepage(old), await isHomepage(home)]).toEqual([false, true])
+  })
+})
+
+// What the Save button and Preview's Save & Navigate send
+it.each([
+  ['endpoint', async (id: string, body: object) => (await send(`/puck/pages/${id}?locale=es`, { method: 'PATCH', headers, body: JSON.stringify(body) })).status],
+  ['route factory', async (id: string, body: object) => (await factoryResponse(id, body, true, '?locale=es')).status],
+])('saves a draft in the language being edited, and nothing else (%s)', async (name, save) => {
+  const id = await published(`preview-${name.replace(' ', '-')}`)
+  expect(await save(id, { summary: 'Borrador', puckData: { root: { props: { summary: 'Borrador' } }, content: [] }, draft: true })).toBe(200)
+  expect(await visitor(id)).toEqual(['Hello', 'Hola'])
+  const draft = await payload.findByID({ overrideAccess: true, collection: 'pages', id, draft: true, locale: 'all' } as never) as unknown as { summary: unknown }
+  expect(draft.summary).toEqual({ en: 'Hello', es: 'Borrador' })
 })

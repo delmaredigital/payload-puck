@@ -11,7 +11,7 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
-import { restoreAsDraft } from './utils/liveDocument.js'
+import { isDraftVersion, readVersion, restoreAsDraft } from './utils/liveDocument.js'
 import { mayChangeLivePage } from './utils/publishPermission.js'
 import { collectionHasDrafts } from '../plugin/hooks/isHomepageUnique.js'
 
@@ -151,7 +151,8 @@ export function createPuckApiRoutesVersions(
 
   /**
    * POST /api/puck/pages/[id]/versions
-   * Restore a specific version, as a draft for users who may not publish
+   * Restore a specific version. A draft version comes back as a draft, and so does
+   * every version for users who may not publish.
    *
    * Request Body:
    * - versionId: string - The version ID to restore
@@ -211,21 +212,17 @@ export function createPuckApiRoutesVersions(
       const access = await resolveAccess(authResult, request)
 
       // The checks here are about the page in the URL, so the version must be its own
-      const version = await payload.findVersionByID({
-        collection,
-        ...access(),
-        id: versionId,
-        depth: 0,
-      })
-      if (String(version.parent) !== id) {
+      const { parent, version } = await readVersion(payload, access, { collection, id: versionId })
+      if (String(parent) !== id) {
         return NextResponse.json({ error: 'This page has no such version' }, { status: 404 })
       }
 
-      // Restoring writes the live page, with the status the version had. Someone who
-      // may not publish gets the version back as a draft.
+      // Restoring writes the live page, with the status the version had. A draft would
+      // take the page offline, so it comes back as a draft, and so does every version
+      // for someone who may not publish.
       const asDraft =
         collectionHasDrafts(payload.collections?.[collection]?.config) &&
-        !(await mayChangeLivePage({ auth, user: authResult.user, payload, access, collection, id, locale, canEditAsked: true })).allowed
+        ((await isDraftVersion(payload, access, { version, collection, id, locale })) || !(await mayChangeLivePage({ auth, user: authResult.user, payload, access, collection, id, locale, canEditAsked: true })).allowed)
 
       // Restore the version. Payload evaluates `update` access on the parent
       // document, so restoring is gated by the same rules as editing it.

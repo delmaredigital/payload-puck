@@ -17,9 +17,10 @@ export interface VersionHistoryPluginOptions {
   apiEndpoint?: string
   /**
    * Callback after successful restore (e.g., to mark editor as clean).
-   * Receives the restored data that was dispatched into the editor.
+   * Receives the restored data that was dispatched into the editor, and the
+   * document's status after the restore.
    */
-  onRestoreSuccess?: (restoredData?: Data) => void
+  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published') => void
 }
 
 /**

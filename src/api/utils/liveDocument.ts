@@ -31,23 +31,45 @@ export function sameStatus(a: WithStatus, b: WithStatus): boolean {
   return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((code) => (left[code] ?? 'draft') === (right[code] ?? 'draft'))
 }
 
+/** The languages in which a document is published, if its status is kept per language (Payload 4). */
+export function publishedLanguages(doc: WithStatus | null | undefined): string[] {
+  const status = doc?._status
+  return status && typeof status === 'object' ? Object.keys(status).filter((code) => (status as Record<string, unknown>)[code] === 'published') : []
+}
+
 /**
- * One document with every language in it, live or as the newest draft. Payload keeps
- * the `locale` of a call on its request, so the request's own is put back afterwards.
+ * Read in every language. Payload keeps the `locale` of a call on its request, so the
+ * request's own is put back afterwards.
  */
+async function inAllLanguages<Result>(mintAccess: TransactionAccess, read: (access: PayloadAccessArgs) => Promise<Result>): Promise<Result> {
+  const access = mintAccess()
+  const req = access.req as Partial<PayloadRequest> | undefined
+  const { locale, fallbackLocale } = req ?? {}
+  try {
+    return await read(access)
+  } finally {
+    if (req) Object.assign(req, { locale, fallbackLocale })
+  }
+}
+
+/** One document with every language in it, live or as the newest draft. */
 export async function readAllLanguages(
   payload: Payload,
   mintAccess: TransactionAccess,
   target: { collection: string; id: string; draft: boolean; disableErrors?: boolean }
 ): Promise<Record<string, unknown> | null> {
-  const access = mintAccess()
-  const req = access.req as Partial<PayloadRequest> | undefined
-  const { locale, fallbackLocale } = req ?? {}
-  try {
-    return (await payload.findByID({ ...target, ...access, depth: 0, locale: 'all' } as never)) as Record<string, unknown> | null
-  } finally {
-    if (req) Object.assign(req, { locale, fallbackLocale })
-  }
+  return inAllLanguages(mintAccess, async (access) =>
+    (await payload.findByID({ ...target, ...access, depth: 0, locale: 'all' } as never)) as Record<string, unknown> | null)
+}
+
+/** One version with every language in it. */
+export async function readVersion(
+  payload: Payload,
+  mintAccess: TransactionAccess,
+  target: { collection: string; id: string }
+): Promise<{ parent: unknown; version: WithStatus }> {
+  return inAllLanguages(mintAccess, async (access) =>
+    (await payload.findVersionByID({ ...target, ...access, depth: 0, locale: 'all' } as never)) as unknown as { parent: unknown; version: WithStatus })
 }
 
 /** Mints the access arguments of one Local API call that belongs to a transaction. */
@@ -118,6 +140,26 @@ export async function mayUpdate(
     console.error('[payload-puck] Could not check update access, so it is refused:', error)
     return false
   }
+}
+
+/**
+ * Whether restoring this version (from {@link readVersion}) over the live page would
+ * put a draft there. A restore writes every language, with the status each had. So on
+ * Payload 4 a version is only safe if it is published in the language being edited,
+ * and in every other language that visitors can open now.
+ */
+export async function isDraftVersion(
+  payload: Payload,
+  mintAccess: TransactionAccess,
+  { version, collection, id, locale }: { version: WithStatus; collection: string; id: string; locale?: string }
+): Promise<boolean> {
+  if (!version._status || typeof version._status !== 'object') return version._status === 'draft'
+  const { localization } = payload.config
+  const language = locale ?? (localization ? localization.defaultLocale : undefined)
+  const published = publishedLanguages(version)
+  if (!language || !published.includes(language)) return true
+  const live = await readAllLanguages(payload, mintAccess, { collection, id, draft: false, disableErrors: true })
+  return !live || publishedLanguages(live).some((code) => !published.includes(code))
 }
 
 /**

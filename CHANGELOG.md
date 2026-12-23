@@ -12,10 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Integrations can prepare the page for Preview.** An integration whose blocks get their data on the server can now set `preview.load`, so the editor's Preview shows those blocks as visitors see them. Several integrations can do this on one page, alongside Collection List, and each works on what the one before it returned. See [Integrations](https://plugins.delmaredigital.com/docs/puck/guides/integrations#showing-server-data-in-preview).
 - **Payload 4.** The same package now works on Payload 3 (3.69.0 or later) and Payload 4 (from 4.0.0-beta.15). Nothing changes on Payload 3, and nothing in this plugin's data needs to move. Before upgrading a site to 4:
   - Payload 4 checks access in the Local API by default. The plugin always stated its own, but your page routes should too: pass `overrideAccess: false` where a page is read for visitors, and `overrideAccess: true` in scripts you trust.
-  - With localized fields and drafts, Payload 4 publishes each language separately. Publish in the editor publishes the language being edited, Unpublish takes the page offline in every language, and a Collection List shows a record only in the languages it is published in. The homepage setting covers all languages, so a page can only replace the homepage once it is published in every language the current homepage is published in.
+  - With localized fields and drafts, Payload 4 publishes each language separately. Publish in the editor publishes the language being edited, Unpublish takes the page offline in every language, and a Collection List shows a record only in the languages it is published in. The homepage setting covers all languages, so a page can only replace the homepage once it is published in every language the current homepage is published in. A version you restore covers all languages too. It goes live only if it was published in the language you are editing and in every language that is public now; otherwise it comes back as a draft.
   - Payload 4 requires Node 24.22.3 or later, and Next.js 16.4.5 or later.
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
+
+## [0.14.2] - 2026-12-23
+
+### Fixed
+
+- **Restoring a draft version no longer takes the page offline.** Restoring one from the editor's History wrote it over the live page as a draft, so a published page disappeared from the site. It now comes back as a draft, and the live page stays until you publish, as in Payload's own version view. Restoring a published version still puts it live, for people who may publish. This covers the built-in endpoint and `createPuckApiRoutesVersions`. The status badge and the Unpublish button now follow the restore. Pages that went offline this way stay offline until someone publishes them. (Thanks to @0xGondarxyz.)
+- **Saving from Preview keeps the language you are editing.** Following a link in the editor's Preview and choosing **Save & Navigate** saved the page without its language. Where `puckData` is localized, the text went into the default language's draft and replaced it. Preview now sends the same request as the Save button, and the save event names the language. Text already saved into the wrong language is not repaired; the earlier draft is still in version history. (Thanks to @0xGondarxyz.)
+
+## [0.14.1] - 2026-12-23
 
 ### Fixed
 
