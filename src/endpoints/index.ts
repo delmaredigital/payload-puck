@@ -14,6 +14,7 @@ import { collectionHasDrafts, unsetOtherHomepages, HomepageConflictError } from 
 import { resolveLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
+import { keepHomepage } from '../api/utils/unpublish.js'
 import type { RootPropsMapping } from '../api/types.js'
 
 export interface PuckEndpointOptions {
@@ -219,6 +220,19 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       const updateData = applyRootPropsMapping(data, rootPropsMapping)
       updateData._status = shouldPublish ? 'published' : 'draft'
 
+      if (shouldUnpublish) {
+        const live = await req.payload.findByID({
+          collection: collection as CollectionSlug,
+          req,
+          overrideAccess: false,
+          id,
+          draft: false,
+          depth: 0,
+          disableErrors: true,
+        }) as Record<string, unknown> | null
+        keepHomepage(updateData, live, req.payload.collections?.[collection]?.config)
+      }
+
       // Homepage swap: this page becomes the homepage and the previous one is
       // unset. Read the resolved value from updateData so this works whether
       // isHomepage arrived as a top-level field or was mapped in from root.props.
@@ -230,11 +244,13 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       //
       // A draft save on a drafts-enabled collection never swaps: it does not
       // touch the live document, so unsetting the live homepage would leave the
-      // site without one until the draft is published.
+      // site without one until the draft is published. Unpublishing never swaps
+      // either: the new homepage would be a page nobody can open.
       const isSwap =
         swapHomepage === true &&
+        !shouldUnpublish &&
         updateData.isHomepage === true &&
-        !(!shouldPublish && !shouldUnpublish && collectionHasDrafts(req.payload.collections?.[collection]?.config))
+        !(!shouldPublish && collectionHasDrafts(req.payload.collections?.[collection]?.config))
       const ownsTransaction = isSwap ? await initTransaction(req) : false
 
       let doc
