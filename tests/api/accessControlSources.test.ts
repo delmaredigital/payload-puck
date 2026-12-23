@@ -21,6 +21,7 @@ const SINK_OPS = [
   'find',
   'findByID',
   'findVersions',
+  'findVersionByID',
   'create',
   'update',
   'delete',
@@ -38,6 +39,9 @@ const GUARDED_FILES = [
   'ai/plugins/promptApiRoutes.ts',
   'ai/tools/index.ts',
   'views/PuckEditorView.tsx',
+  'api/utils/liveDocument.ts',
+  'api/utils/unpublish.ts',
+  'plugin/hooks/isHomepageUnique.ts',
   'collection-data/query.ts',
 ]
 

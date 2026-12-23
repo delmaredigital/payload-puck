@@ -52,9 +52,9 @@ export type PayloadAccessArgs =
   | {
       overrideAccess: false
       user: PayloadUser | null
-      req: { headers: Headers }
+      req: { headers: Headers; transactionID?: number | string }
     }
-  | { overrideAccess: true }
+  | { overrideAccess: true; req?: { transactionID: number | string } }
 
 /**
  * Mints the arguments for one Local API call.
@@ -63,9 +63,9 @@ export type PayloadAccessArgs =
  * the `req` it is given (assigning `locale`, `context`, `payload`, `user`, a
  * dataloader) and returns it. Sharing one object across the several sinks in a
  * handler would let those assignments leak between operations. Each call gets a
- * fresh object.
+ * fresh object. Pass the transaction id to make the call part of a transaction.
  */
-export type AccessArgsFactory = () => PayloadAccessArgs
+export type AccessArgsFactory = (transactionID?: number | string) => PayloadAccessArgs
 
 /**
  * Thrown when the route factory cannot determine which Payload user to evaluate
@@ -216,16 +216,16 @@ export function createAccessResolver(routeConfig: AccessResolverConfig) {
             'authorization in effect. See GHSA-957g-hmmp-rchg.'
         )
       }
-      return () => ({ overrideAccess: true })
+      return (transactionID) => ({ overrideAccess: true, ...(transactionID && { req: { transactionID } }) })
     }
 
     const user = await resolvePayloadUser(auth, authResult, request)
 
-    return () => ({
+    return (transactionID) => ({
       overrideAccess: false,
       user,
       // Fresh per call — createLocalReq mutates whatever it is given.
-      req: { headers: request.headers },
+      req: { headers: request.headers, ...(transactionID && { transactionID }) },
     })
   }
 }

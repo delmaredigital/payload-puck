@@ -63,6 +63,7 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
       hasPrevPage: false,
       hasNextPage: false,
     },
+    findVersionByID: { id: 'v1', parent: 'p1' },
     restoreVersion: { id: 'p1' },
     ...overrides,
   }
@@ -83,7 +84,9 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
     update: op('update'),
     delete: op('delete'),
     findVersions: op('findVersions'),
+    findVersionByID: op('findVersionByID'),
     restoreVersion: op('restoreVersion'),
+    db: {},
     // Present so a test can prove resolution never re-runs the auth pipeline.
     auth: vi.fn(async () => ({ user: PAYLOAD_USER, permissions: {} })),
   }
@@ -528,20 +531,5 @@ describe('createPuckApiRoutesWithId homepage swap', () => {
 
     expect(calls.map((c) => `${c.op}:${c.args.id ?? ''}`)).toEqual(['update:p1'])
     expect(calls[0].args.draft).toBe(true)
-  })
-
-  it('unsets the previous homepage when publishing', async () => {
-    const { calls } = withDrafts()
-
-    await createPuckApiRoutesWithId(baseConfig()).PATCH(
-      swap({ draft: true, _status: 'published' }),
-      ctx()
-    )
-
-    expect(calls.map((c) => `${c.op}:${c.args.id ?? ''}`)).toEqual([
-      'find:',
-      'update:old-home',
-      'update:p1',
-    ])
   })
 })

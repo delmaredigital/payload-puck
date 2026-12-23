@@ -13,6 +13,7 @@ import {
   accessMisconfigurationResponse,
 } from './utils/access.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
+import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 
 /**
  * Default Puck data for new pages
@@ -113,6 +114,7 @@ export function createPuckApiRoutes(
       const status = searchParams.get('status')
       const editorVersion = searchParams.get('editorVersion')
       const sort = searchParams.get('sort') || '-updatedAt'
+      const locale = resolveLocaleFromNextRequest(request)
 
       // Get Payload instance with provided config
       const config = await payloadConfig
@@ -151,6 +153,7 @@ export function createPuckApiRoutes(
         limit,
         sort,
         where,
+        ...(locale && { locale }),
       })
 
       return NextResponse.json(result)
@@ -208,6 +211,7 @@ export function createPuckApiRoutes(
       // Parse request body
       const body = (await request.json()) as CreatePageBody
       const { title, slug, puckData, status = 'draft' } = body
+      const locale = resolveLocaleFromNextRequest(request)
 
       // Validate required fields
       if (!title || !slug) {
@@ -215,6 +219,17 @@ export function createPuckApiRoutes(
           { error: 'Title and slug are required' },
           { status: 400 }
         )
+      }
+
+      // A page created as published is public at once. It has no id to ask about yet.
+      if (status === 'published' && auth.canPublish) {
+        const permission = await auth.canPublish(authResult.user, '')
+        if (!permission.allowed) {
+          return NextResponse.json(
+            { error: permission.error || 'Not authorized to publish pages' },
+            { status: 403 }
+          )
+        }
       }
 
       // Get Payload instance with provided config
@@ -233,6 +248,7 @@ export function createPuckApiRoutes(
         ...access(),
         where: { slug: { equals: slug } },
         limit: 1,
+        ...(locale && { locale }),
       })
 
       if (existing.docs.length > 0) {
@@ -266,6 +282,7 @@ export function createPuckApiRoutes(
           puckData: initialPuckData,
           _status: status,
         },
+        ...(locale && { locale, context: { locale } }),
       })
 
       return NextResponse.json({ doc: newPage }, { status: 201 })

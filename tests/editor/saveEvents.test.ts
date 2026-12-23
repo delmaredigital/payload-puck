@@ -172,6 +172,17 @@ describe('save-completed signal', () => {
     expect(writes()[1].body).not.toHaveProperty('unpublish')
   })
 
+  it('offers Unpublish after publishing, unless the collection has no drafts and its pages no status', async () => {
+    for (const [doc, offered] of [[{ id: '42', _status: 'published' }, true], [{ id: '42' }, false]] as const) {
+      respond = () => new Response(JSON.stringify({ doc, published: true }), { status: 200 })
+      await mount({ key: String(offered) })
+      await click('Publish')
+      await vi.waitFor(() => expect(events.at(-1)?.result).toMatchObject({ operation: 'publish', ok: true }))
+      expect(Boolean(button('Unpublish'))).toBe(offered)
+      events = []
+    }
+  })
+
   it('reports a failure when a server from before the update only saved a draft', async () => {
     vi.stubGlobal('confirm', () => true)
     respond = () => new Response(JSON.stringify({ doc: { _status: 'draft' }, published: false }), { status: 200 })

@@ -5,6 +5,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
+import { mayBePublished, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
  * Information about an existing homepage page
@@ -124,6 +125,8 @@ export function createIsHomepageUniqueHook(
     const existingHomepage = await req.payload.find({
       collection: collectionSlug,
       overrideAccess: true,
+      // A swap unsets the previous homepage in this transaction, before it is visible outside
+      ...(req.transactionID ? { req: { transactionID: req.transactionID } as PayloadRequest } : {}),
       ...(locale ? { locale: locale.toString() } : {}),
       where: {
         and: [
@@ -172,20 +175,48 @@ export async function unsetHomepage(
   // Deliberate, for the same reason as the uniqueness query above: unsetting the
   // previous homepage is invariant maintenance on behalf of an already-authorized
   // edit, not a user-initiated write to that document.
-  await payload.update({
+  const access = () => ({ overrideAccess: true as const, ...(req ? { req } : {}) })
+  await unsetHomepageAs(access as TransactionAccess, payload, collectionSlug, pageId, locale)
+}
+
+/**
+ * {@link unsetHomepage} with the access arguments of the caller, for a caller that
+ * must be allowed to change the previous homepage itself.
+ *
+ * The page keeps its place on the site, and a newer draft of it stays a draft.
+ */
+export async function unsetHomepageAs(
+  access: TransactionAccess,
+  payload: any,
+  collectionSlug: string,
+  pageId: string,
+  locale?: string
+): Promise<void> {
+  const target = {
     collection: collectionSlug,
-    overrideAccess: true,
-    ...(req ? { req } : {}),
     id: pageId,
-    data: {
-      isHomepage: false,
-    },
     // Skip hooks to avoid infinite loops
-    context: {
-      skipIsHomepageHook: true,
-    },
+    context: { skipIsHomepageHook: true },
     ...(locale ? { locale: locale.toString() } : {}),
-  })
+  }
+
+  const config = payload.collections?.[collectionSlug]?.config as SanitizedCollectionConfig | undefined
+  if (collectionHasDrafts(config)) {
+    const read = async (draft: boolean) =>
+      (await readAllLanguages(payload, access, { collection: collectionSlug, id: pageId, draft }))!
+    const live = await read(false)
+    // Payload builds a live write from the newest version. With a newer draft, that
+    // would take the page offline and replace its content with the draft's.
+    if (!mayBePublished(live) || !sameStatus(live, await read(true))) {
+      await payload.update({ ...target, ...access(), data: { isHomepage: false }, draft: true })
+      const perLanguage = live.isHomepage && typeof live.isHomepage === 'object'
+      const isHomepage = perLanguage && locale ? { ...(live.isHomepage as object), [locale]: false } : false
+      await writeLiveDocument({ payload, collection: collectionSlug, id: pageId, data: { isHomepage }, locale, access })
+      return
+    }
+  }
+
+  await payload.update({ ...target, ...access(), data: { isHomepage: false } })
 }
 
 /**

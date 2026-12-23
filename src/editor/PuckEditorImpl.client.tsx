@@ -424,6 +424,8 @@ export function PuckEditorImpl({
   )
   // Track if document was ever published (initially or during this session)
   const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
+  // Without drafts a page has no status, is always public, and cannot be unpublished
+  const [hasDrafts, setHasDrafts] = useState(true)
   const { hasUnsavedChanges, markClean, markDirty } = useUnsavedChanges()
 
   // Get current locale code
@@ -655,6 +657,9 @@ export function PuckEditorImpl({
             err.details = errorData.details
             throw err
           }
+        } else {
+          const saved = (await response.json().catch(() => null))?.doc
+          if (saved) setHasDrafts('_status' in saved)
         }
 
         setLastSaved(new Date())
@@ -851,7 +856,7 @@ export function PuckEditorImpl({
           onPreview={handlePreview}
           onSave={handleSave}
           onPublish={handlePublish}
-          onUnpublish={handleUnpublish}
+          onUnpublish={hasDrafts ? handleUnpublish : undefined}
           onOpenPreview={handleOpenPreview}
           actionsStart={headerActionsStart}
           actionsEnd={headerActionsEnd}
@@ -891,6 +896,7 @@ export function PuckEditorImpl({
       handleSave,
       handlePublish,
       handleUnpublish,
+      hasDrafts,
       handleOpenPreview,
       headerActionsStart,
       headerActionsEnd,
