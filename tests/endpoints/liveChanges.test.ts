@@ -114,7 +114,10 @@ beforeAll(async () => {
       // Each language has a status of its own (Payload 3.72 and later)
       {
         slug: 'perlanguage',
-        access: { read: ({ req }) => (req.user ? true : { _status: { equals: 'published' } }) },
+        access: {
+          read: ({ req }) => (req.user ? true : { _status: { equals: 'published' } }),
+          update: ({ req, data }) => Boolean(req.user) && (roleOf(req) !== 'reader' || data?._status !== 'published' || data?.title !== 'Legal'),
+        },
         versions: { drafts: { localizeStatus: true } },
         fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }, { name: 'puckData', type: 'json', localized: true }],
       },
@@ -251,13 +254,10 @@ describe.each(BOTH)('unpublishing through the %s', (via) => {
     expect((await patch(via, id, unpublish, { as: 'reader' })).status).toBe(403)
     expect(await isPublic(id)).toBe(true)
 
-    // The draft counts as well, and an offline page is judged by the draft alone
+    // The draft counts as well
     const other = await publishedPage()
     await patch(via, other, { title: 'Legal', draft: true })
     expect((await patch(via, other, unpublish, { as: 'reader' })).status).toBe(403)
-    await patch(via, id, unpublish)
-    const { user } = await payload.auth({ headers: new Headers({ Authorization: `JWT ${tokens.reader}` }) })
-    expect(await mayPublish({ payload, user, context: {}, headers: new Headers() } as never, 'pages', id)).toBe(true)
   })
 
   it('is refused in a collection without drafts, where every page is public', async () => {
@@ -446,6 +446,33 @@ describe('someone whose update rule is a query', () => {
     const { user } = await payload.auth({ headers: new Headers({ Authorization: `JWT ${tokens.owner}` }) })
     const may = async (id: string) => mayPublish({ payload, user, context: {}, headers: new Headers() } as never, 'pages', id)
     expect([await may(await publishedPage({ team: 'red' })), await may(await publishedPage({ team: 'blue' }))]).toEqual([true, false])
+  })
+})
+
+describe('someone whose update rule is about the content', () => {
+  const may = async (collection: string, id: string, locale = 'en') => {
+    const { user } = await payload.auth({ headers: new Headers({ Authorization: `JWT ${tokens.reader}` }) })
+    return mayPublish({ payload, user, locale, context: {}, headers: new Headers() } as never, collection, id)
+  }
+
+  it('may publish by what the draft says, while the page is offline', async () => {
+    const id = String((await send('POST', '/puck/pages', { title: 'Legal', slug: `page-${++count}` })).body.doc.id)
+    expect(await may('pages', id)).toBe(false)
+    await patch('endpoint', id, { title: 'Renamed', draft: true })
+    expect((await find(id)).title).toBe('Legal')
+    expect(await may('pages', id)).toBe(true)
+  })
+
+  it('may not when the page is public in another language only', async () => {
+    const { id } = (await payload.create({ overrideAccess: true, collection: 'perlanguage', data: { title: 'Legal', slug: `t-${++count}`, puckData: puckData('Hello'), _status: 'published' } } as never)) as Doc
+    for (const _status of ['published', 'draft']) {
+      await payload.update({ overrideAccess: true, collection: 'perlanguage', id, locale: 'es', data: { puckData: puckData('Hola'), _status } } as never)
+    }
+    const { _status } = (await payload.findByID({ overrideAccess: true, collection: 'perlanguage', id, locale: 'all' } as never)) as Doc
+    if (typeof _status !== 'object') return // Before Payload 3.72 the page has one status
+    expect(_status).toEqual({ en: 'published', es: 'draft' })
+    await payload.update({ overrideAccess: true, collection: 'perlanguage', id, locale: 'es', draft: true, data: { title: 'Renamed' } } as never)
+    expect(await may('perlanguage', String(id), 'es')).toBe(false)
   })
 })
 
