@@ -40,6 +40,7 @@ const GUARDED_FILES = [
   'ai/tools/index.ts',
   'views/PuckEditorView.tsx',
   'api/utils/liveDocument.ts',
+  'api/utils/restore.ts',
   'api/utils/unpublish.ts',
   'plugin/hooks/isHomepageUnique.ts',
   'collection-data/query.ts',
@@ -94,14 +95,15 @@ type Sink = { file: string; op: string; args: string; line: number }
 function findSinks(file: string): Sink[] {
   const raw = readFileSync(join(SRC, file), 'utf8')
   const source = stripComments(raw)
-  const pattern = new RegExp(`\\b(?:req\\.)?payload\\.(${SINK_OPS.join('|')})\\s*\\(`, 'g')
+  // `restoreVersionOperation` is called directly, because the Local API drops its `draft`
+  const pattern = new RegExp(`\\b(?:(?:req\\.)?payload\\.(${SINK_OPS.join('|')})|(restoreVersionOperation))\\s*\\(`, 'g')
   const sinks: Sink[] = []
 
   for (const match of source.matchAll(pattern)) {
     const openParen = match.index! + match[0].length - 1
     sinks.push({
       file,
-      op: match[1],
+      op: match[1] ?? match[2],
       args: argumentText(source, openParen),
       line: source.slice(0, match.index!).split('\n').length,
     })
@@ -116,7 +118,7 @@ function findSinks(file: string): Sink[] {
 function isGuarded(sink: Sink, fileSource: string): boolean {
   const args = sink.args.trim()
 
-  if (/overrideAccess\s*:/.test(args) || /\.\.\.access\b/.test(args)) return true
+  if (/\boverrideAccess\s*[:,]/.test(args) || /\.\.\.access\b/.test(args)) return true
 
   // Indirect call: `payload.update(updateOptions)`. Resolve the declaration.
   const identifier = /^[A-Za-z_$][\w$]*$/.exec(args)?.[0]
@@ -158,7 +160,7 @@ describe('access-control invariant across all request-facing sources', () => {
     // found the fourth route factory (ai/plugins/promptApiRoutes.ts) and the
     // AI tool reads, neither of which any advisory named.
     const discovered: string[] = []
-    for (const dir of ['api', 'endpoints', 'ai', 'plugin', 'views', 'collection-data']) {
+    for (const dir of ['api', 'endpoints', 'ai', 'plugin', 'views', 'collection-data', 'utils']) {
       const walk = (rel: string) => {
         for (const entry of readdirSync(join(SRC, rel), { withFileTypes: true })) {
           const next = `${rel}/${entry.name}`
