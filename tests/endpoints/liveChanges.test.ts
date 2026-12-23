@@ -168,14 +168,14 @@ describe.each(BOTH)('unpublishing through the %s', (via) => {
   })
 
   it('works on a Payload 3 release that does not know unpublishAllLocales', async () => {
-    const id = await pageWithDraft()
+    const id = await pageWithDraft({ summary: 'Hello' })
     const update = payload.update.bind(payload) as (options: object) => Promise<never>
     vi.spyOn(payload, 'update').mockImplementation((({ unpublishAllLocales: _unknown, ...options }: Doc) => update(options)) as never)
     changes = []
     await expectOffline(id)
     // The hook that clears a site's cache hears that a public page went offline.
     expect(changes).toContainEqual({ id, before: 'published', after: 'draft', title: expect.any(String) })
-    expect(await find(id)).toMatchObject(nested)
+    expect(await find(id)).toMatchObject({ ...nested, summary: 'Hello' })
   })
 
   it('keeps the published version when content is sent along', async () => {
