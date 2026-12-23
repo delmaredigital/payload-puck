@@ -105,6 +105,14 @@ describe('the editor endpoints', () => {
     const edited = await api('GET', `/puck/pages/${id}`, { as: 'admin' })
     expect(edited.body.doc.puckData.content[0].props.text).toBe('Newer draft')
 
+    // What someone who is not signed in gets: the published page, then nothing.
+    const visitor = () => api('GET', `/pages/${id}`)
+    expect(await visitor()).toMatchObject({ status: 200, body: { puckData: puckData('Published') } })
+    const unpublished = await api('PATCH', `/puck/pages/${id}`, { as: 'admin', body: { _status: 'draft', unpublish: true } })
+    expect(unpublished).toMatchObject({ status: 200, body: { unpublished: true, doc: { _status: 'draft' } } })
+    expect((await visitor()).status).toBe(404)
+    expect((await api('GET', '/pages')).body.docs.map((doc: { id: unknown }) => doc.id)).not.toContain(id)
+
     expect((await api('DELETE', `/puck/pages/${id}`, { as: 'admin' })).status).toBe(200)
     expect((await api('GET', `/puck/pages/${id}`, { as: 'admin' })).status).toBe(404)
   })

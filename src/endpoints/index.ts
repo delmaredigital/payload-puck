@@ -246,6 +246,8 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           id,
           data: updateData,
           draft: !shouldPublish && !shouldUnpublish,
+          // Payload 4 can keep a status per language; the whole page goes offline
+          ...(shouldUnpublish && { unpublishAllLocales: true }),
           context: {
             // The swap below restores uniqueness, so the conflict check is moot
             ...(isSwap && { skipIsHomepageHook: true }),

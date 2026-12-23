@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Integrations can prepare the page for Preview.** An integration whose blocks get their data on the server can now set `preview.load`, so the editor's Preview shows those blocks as visitors see them. Several integrations can do this on one page, alongside Collection List, and each works on what the one before it returned. See [Integrations](https://plugins.delmaredigital.com/docs/puck/guides/integrations#showing-server-data-in-preview).
 - **Payload 4.** The same package now works on Payload 3 (3.69.0 or later) and Payload 4 (from 4.0.0-beta.15). Nothing changes on Payload 3, and nothing in this plugin's data needs to move. Before upgrading a site to 4:
   - Payload 4 checks access in the Local API by default. The plugin always stated its own, but your page routes should too: pass `overrideAccess: false` where a page is read for visitors, and `overrideAccess: true` in scripts you trust.
-  - With localized fields and drafts, Payload 4 publishes each language separately. Publish in the editor publishes the language being edited, and a Collection List shows a record only in the languages it is published in.
+  - With localized fields and drafts, Payload 4 publishes each language separately. Publish in the editor publishes the language being edited, Unpublish takes the page offline in every language, and a Collection List shows a record only in the languages it is published in.
   - Payload 4 requires Node 24.22.3 or later, and Next.js 16.4.5 or later.
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.

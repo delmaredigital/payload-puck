@@ -314,6 +314,7 @@ export function createPuckApiRoutesWithId(
         id: string
         data: Record<string, unknown>
         draft?: boolean
+        unpublishAllLocales?: boolean
       } & PayloadAccessArgs = {
         collection,
         ...access(),
@@ -326,6 +327,10 @@ export function createPuckApiRoutesWithId(
       // to let Payload handle it correctly
       if (draft === true && status !== 'published') {
         updateOptions.draft = true
+      } else if (status === 'draft') {
+        // This takes the page offline. Payload 4 can keep a status per language;
+        // the whole page goes offline.
+        updateOptions.unpublishAllLocales = true
       }
 
       const updatedPage = await payload.update(updateOptions)
