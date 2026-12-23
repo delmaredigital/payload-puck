@@ -87,6 +87,7 @@ function mockPayload(overrides: Record<string, unknown> = {}) {
     findVersionByID: op('findVersionByID'),
     restoreVersion: op('restoreVersion'),
     db: {},
+    config: {},
     // Present so a test can prove resolution never re-runs the auth pipeline.
     auth: vi.fn(async () => ({ user: PAYLOAD_USER, permissions: {} })),
   }

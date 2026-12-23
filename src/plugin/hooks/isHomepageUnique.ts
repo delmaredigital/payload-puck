@@ -1,6 +1,7 @@
 import type {
   CollectionBeforeChangeHook,
   CollectionSlug,
+  Payload,
   PayloadRequest,
   SanitizedCollectionConfig,
 } from 'payload'
@@ -219,6 +220,49 @@ export async function unsetHomepageAs(
   await payload.update({ ...target, ...access(), data: { isHomepage: false } })
 }
 
+/** The languages in which a page is public, if its status is kept per language (Payload 4). */
+function publicLanguages(page: Record<string, unknown> | null): string[] {
+  const status = page?._status
+  return status && typeof status === 'object' ? Object.keys(status).filter((code) => (status as Record<string, unknown>)[code] === 'published') : []
+}
+
+/**
+ * Refuse a homepage swap that would leave a language without a homepage: `isHomepage`
+ * is one flag for all languages, but Payload 4 publishes each language by itself.
+ *
+ * Call this before the swap writes anything: not every database can undo it.
+ * `publishing` is the language the request is about to publish, if it does.
+ */
+export async function requireHomepageLanguages(
+  access: TransactionAccess,
+  payload: Payload,
+  collection: string,
+  homepageId: string,
+  previousIds: string[],
+  publishing?: string
+): Promise<void> {
+  const { localization } = payload.config
+  if (!localization) return
+  const read = (id: string) => readAllLanguages(payload, access, { collection, id, draft: false, disableErrors: true })
+  const covered = [...publicLanguages(await read(homepageId)), publishing]
+  for (const id of previousIds) {
+    const missing = publicLanguages(await read(id)).filter((code) => !covered.includes(code))
+    if (!missing.length) continue
+    const names = missing.map((code) => {
+      const label = localization.locales.find((locale) => locale.code === code)?.label
+      return typeof label === 'string' ? label : code
+    })
+    const languages = new Intl.ListFormat('en').format(names)
+    throw new APIError(
+      `The current homepage is published in ${languages}, but this page is not, so visitors would have no homepage there. ` +
+        `Save this page without making it the homepage, publish it in ${languages}, and then make it the homepage.`,
+      400,
+      undefined,
+      true
+    )
+  }
+}
+
 /**
  * Completes a homepage swap: unsets isHomepage on every page other than
  * `homepageId`.
@@ -234,6 +278,28 @@ export async function unsetOtherHomepages(
   homepageId: string,
   locale?: string
 ): Promise<void> {
+  for (const id of await otherHomepages(req, collectionSlug, homepageId, locale)) {
+    await unsetHomepage(req.payload, collectionSlug, id, locale, req)
+  }
+}
+
+/** {@link requireHomepageLanguages} for a swap that publishes `homepageId` and ends with {@link unsetOtherHomepages}. */
+export async function requireLanguagesOfOtherHomepages(
+  req: PayloadRequest,
+  collectionSlug: string,
+  homepageId: string,
+  locale?: string
+): Promise<void> {
+  const { localization } = req.payload.config
+  if (!localization) return
+  // Deliberate, see `otherHomepages`. It tells the caller only which languages are public.
+  const access = (() => ({ req, overrideAccess: true })) as unknown as TransactionAccess
+  const others = await otherHomepages(req, collectionSlug, homepageId, locale)
+  await requireHomepageLanguages(access, req.payload, collectionSlug, homepageId, others, locale ?? localization.defaultLocale)
+}
+
+/** The ids of every other page marked as the homepage. */
+async function otherHomepages(req: PayloadRequest, collectionSlug: string, homepageId: string, locale?: string): Promise<string[]> {
   // `overrideAccess: true` is deliberate, as in the uniqueness hook: the previous
   // homepage must be found even when the editor cannot read it, or the swap
   // leaves two homepages behind.
@@ -252,7 +318,5 @@ export async function unsetOtherHomepages(
     ...(locale ? { locale: locale.toString() as any } : {}),
   })
 
-  for (const doc of others.docs) {
-    await unsetHomepage(req.payload, collectionSlug, String(doc.id), locale, req)
-  }
+  return others.docs.map(({ id }) => String(id))
 }

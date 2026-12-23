@@ -10,7 +10,7 @@
 
 import type { PayloadHandler, CollectionSlug } from 'payload'
 import { APIError } from 'payload'
-import { collectionHasDrafts, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
+import { collectionHasDrafts, requireLanguagesOfOtherHomepages, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
 import { resolveLocale } from '../utils/locale.js'
 import { payloadErrorStatus } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
@@ -280,6 +280,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
 
       const doc = isSwap
         ? await transaction(async () => {
+            await requireLanguagesOfOtherHomepages(req, collection, id, locale)
             const saved = await save()
             await unsetOtherHomepages(req, collection, id, locale)
             return saved

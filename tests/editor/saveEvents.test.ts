@@ -21,7 +21,9 @@ vi.mock('next/dynamic', () => ({
   },
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
-vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }), useAuth: () => ({ user: null }) }))
+/** Without localization, `useLocale` gives an empty object on Payload 3 and null on Payload 4. */
+let locale: { code?: string } | null = { code: 'en' }
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => locale, useAuth: () => ({ user: null }) }))
 
 const { PuckEditor, PUCK_SAVE_EVENT, PUCK_EDITOR_ROOT_ATTRIBUTE, onPuckSave } = await import('../../src/editor/index.js')
 
@@ -192,6 +194,19 @@ describe('save-completed signal', () => {
     await vi.waitFor(() => expect(events).toHaveLength(1))
     expect(events[0].result).toMatchObject({ operation: 'unpublish', ok: false, status: 'published' })
     expect(button('Unpublish')).toBeDefined()
+  })
+
+  it.each([[{}], [null]])('saves on a site without languages (useLocale: %j)', async (none) => {
+    locale = none
+    try {
+      await mount()
+      await save()
+      await vi.waitFor(() => expect(events).toHaveLength(1))
+      expect(events[0].result).toMatchObject({ operation: 'save', ok: true })
+      expect(writes()[0].url).not.toContain('locale')
+    } finally {
+      locale = { code: 'en' }
+    }
   })
 
   it('reports nothing when the user declines a homepage swap', async () => {

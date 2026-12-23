@@ -18,7 +18,7 @@ import { payloadErrorResponse } from '../utils/payloadErrors.js'
 import { mayBePublished, readAllLanguages, transactionOn } from './utils/liveDocument.js'
 import { mayChangeLivePage } from './utils/publishPermission.js'
 import { keepHomepage, takeOffline } from './utils/unpublish.js'
-import { collectionHasDrafts, unsetHomepageAs } from '../plugin/hooks/isHomepageUnique.js'
+import { collectionHasDrafts, requireHomepageLanguages, unsetHomepageAs } from '../plugin/hooks/isHomepageUnique.js'
 
 /**
  * Create API route handlers for /api/puck/pages/[id]
@@ -395,6 +395,9 @@ export function createPuckApiRoutesWithId(
       // then checks this page. Both or neither.
       const updatedPage = previousHomepages.length
         ? await transaction(async (access) => {
+            const { localization } = payload.config
+            const publishing = status === 'published' && localization ? locale ?? localization.defaultLocale : undefined
+            await requireHomepageLanguages(access, payload, collection, id, previousHomepages, publishing)
             for (const homepageId of previousHomepages) {
               await unsetHomepageAs(access, payload, collection, homepageId, locale)
             }
