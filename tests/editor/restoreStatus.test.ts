@@ -94,3 +94,21 @@ it('knows that a page is live after restoring a published version, when a draft 
   await act(async () => { button('Save')!.click() })
   await vi.waitFor(() => expect(spans()).toContain('Unpublished Changes'))
 })
+
+it('lists the version that a save just made', async () => {
+  const saved = [version('1', 'Before', 'draft')]
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') saved.unshift(version('2', 'Just saved', 'draft'))
+    return Response.json(url.includes('/versions') ? { docs: [...saved] } : { doc: {} })
+  }))
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', headerActionsStart: createElement(EditTitle),
+    }))
+  })
+  await vi.waitFor(() => expect(container.textContent).toContain('1 version available'), { timeout: 4000 })
+  await act(async () => { button('Edit')!.click() })
+  await vi.waitFor(() => expect(button('Save')!.disabled).toBe(false))
+  await act(async () => { button('Save')!.click() })
+  await vi.waitFor(() => expect(container.textContent).toContain('2 versions available'))
+})

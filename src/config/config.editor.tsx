@@ -69,7 +69,7 @@ export const editorConfig = {
         type: 'radio',
         label: 'Show Header',
         options: [
-          { label: 'Use Layout Default', value: 'default' },
+          { label: 'Default', value: 'default' },
           { label: 'Show', value: 'show' },
           { label: 'Hide', value: 'hide' },
         ],
@@ -78,7 +78,7 @@ export const editorConfig = {
         type: 'radio',
         label: 'Show Footer',
         options: [
-          { label: 'Use Layout Default', value: 'default' },
+          { label: 'Default', value: 'default' },
           { label: 'Show', value: 'show' },
           { label: 'Hide', value: 'hide' },
         ],

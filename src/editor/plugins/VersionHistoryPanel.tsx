@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, memo, type CSSProperties } from 'react'
 import { createUsePuck, type Data } from '@puckeditor/core'
+import { onPuckSave } from '../saveEvents.js'
 import { sanitizeRichTextData } from '../../sanitize/data.js'
 import { Loader2, Check, RotateCcw, AlertCircle } from 'lucide-react'
 import { useLocale } from '@payloadcms/ui';
@@ -267,11 +268,15 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
     } finally {
       setIsLoading(false)
     }
-  }, [apiEndpoint, pageId])
+  }, [apiEndpoint, pageId, currentLocale])
 
   useEffect(() => {
     fetchVersions()
-  }, [fetchVersions])
+    // The panel stays mounted, so each save adds a version that it does not show yet
+    return onPuckSave((result) => {
+      if (result.ok && result.id === pageId && result.apiEndpoint === apiEndpoint) fetchVersions()
+    })
+  }, [fetchVersions, pageId, apiEndpoint])
 
   // Handle version restore
   const handleRestore = useCallback(
