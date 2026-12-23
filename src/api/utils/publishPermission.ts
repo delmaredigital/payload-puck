@@ -22,7 +22,7 @@ export async function mayChangeLivePage({ auth, user, payload, access, collectio
   payload: Payload
   access: AccessArgsFactory
   collection: string
-  id: string
+  id: string | number
   locale?: string
   canEditAsked?: boolean
 }): Promise<PermissionResult> {

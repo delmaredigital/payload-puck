@@ -2,6 +2,7 @@
 
 import type { CollectionSlug, FlattenedField, Payload, PayloadRequest } from 'payload'
 import { restoreVersionOperation } from 'payload'
+import { canonicalNumber } from '../../utils/documentId.js'
 import { localRequest } from '../../utils/localRequest.js'
 import { collectionHasDrafts } from '../../plugin/hooks/isHomepageUnique.js'
 import { languageOf, newestVersion, publishedLanguages, writeLiveDocument, writeNewestVersion, type Transaction, type TransactionAccess } from './liveDocument.js'
@@ -73,13 +74,13 @@ function isPublishedVersion(version: Doc, live: Doc, language: string | undefine
  *   Otherwise publishing the draft would remove it after all.
  * - The page stays the homepage, or stays another page, whatever it was at the time.
  */
-export async function restorePage({ payload, access, transaction, collection, id, versionId, locale, mayGoLive }: {
+export async function restorePage({ payload, access, transaction, collection, id, versionId: requested, locale, mayGoLive }: {
   payload: Payload
   access: TransactionAccess
   transaction: Transaction
   collection: string
-  id: string
-  versionId: string
+  id: string | number
+  versionId: unknown
   locale?: string
   /** Whether the user may change what visitors see. Asked only when that matters. */
   mayGoLive: () => Promise<boolean>
@@ -87,10 +88,15 @@ export async function restorePage({ payload, access, transaction, collection, id
   const slug = collection as CollectionSlug
   const inLocale = locale ? { locale: locale as never } : {}
 
+  // Versions have the database's kind of id, whatever the collection's own ids are
+  const asked = payload.db.defaultIDType === 'number' ? canonicalNumber(String(requested)) : String(requested)
+  if (asked === null) return null
+
   // This read checks access. The permissions below are about the page in the URL, so
   // the version must be its own.
-  const allowed = await payload.findVersionByID({ collection: slug, ...access(), id: versionId, depth: 0, ...inLocale } as never) as unknown as { parent: unknown }
-  if (String(allowed.parent) !== id) return null
+  const allowed = await payload.findVersionByID({ collection: slug, ...access(), id: asked, depth: 0, ...inLocale } as never) as unknown as { id: string | number; parent: unknown }
+  if (String(allowed.parent) !== String(id)) return null
+  const versionId = allowed.id
 
   const { config } = payload.collections[slug]
   const fields = payload.config.localization ? config.flattenedFields : []

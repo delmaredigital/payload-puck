@@ -10,6 +10,7 @@ import {
   createAccessResolver,
   accessMisconfigurationResponse,
 } from './utils/access.js'
+import { documentId } from '../utils/documentId.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
 import { ownTransaction } from './utils/liveDocument.js'
 import { restorePage } from './utils/restore.js'
@@ -65,9 +66,8 @@ export function createPuckApiRoutesVersions(
     try {
       // Get page ID from params
       const params = await context.params
-      const id = params.id
 
-      if (!id) {
+      if (!params.id) {
         return NextResponse.json(
           { error: 'Page ID is required' },
           { status: 400 }
@@ -83,9 +83,19 @@ export function createPuckApiRoutesVersions(
         )
       }
 
+      // Get Payload instance with provided config
+      const config = await payloadConfig
+      const payload = await getPayload({ config })
+
+      // Before any hook, so that they judge the page that is read and written
+      const id = await documentId(payload, collection, params.id)
+      if (id === null) {
+        return NextResponse.json({ error: 'Page not found' }, { status: 404 })
+      }
+
       // Check view permission
       if (auth.canView) {
-        const permission = await auth.canView(authResult.user, id)
+        const permission = await auth.canView(authResult.user, String(id))
         if (!permission.allowed) {
           return NextResponse.json(
             { error: permission.error || 'Forbidden' },
@@ -94,9 +104,6 @@ export function createPuckApiRoutesVersions(
         }
       }
 
-      // Get Payload instance with provided config
-      const config = await payloadConfig
-      const payload = await getPayload({ config })
       const locale = resolveLocaleFromNextRequest(payload, request)
 
       // Parse query params for pagination
@@ -164,9 +171,8 @@ export function createPuckApiRoutesVersions(
     try {
       // Get page ID from params
       const params = await context.params
-      const id = params.id
 
-      if (!id) {
+      if (!params.id) {
         return NextResponse.json(
           { error: 'Page ID is required' },
           { status: 400 }
@@ -182,9 +188,19 @@ export function createPuckApiRoutesVersions(
         )
       }
 
+      // Get Payload instance with provided config
+      const config = await payloadConfig
+      const payload = await getPayload({ config })
+
+      // Before any hook, so that they judge the page that is read and written
+      const id = await documentId(payload, collection, params.id)
+      if (id === null) {
+        return NextResponse.json({ error: 'Page not found' }, { status: 404 })
+      }
+
       // Check edit permission
       if (auth.canEdit) {
-        const permission = await auth.canEdit(authResult.user, id)
+        const permission = await auth.canEdit(authResult.user, String(id))
         if (!permission.allowed) {
           return NextResponse.json(
             { error: permission.error || 'Forbidden' },
@@ -204,9 +220,6 @@ export function createPuckApiRoutesVersions(
         )
       }
 
-      // Get Payload instance with provided config
-      const config = await payloadConfig
-      const payload = await getPayload({ config })
       const locale = resolveLocaleFromNextRequest(payload, request, bodyLocale)
 
       const access = await resolveAccess(authResult, request)

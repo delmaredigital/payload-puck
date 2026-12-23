@@ -6,7 +6,7 @@ import type {
   SanitizedCollectionConfig,
 } from 'payload'
 import { APIError } from 'payload'
-import { documentId } from '../../utils/documentId.js'
+import { typedId } from '../../utils/documentId.js'
 import { inLanguage, languageOf, mayBePublished, publishedLanguages, readAllLanguages, sameStatus, writeLiveDocument, type TransactionAccess } from '../../api/utils/liveDocument.js'
 
 /**
@@ -183,7 +183,7 @@ export function createIsHomepageUniqueHook(
 export async function unsetHomepage(
   payload: any,
   collectionSlug: string,
-  pageId: string,
+  pageId: string | number,
   locale?: string,
   req?: PayloadRequest
 ): Promise<void> {
@@ -191,7 +191,8 @@ export async function unsetHomepage(
   // previous homepage is invariant maintenance on behalf of an already-authorized
   // edit, not a user-initiated write to that document.
   const access = () => ({ overrideAccess: true as const, ...(req ? { req } : {}) })
-  await unsetHomepageAs(access as TransactionAccess, payload, collectionSlug, pageId, locale)
+  const id = typedId(payload, collectionSlug, String(pageId)) ?? pageId
+  await unsetHomepageAs(access as TransactionAccess, payload, collectionSlug, id, locale)
 }
 
 /**
@@ -204,12 +205,12 @@ export async function unsetHomepageAs(
   access: TransactionAccess,
   payload: any,
   collectionSlug: string,
-  pageId: string,
+  pageId: string | number,
   locale?: string
 ): Promise<void> {
   const target = {
     collection: collectionSlug,
-    id: documentId(payload, collectionSlug, String(pageId)),
+    id: pageId,
     // Skip hooks to avoid infinite loops
     context: { skipIsHomepageHook: true },
     ...(locale ? { locale: locale.toString() } : {}),
@@ -247,13 +248,13 @@ export async function requireHomepageLanguages(
   access: TransactionAccess,
   payload: Payload,
   collection: string,
-  homepageId: string,
-  previousIds: string[],
+  homepageId: string | number,
+  previousIds: (string | number)[],
   publishing?: string
 ): Promise<void> {
   const { localization } = payload.config
   if (!localization) return
-  const read = (id: string) => readAllLanguages(payload, access, { collection, id, draft: false, disableErrors: true })
+  const read = (id: string | number) => readAllLanguages(payload, access, { collection, id, draft: false, disableErrors: true })
   const covered = [...publishedLanguages(await read(homepageId)), publishing]
   for (const id of previousIds) {
     const missing = publishedLanguages(await read(id)).filter((code) => !covered.includes(code))
@@ -285,7 +286,7 @@ export async function requireHomepageLanguages(
 export async function unsetOtherHomepages(
   req: PayloadRequest,
   collectionSlug: string,
-  homepageId: string,
+  homepageId: string | number,
   locale?: string
 ): Promise<void> {
   for (const id of await otherHomepages(req, collectionSlug, homepageId, locale)) {
@@ -297,7 +298,7 @@ export async function unsetOtherHomepages(
 export async function requireLanguagesOfOtherHomepages(
   req: PayloadRequest,
   collectionSlug: string,
-  homepageId: string,
+  homepageId: string | number,
   locale?: string
 ): Promise<void> {
   const { localization } = req.payload.config
@@ -309,7 +310,7 @@ export async function requireLanguagesOfOtherHomepages(
 }
 
 /** The ids of every other page marked as the homepage. */
-async function otherHomepages(req: PayloadRequest, collectionSlug: string, homepageId: string, locale?: string): Promise<string[]> {
+async function otherHomepages(req: PayloadRequest, collectionSlug: string, homepageId: string | number, locale?: string): Promise<string[]> {
   // `overrideAccess: true` is deliberate, as in the uniqueness hook: the previous
   // homepage must be found even when the editor cannot read it, or the swap
   // leaves two homepages behind.

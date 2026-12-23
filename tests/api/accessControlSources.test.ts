@@ -188,6 +188,17 @@ describe('access-control invariant across all request-facing sources', () => {
     expect(Object.fromEntries(writes)).toEqual(DATABASE_WRITES)
   })
 
+  it('takes no id from a request as it is', () => {
+    // `01` finds page 1 too, so a hook or rule that refuses `1` must be asked about `1`
+    const taken = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /^(api|endpoints|ai|views)\/.*\.tsx?$/.test(file))
+      .flatMap((file) => stripComments(readFileSync(join(SRC, file), 'utf8')).split('\n').map((line) => `${file}: ${line.trim()}`))
+      .filter((line) => /(params\??\.id|segments\?\.\[2\])/i.test(line))
+      // Asking whether there is one, and naming it to the site's error log, is fine
+      .filter((line) => !/if \(!(req\.route)?params\??\.id\)|\bdocumentId\(|onError\(|const requestedId =/i.test(line))
+    expect(taken).toEqual([])
+  })
+
   it('recognizes database writes', () => {
     expect(databaseWrites('await req.payload.db.updateOne<Page>({}); payload.db?.deleteMany({}); const { db } = payload; db.create({})')).toEqual(['updateOne', 'deleteMany', 'create'])
     expect(databaseWrites('payload.db.findOne<TypeWithID & Record<string, unknown>>({}); payload.db.beginTransaction()')).toEqual([])

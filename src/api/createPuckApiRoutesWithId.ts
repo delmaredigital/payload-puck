@@ -78,9 +78,8 @@ export function createPuckApiRoutesWithId(
     try {
       // Get page ID from params
       const params = await context.params
-      const id = params.id
 
-      if (!id) {
+      if (!params.id) {
         return NextResponse.json(
           { error: 'Page ID is required' },
           { status: 400 }
@@ -96,9 +95,19 @@ export function createPuckApiRoutesWithId(
         )
       }
 
+      // Get Payload instance with provided config
+      const config = await payloadConfig
+      const payload = await getPayload({ config })
+
+      // Before any hook, so that they judge the page that is read and written
+      const id = await documentId(payload, collection, params.id)
+      if (id === null) {
+        return NextResponse.json({ error: 'Page not found' }, { status: 404 })
+      }
+
       // Check view permission
       if (auth.canView) {
-        const permission = await auth.canView(authResult.user, id)
+        const permission = await auth.canView(authResult.user, String(id))
         if (!permission.allowed) {
           return NextResponse.json(
             { error: permission.error || 'Forbidden' },
@@ -106,10 +115,6 @@ export function createPuckApiRoutesWithId(
           )
         }
       }
-
-      // Get Payload instance with provided config
-      const config = await payloadConfig
-      const payload = await getPayload({ config })
 
       // Check if caller wants draft or published version
       // Default to draft=true for editor use (load latest draft)
@@ -177,9 +182,8 @@ export function createPuckApiRoutesWithId(
     try {
       // Get page ID from params
       const params = await context.params
-      const id = params.id
 
-      if (!id) {
+      if (!params.id) {
         return NextResponse.json(
           { error: 'Page ID is required' },
           { status: 400 }
@@ -195,9 +199,19 @@ export function createPuckApiRoutesWithId(
         )
       }
 
+      // Get Payload instance with provided config
+      const config = await payloadConfig
+      const payload = await getPayload({ config })
+
+      // Before any hook, so that they judge the page that is read and written
+      const id = await documentId(payload, collection, params.id)
+      if (id === null) {
+        return NextResponse.json({ error: 'Page not found' }, { status: 404 })
+      }
+
       // Check edit permission
       if (auth.canEdit) {
-        const permission = await auth.canEdit(authResult.user, id)
+        const permission = await auth.canEdit(authResult.user, String(id))
         if (!permission.allowed) {
           return NextResponse.json(
             { error: permission.error || 'Forbidden' },
@@ -222,7 +236,7 @@ export function createPuckApiRoutesWithId(
       if (status === 'published') {
         const canPublish = auth.canPublish || auth.canEdit
         if (canPublish) {
-          const permission = await canPublish(authResult.user, id)
+          const permission = await canPublish(authResult.user, String(id))
           if (!permission.allowed) {
             return NextResponse.json(
               { error: permission.error || 'Not authorized to publish pages' },
@@ -232,9 +246,6 @@ export function createPuckApiRoutesWithId(
         }
       }
 
-      // Get Payload instance with provided config
-      const config = await payloadConfig
-      const payload = await getPayload({ config })
       const locale = resolveLocaleFromNextRequest(payload, request, _locale)
 
       const access = await resolveAccess(authResult, request)
@@ -249,7 +260,7 @@ export function createPuckApiRoutesWithId(
         )
       }
 
-      const mayChangeLive = (pageId: string) =>
+      const mayChangeLive = (pageId: string | number) =>
         mayChangeLivePage({ auth, user: authResult.user!, payload, access, collection, id: pageId, locale, canEditAsked: pageId === id })
 
       // Without `draft: true` this writes the live page, whatever status it asks for,
@@ -291,7 +302,7 @@ export function createPuckApiRoutesWithId(
       const isSwap =
         swapHomepage === true && isHomepage === true && (!hasDrafts || status === 'published' || (isPublic && !takesOffline && !joinsDraft))
 
-      const previousHomepages: string[] = []
+      const previousHomepages: (string | number)[] = []
       if (isSwap) {
         const existingHomepage = await payload.find({
           collection,
@@ -306,7 +317,7 @@ export function createPuckApiRoutesWithId(
           depth: 0,
           ...(locale && { locale }),
         })
-        previousHomepages.push(...existingHomepage.docs.map((doc) => doc.id as string))
+        previousHomepages.push(...existingHomepage.docs.map((doc) => doc.id))
         // The swap changes that page for visitors too. Ask before anything is written.
         for (const homepageId of previousHomepages) {
           const permission = await mayChangeLive(homepageId)
@@ -388,7 +399,7 @@ export function createPuckApiRoutesWithId(
         payload.update({
           collection,
           ...access(),
-          id: documentId(payload, collection, id),
+          id,
           data: updateData,
           ...(locale && { locale }),
           context: { ...(locale && { locale }), ...(isSwap && { replacesHomepages: previousHomepages }) },
@@ -483,9 +494,8 @@ export function createPuckApiRoutesWithId(
     try {
       // Get page ID from params
       const params = await context.params
-      const id = params.id
 
-      if (!id) {
+      if (!params.id) {
         return NextResponse.json(
           { error: 'Page ID is required' },
           { status: 400 }
@@ -501,9 +511,19 @@ export function createPuckApiRoutesWithId(
         )
       }
 
+      // Get Payload instance with provided config
+      const config = await payloadConfig
+      const payload = await getPayload({ config })
+
+      // Before any hook, so that they judge the page that is read and written
+      const id = await documentId(payload, collection, params.id)
+      if (id === null) {
+        return NextResponse.json({ error: 'Page not found' }, { status: 404 })
+      }
+
       // Check delete permission
       if (auth.canDelete) {
-        const permission = await auth.canDelete(authResult.user, id)
+        const permission = await auth.canDelete(authResult.user, String(id))
         if (!permission.allowed) {
           return NextResponse.json(
             { error: permission.error || 'Forbidden' },
@@ -511,10 +531,6 @@ export function createPuckApiRoutesWithId(
           )
         }
       }
-
-      // Get Payload instance with provided config
-      const config = await payloadConfig
-      const payload = await getPayload({ config })
 
       const access = await resolveAccess(authResult, request)
 
