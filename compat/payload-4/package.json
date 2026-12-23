@@ -1,0 +1,15 @@
+{
+  "name": "payload-puck-compat-payload-4",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@payloadcms/db-sqlite": "4.0.0-beta.15",
+    "@payloadcms/next": "4.0.0-beta.15",
+    "@payloadcms/ui": "4.0.0-beta.15",
+    "graphql": "^16.8.1",
+    "next": "^16.5.1",
+    "payload": "4.0.0-beta.15",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

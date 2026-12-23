@@ -1,0 +1,14 @@
+{
+  // The build and the tests, typechecked against the copy of Payload 4 in compat/.
+  "extends": "./tsconfig.test.json",
+  "compilerOptions": {
+    "paths": {
+      "payload": ["./compat/payload-4/node_modules/payload"],
+      "payload/*": ["./compat/payload-4/node_modules/payload/dist/exports/*"],
+      "@payloadcms/ui": ["./compat/payload-4/node_modules/@payloadcms/ui"],
+      "@payloadcms/ui/*": ["./compat/payload-4/node_modules/@payloadcms/ui/dist/exports/*"],
+      "@payloadcms/db-sqlite": ["./compat/payload-4/node_modules/@payloadcms/db-sqlite"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "src/reference", "compat"]
+}
