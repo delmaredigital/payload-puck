@@ -691,6 +691,8 @@ export function PuckEditorImpl({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             _status: 'draft',
+            // Draft saves are drafts too; only this takes the live page offline
+            unpublish: true,
           }),
         })
 
@@ -700,9 +702,17 @@ export function PuckEditorImpl({
           throw new Error(errorMessage)
         }
 
+        // The plugin's endpoint before it knew `unpublish` saved a draft and left
+        // the page public. Other endpoints do not send `published`.
+        const result = await response.json().catch(() => null)
+        if (result?.published === false && result.unpublished !== true) {
+          throw new Error('The page is still public: the server runs an older version. Reload the editor and try again.')
+        }
+
         setLastSaved(new Date())
         setSaveError(null)
         setDocumentStatus('draft')
+        setWasPublished(false) // Nothing is live anymore, so later edits are not "Unpublished Changes"
         reportSave('unpublish', { status: 'draft' })
       } catch (error) {
         console.error('Error unpublishing page:', error)

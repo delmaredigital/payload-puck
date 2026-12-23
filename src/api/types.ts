@@ -417,6 +417,8 @@ export interface UpdatePageBody {
    * Used by Payload's versions.drafts system.
    */
   draft?: boolean
+  /** When true, take the live page offline and keep it as a draft. */
+  unpublish?: boolean
   /**
    * Mark this page as the homepage.
    * Consumers should check this flag first, then fall back to slug convention.

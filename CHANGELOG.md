@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
 
+### Fixed
+
+- **Unpublish takes the page offline.** With the plugin's built-in endpoints, the editor's Unpublish button only saved a draft: the editor showed the page as a draft while visitors could still open it. If you unpublished a page from the editor to hide it, check whether it still opens on your site. If it does, choose Unpublish on the page's normal edit screen in the admin panel, or publish it in the editor and unpublish it there. A site with its own routes from `createPuckApiRoutesWithId` was not affected.
+
+  Requests to `PATCH /api/puck/:collection/:id` can now send `unpublish: true`. Saving a draft with `_status: 'draft'` still leaves the live page alone.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added

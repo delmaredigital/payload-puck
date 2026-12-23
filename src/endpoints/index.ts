@@ -180,7 +180,7 @@ export function createGetHandler(options: PuckEndpointOptions): PayloadHandler {
 
 /**
  * PATCH /api/puck/:collection/:id
- * Update a document (supports draft saving, publishing, and homepage swapping)
+ * Update a document (supports draft saving, publishing, unpublishing, and homepage swapping)
  */
 export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandler {
   const { collections, rootPropsMapping } = options
@@ -198,11 +198,20 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       }
 
       const body = await req.json?.()
-      const { _status, _locale, swapHomepage, ...data } = body || {}
+      const { _status, _locale, swapHomepage, unpublish, ...data } = body || {}
       const locale = resolveLocale(req, _locale)
 
       // Determine if this is a publish or draft save
       const shouldPublish = _status === 'published'
+
+      // Unpublishing writes the live document. A draft save sends the same
+      // `_status` and must not, so unpublishing has its own flag. An editor opened
+      // before the flag existed sends `_status: 'draft'` and nothing else, which
+      // no draft save does.
+      const shouldUnpublish =
+        !shouldPublish &&
+        (unpublish === true ||
+          (_status === 'draft' && unpublish === undefined && Object.keys(body).length === 1))
 
       // Sync Puck root.props → Payload fields (e.g. conversionTracking, meta,
       // pageLayout) so values edited via Puck root fields persist to their
@@ -225,7 +234,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
       const isSwap =
         swapHomepage === true &&
         updateData.isHomepage === true &&
-        !(!shouldPublish && collectionHasDrafts(req.payload.collections?.[collection]?.config))
+        !(!shouldPublish && !shouldUnpublish && collectionHasDrafts(req.payload.collections?.[collection]?.config))
       const ownsTransaction = isSwap ? await initTransaction(req) : false
 
       let doc
@@ -236,7 +245,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           overrideAccess: false,
           id,
           data: updateData,
-          draft: !shouldPublish,
+          draft: !shouldPublish && !shouldUnpublish,
           context: {
             // The swap below restores uniqueness, so the conflict check is moot
             ...(isSwap && { skipIsHomepageHook: true }),
@@ -256,7 +265,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
         throw error
       }
 
-      return Response.json({ doc, published: shouldPublish })
+      return Response.json({ doc, published: shouldPublish, ...(shouldUnpublish && { unpublished: true }) })
     } catch (error) {
       console.error('[payload-puck] Update error:', error)
 
