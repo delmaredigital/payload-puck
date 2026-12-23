@@ -24,7 +24,7 @@
  * // Validate result
  * const validation = validatePuckData(puckData)
  * if (validation.valid) {
- *   await payload.update({ collection: 'pages', id: pageId, data: { puckData } })
+ *   await payload.update({ collection: 'pages', id: pageId, data: { puckData }, overrideAccess: true })
  * }
  * ```
  */

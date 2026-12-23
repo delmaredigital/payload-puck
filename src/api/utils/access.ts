@@ -3,7 +3,7 @@
  *
  * ## Why this exists
  *
- * Payload's Local API defaults to `overrideAccess: true`, which skips collection
+ * Payload 3's Local API defaults to `overrideAccess: true`, which skips collection
  * and field access control entirely. The route factories in `src/api/` call the
  * Local API directly (they hold a `Payload` instance, not a `PayloadRequest`), so
  * without an explicit opt-in every operation ran unauthorized. `authenticate` and

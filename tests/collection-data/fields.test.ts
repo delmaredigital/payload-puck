@@ -2,7 +2,7 @@
 
 import type { Data } from '@puckeditor/core'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
+import { buildConfig, getPayload, type Payload } from 'payload'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { createCollectionDataPlugin, resolveCollectionData } from '../../src/col
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { describeCollectionSources, loadRows } from '../../src/collection-data/query.js'
 import { fillRichText } from '../../src/collection-data/richText.js'
-import { defineCollectionSources, type CollectionField, type CollectionSources } from '../../src/collection-data/sources.js'
+import { defineCollectionSources, type CollectionField, type CollectionSources, type RequestUser } from '../../src/collection-data/sources.js'
 import { baseConfig, extendConfig } from '../../src/config/index.js'
 import { PageRenderer } from '../../src/render/index.js'
 
@@ -77,12 +77,13 @@ async function boot(definition: CollectionSources, timeZone = 'America/New_York'
 }
 
 let payload: Payload
-let user: TypedUser
+let user: RequestUser
 
 beforeAll(async () => {
   payload = await boot(sources)
-  user = { ...(await payload.create({ collection: 'users', data: { email: 'editor@example.com', password: 'editor-password' } })), collection: 'users' } as never
+  user = { ...(await payload.create({ overrideAccess: true, collection: 'users', data: { email: 'editor@example.com', password: 'editor-password' } })), collection: 'users' } as never
   await payload.create({
+    overrideAccess: true,
     collection: 'people',
     data: {
       name: 'Ada',
@@ -101,14 +102,14 @@ beforeAll(async () => {
       starts: '2026-02-06T02:30:00.000Z',
     } as never,
   })
-  await payload.create({ collection: 'people', data: { name: 'Bob' } })
+  await payload.create({ overrideAccess: true, collection: 'people', data: { name: 'Bob' } })
 }, 60_000)
 
 afterAll(async () => {
   await payload?.destroy()
 })
 
-const load = async (reader: TypedUser | null = null) =>
+const load = async (reader: RequestUser | null = null) =>
   (await loadRows({ payload, sources, source: 'people', user: reader, locale: 'de-DE', timeZone: 'America/New_York' })).map(({ values }) => values)
 
 describe('array fields', () => {

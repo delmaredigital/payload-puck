@@ -1,6 +1,12 @@
 /** Server-only source definitions. Editors receive labels and field choices only. */
-import type { Payload, TypedUser, Where } from 'payload'
+import type { Payload, PayloadRequest, Where } from 'payload'
 import { DEFAULT_LIMIT, DEFAULT_MAX_RECORDS, DEFAULT_LIMITS } from './limits.js'
+
+/**
+ * The signed-in user. Payload 3 and 4 name this type differently, so it is
+ * taken from the request, which both have.
+ */
+export type RequestUser = NonNullable<PayloadRequest['user']>
 
 /** The one built-in preset: every record the reader may see. */
 export type BuiltInPreset = 'all'
@@ -80,7 +86,7 @@ export interface CollectionHtmlContext {
   value: unknown
   payload: Payload
   /** `null` for a visitor. */
-  user: TypedUser | null
+  user: RequestUser | null
   /** The Payload content locale, when the list asks for one. */
   locale?: string
   draft: boolean

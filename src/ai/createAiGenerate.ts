@@ -40,13 +40,14 @@ import type { AiGenerateConfig, AiGenerateOptions, AiGenerateFunction } from './
  *     slug: 'new-product',
  *     puckData: pageData,
  *   },
+ *   overrideAccess: true, // a trusted script; in a request, pass `req` and `false`
  * })
  * ```
  *
  * @example Updating an existing page
  * ```typescript
  * // Fetch existing page
- * const page = await payload.findByID({ collection: 'pages', id: 'abc123' })
+ * const page = await payload.findByID({ collection: 'pages', id: 'abc123', overrideAccess: true })
  *
  * // Update with AI
  * const updatedData = await generatePage({
@@ -60,6 +61,7 @@ import type { AiGenerateConfig, AiGenerateOptions, AiGenerateFunction } from './
  *   collection: 'pages',
  *   id: 'abc123',
  *   data: { puckData: updatedData },
+ *   overrideAccess: true,
  * })
  * ```
  */

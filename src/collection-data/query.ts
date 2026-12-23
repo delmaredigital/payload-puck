@@ -9,7 +9,7 @@
  * this file.
  */
 
-import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type Payload, type TypedUser, type Where } from 'payload'
+import { Forbidden, QueryError, type CollectionSlug, type FlattenedField, type Payload, type Where } from 'payload'
 import { SAMPLE, shuffled } from './ordering.js'
 import { DEFAULT_LIMITS, MAX_QUERIES } from './limits.js'
 import type { CollectionQuery, CollectionRow } from './expand.js'
@@ -22,6 +22,7 @@ import {
   sourcePresets,
   sourceToken,
   type PresetName,
+  type RequestUser,
   type CollectionPreset,
   type CollectionDateFormat,
   type CollectionField,
@@ -51,7 +52,7 @@ export interface LoadRowsOptions extends CollectionFormatOptions {
   /** `default`, a named order, or `asc:<field>` / `desc:<field>`. */
   order?: unknown
   /** `null` for a visitor. Pass the signed-in user only for an editor or a preview. */
-  user: TypedUser | null
+  user: RequestUser | null
   /**
    * Read the latest drafts instead of the published records. Only for a
    * preview the user asked for; never for a cached or public response.

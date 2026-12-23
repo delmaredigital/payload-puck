@@ -340,12 +340,13 @@ export interface MigrateLegacyOptions {
  *
  * @example
  * ```ts
- * const legacyPage = await payload.findByID({ collection: 'pages', id: pageId })
+ * const legacyPage = await payload.findByID({ collection: 'pages', id: pageId, overrideAccess: true })
  * const puckData = migrateLegacyToPuck(legacyPage)
  * await payload.update({
  *   collection: 'pages',
  *   id: pageId,
  *   data: { puckData },
+ *   overrideAccess: true, // a trusted script: Payload 4 checks access by default
  * })
  * ```
  */

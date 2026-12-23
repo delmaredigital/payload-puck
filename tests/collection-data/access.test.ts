@@ -278,6 +278,9 @@ describe('editor endpoint', () => {
     try {
       access.admin = () => false
       expect((await call(fixture.editor)).status).toBe(403)
+      // Payload 4 rules can also read which auth collection they are asked about.
+      access.admin = (({ slug }: { slug: string }) => slug === 'users') as never
+      expect((await call(fixture.editor)).status).not.toBe(403)
     } finally {
       access.admin = original
     }
@@ -298,6 +301,26 @@ describe('editor endpoint', () => {
       expect(find.mock.calls.filter(([arg]) => arg.collection === 'shows')).toHaveLength(2)
     } finally {
       find.mockRestore()
+    }
+  })
+
+  it('shows a record only in the languages it is published in, where Payload keeps that per language', async () => {
+    const { id } = await fixture.payload.create({
+      overrideAccess: true, collection: 'shows', locale: 'en',
+      data: { title: 'English Only', startsAt: new Date(NOW.getTime() + 60 * 60 * 1000).toISOString(), _status: 'published' },
+    })
+    try {
+      const { config } = fixture.payload.collections.shows
+      const perLanguage = Boolean((config.versions!.drafts as { localizeStatus?: boolean }).localizeStatus)
+      expect(perLanguage).toBe(process.env.PAYLOAD_MAJOR === '4')
+      const titles = async (contentLocale: string) => {
+        const response = await call(fixture.editor, { as: 'visitor', contentLocale, queries: [{ ...query, limit: 100 }] })
+        return JSON.stringify((await response.json()).rows)
+      }
+      expect(await titles('en')).toContain('English Only')
+      expect((await titles('fr')).includes('English Only')).toBe(!perLanguage)
+    } finally {
+      await fixture.payload.delete({ overrideAccess: true, collection: 'shows', id })
     }
   })
 

@@ -1,15 +1,15 @@
 /** Turning a list's richText fields into values. Server only. */
 
-import type { Payload, TypedUser } from 'payload'
+import type { Payload } from 'payload'
 import type { CollectionRow } from './expand.js'
-import type { CollectionSource } from './sources.js'
+import type { CollectionSource, RequestUser } from './sources.js'
 import { sanitizeRichTextHtml } from '../sanitize/html.js'
 import { htmlKey } from '../fields/richtext/extensions/collectionKeys.js'
 import { htmlToText } from './richText.js'
 
 interface Context {
   payload: Payload
-  user: TypedUser | null
+  user: RequestUser | null
   draft: boolean
   locale?: string
 }

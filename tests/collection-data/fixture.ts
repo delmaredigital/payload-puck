@@ -7,8 +7,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { buildConfig, getPayload, type Payload, type Endpoint, type PayloadRequest, type TypedUser } from 'payload'
+import { buildConfig, getPayload, type Payload, type Endpoint, type PayloadRequest } from 'payload'
 import { defineCollectionSources, createCollectionDataPlugin, type CollectionDataPluginOptions } from '../../src/collection-data/index.js'
+import type { RequestUser } from '../../src/collection-data/sources.js'
 
 export const DAY = 24 * 60 * 60 * 1000
 export const NOW = new Date('2026-06-01T12:00:00.000Z')
@@ -54,7 +55,7 @@ export const sources = defineCollectionSources({
 
 export interface Fixture {
   payload: Payload
-  editor: TypedUser
+  editor: RequestUser
 }
 
 let counter = 0
@@ -116,9 +117,10 @@ export async function createFixture(options?: CollectionDataPluginOptions): Prom
   const payload = await getPayload({ config, key: `collection-${++counter}` } as never)
 
   const editor = (await payload.create({
+    overrideAccess: true,
     collection: 'users',
     data: { email: 'editor@example.com', password: 'editor-password' },
-  })) as unknown as TypedUser
+  })) as unknown as RequestUser
   editor.collection = 'users'
 
   const png = Buffer.from(
@@ -126,25 +128,27 @@ export async function createFixture(options?: CollectionDataPluginOptions): Prom
     'base64',
   )
   const image = await payload.create({
+    overrideAccess: true,
     collection: 'media',
     data: { alt: 'Stage photo' },
     file: { data: png, mimetype: 'image/png', name: 'stage.png', size: png.length },
   })
 
   const stage = async (name: string, state: 'published' | 'draft' | 'trashed') => {
-    const created = await payload.create({ collection: 'stages', data: { name, _status: state === 'draft' ? 'draft' : 'published' }, draft: state === 'draft' })
-    if (state === 'trashed') await payload.update({ collection: 'stages', id: created.id, data: { deletedAt: new Date().toISOString() } })
+    const created = await payload.create({ overrideAccess: true, collection: 'stages', data: { name, _status: state === 'draft' ? 'draft' : 'published' }, draft: state === 'draft' })
+    if (state === 'trashed') await payload.update({ overrideAccess: true, collection: 'stages', id: created.id, data: { deletedAt: new Date().toISOString() } })
     return created.id
   }
   const bigHall = await stage('Big Hall', 'published')
   const secretHall = await stage('Secret Hall', 'draft')
   const oldHall = await stage('Old Hall', 'trashed')
 
+  // Payload 4 publishes one language at a time; Payload 3 always publishes them all.
   const show = (data: Record<string, unknown>, draft = false) =>
-    payload.create({ collection: 'shows', data: { ...data, _status: draft ? 'draft' : 'published' }, draft })
+    payload.create({ overrideAccess: true, collection: 'shows', data: { ...data, _status: draft ? 'draft' : 'published' }, draft, ...(draft ? {} : { publishAllLocales: true }) })
 
   const hamlet = await show({ title: 'Hamlet', slug: 'hamlet', startsAt: new Date(NOW.getTime() + 2 * DAY).toISOString(), image: image.id, venue: 'Main <Stage> & Bar', stage: bigHall, notes: 'Editor note', internal: 'Internal value', doorsOpen: '2026-06-03T19:30:00.000Z' })
-  await payload.update({ collection: 'shows', id: hamlet.id, locale: 'fr', data: { venue: 'Théâtre', _status: 'published' } })
+  await payload.update({ overrideAccess: true, collection: 'shows', id: hamlet.id, locale: 'fr', data: { venue: 'Théâtre', _status: 'published' } })
   await show({ title: 'Macbeth', slug: 'macbeth', startsAt: new Date(NOW.getTime() + 5 * DAY).toISOString(), stage: secretHall })
   await show({ title: 'Othello', slug: 'othello', startsAt: new Date(NOW.getTime() - 3 * DAY).toISOString() })
   await show({ title: 'Lear', slug: 'lear', startsAt: new Date(NOW.getTime() + 9 * DAY).toISOString(), stage: oldHall })
@@ -153,9 +157,9 @@ export async function createFixture(options?: CollectionDataPluginOptions): Prom
   await show({ title: 'Unpublished Draft', slug: 'draft', startsAt: new Date(NOW.getTime() + 1 * DAY).toISOString() }, true)
   // Published, with a newer draft that must not leak.
   const published = await show({ title: 'Published Title', slug: 'pending', startsAt: new Date(NOW.getTime() + 3 * DAY).toISOString() })
-  await payload.update({ collection: 'shows', id: published.id, data: { title: 'Draft Title' }, draft: true })
+  await payload.update({ overrideAccess: true, collection: 'shows', id: published.id, data: { title: 'Draft Title' }, draft: true })
 
-  await payload.create({ collection: 'members', data: { name: 'Members Only' } })
+  await payload.create({ overrideAccess: true, collection: 'members', data: { name: 'Members Only' } })
 
   return { payload, editor }
 }

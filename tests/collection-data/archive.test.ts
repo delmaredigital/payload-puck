@@ -27,7 +27,7 @@ it('honors an archive of 113 records in public and Preview, with independent ser
   const { payload } = archive
   try {
     for (let i = 0; i < 113; i++) {
-      await payload.create({ collection: 'shows', data: { title: 'Archive ' + i, _status: 'published' } })
+      await payload.create({ overrideAccess: true, collection: 'shows', data: { title: 'Archive ' + i, _status: 'published' } })
     }
     const request = editorRequest(archive)
     vi.stubGlobal('fetch', request)

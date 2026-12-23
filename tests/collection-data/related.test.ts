@@ -14,10 +14,10 @@ let fixture: Fixture
 beforeAll(async () => {
   fixture = await createFixture()
   const { payload } = fixture
-  const { id } = await payload.create({ collection: 'stages', data: { name: 'Little Hall', _status: 'published' } })
+  const { id } = await payload.create({ overrideAccess: true, collection: 'stages', data: { name: 'Little Hall', _status: 'published' } })
   for (const title of ['Twelfth Night', 'Winter', 'Hidden']) {
     const draft = title === 'Hidden'
-    await payload.create({ collection: 'shows', draft, data: {
+    await payload.create({ overrideAccess: true, collection: 'shows', draft, data: {
       title, stage: id, startsAt: NOW.toISOString(), _status: draft ? 'draft' : 'published',
     } })
   }
@@ -103,9 +103,9 @@ it('reports opted-in sources and media for empty public lists and skips cache ta
 
 it('uses one bounded follow-up batch when the first parent fills the pool', async () => {
   const { payload } = fixture
-  const { docs: stages } = await payload.find({ collection: 'stages', where: { name: { equals: 'Big Hall' } } })
+  const { docs: stages } = await payload.find({ overrideAccess: true, collection: 'stages', where: { name: { equals: 'Big Hall' } } })
   for (const title of ['A', 'B', 'C', 'D']) {
-    await payload.create({ collection: 'shows', data: { title, stage: stages[0].id, _status: 'published' } })
+    await payload.create({ overrideAccess: true, collection: 'shows', data: { title, stage: stages[0].id, _status: 'published' } })
   }
   const find = vi.spyOn(payload, 'find')
   try {

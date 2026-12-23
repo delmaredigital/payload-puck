@@ -82,7 +82,7 @@ export async function PuckEditorView({
   const resolvedSearch = await searchParams
   const locale = (resolvedSearch?.locale as string | undefined) || req.locale
 
-  // Read as the signed-in admin user. The Local API defaults to
+  // Read as the signed-in admin user. Payload 3's Local API defaults to
   // `overrideAccess: true`, which would hand any admin user the draft of a page
   // the collection's read access denies them. Passing `req` carries the user.
   try {

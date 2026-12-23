@@ -37,8 +37,9 @@ async function checkEditor(req: PayloadRequest) {
   if (!req.user) return error(401, 'Unauthorized')
   const { payload, user } = req
   const admin = payload.collections[user.collection]?.config
+  const args = { req, slug: user.collection } // Payload 4 also passes `slug`; Payload 3 ignores it
   if (!admin || user.collection !== payload.config.admin.user ||
-      (admin.access.admin && !await admin.access.admin({ req }))) {
+      (admin.access.admin && !await admin.access.admin(args))) {
     return error(403, 'Forbidden')
   }
 }

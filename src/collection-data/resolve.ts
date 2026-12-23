@@ -1,8 +1,9 @@
 import type { Config, Data } from '@puckeditor/core'
-import type { Payload, TypedUser } from 'payload'
+import type { Payload } from 'payload'
 import { planCollectionData } from './expand.js'
 import { readCollectionDataConfig } from './plugin.js'
 import { loadBatch, sourceFields } from './query.js'
+import type { RequestUser } from './sources.js'
 
 export interface ResolveCollectionDataOptions {
   payload: Payload
@@ -11,7 +12,7 @@ export interface ResolveCollectionDataOptions {
   /** Payload's content locale, independent of date/number formatting. */
   contentLocale?: string
   /** Authenticated route previews only. Never cache a personalized result. */
-  preview?: { user: TypedUser; draft?: boolean }
+  preview?: { user: RequestUser; draft?: boolean }
   /** Public renders only. Includes empty lists and the uploads/relationships they display. */
   onDependencies?: (slugs: string[]) => void
   now?: Date

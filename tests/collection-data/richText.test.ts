@@ -6,13 +6,14 @@
 
 import type { Data } from '@puckeditor/core'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { buildConfig, getPayload, type Payload, type TypedUser } from 'payload'
+import { buildConfig, getPayload, type Payload } from 'payload'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { planCollectionData } from '../../src/collection-data/expand.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
+import type { RequestUser } from '../../src/collection-data/sources.js'
 import { describeCollectionSources, loadRows, sourceFields } from '../../src/collection-data/query.js'
 import { fillBudget, fillRichText, htmlToText, MAX_FILLED } from '../../src/collection-data/richText.js'
 import { baseConfig, extendConfig } from '../../src/config/index.js'
@@ -144,7 +145,7 @@ const linkedSources = defineCollectionSources({
 })
 
 let payload: Payload
-let user: TypedUser
+let user: RequestUser
 
 beforeAll(async () => {
   payload = await getPayload({
@@ -172,9 +173,9 @@ beforeAll(async () => {
       plugins: [createCollectionDataPlugin({ sources })],
     }),
   } as never)
-  user = await payload.create({ collection: 'users', data: { email: 'rich@example.com', password: 'rich-password' } }) as unknown as TypedUser
+  user = await payload.create({ overrideAccess: true, collection: 'users', data: { email: 'rich@example.com', password: 'rich-password' } }) as unknown as RequestUser
   user.collection = 'users'
-  await payload.create({ collection: 'posts', data: {
+  await payload.create({ overrideAccess: true, collection: 'posts', data: {
     title: 'Opening night',
     body: { html: hostile },
     secret: { html: '<p>Cast list</p>' },

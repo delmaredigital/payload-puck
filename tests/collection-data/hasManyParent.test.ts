@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Data } from '@puckeditor/core'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { buildConfig, getPayload, type Endpoint, type Payload, type PayloadRequest, type TypedUser } from 'payload'
+import { buildConfig, getPayload, type Endpoint, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { extendConfig, baseConfig } from '../../src/config/index.js'
 import { collectionDataPuck } from '../../src/collection-data/config.js'
 import { createCollectionDataPlugin, defineCollectionSources, resolveCollectionData } from '../../src/collection-data/index.js'
+import type { RequestUser } from '../../src/collection-data/sources.js'
 import type { CollectionRow } from '../../src/collection-data/expand.js'
 import { loadRows, presetAndOrderProblems } from '../../src/collection-data/query.js'
 
@@ -33,7 +34,7 @@ const sources = defineCollectionSources({
 })
 
 let payload: Payload
-let editor: TypedUser
+let editor: RequestUser
 const ids: Record<string, string> = {}
 const renderConfig = extendConfig({ base: baseConfig, integrations: [collectionDataPuck()] })
 
@@ -79,12 +80,12 @@ beforeAll(async () => {
       plugins: [createCollectionDataPlugin({ sources })],
     }),
   } as never)
-  editor = (await payload.create({ collection: 'users', data: { email: 'editor@example.com', password: 'editor-password' } })) as unknown as TypedUser
+  editor = (await payload.create({ overrideAccess: true, collection: 'users', data: { email: 'editor@example.com', password: 'editor-password' } })) as unknown as RequestUser
   editor.collection = 'users'
 
   const stage = async (name: string, state: 'published' | 'draft' | 'trashed' = 'published') => {
-    const created = await payload.create({ collection: 'stages', draft: state === 'draft', data: { name, _status: state === 'draft' ? 'draft' : 'published' } })
-    if (state === 'trashed') await payload.update({ collection: 'stages', id: created.id, data: { deletedAt: new Date().toISOString() } })
+    const created = await payload.create({ overrideAccess: true, collection: 'stages', draft: state === 'draft', data: { name, _status: state === 'draft' ? 'draft' : 'published' } })
+    if (state === 'trashed') await payload.update({ overrideAccess: true, collection: 'stages', id: created.id, data: { deletedAt: new Date().toISOString() } })
     ids[name] = String(created.id)
   }
   await stage('Big Hall')
@@ -95,6 +96,7 @@ beforeAll(async () => {
   await stage('Old Stage', 'trashed')
 
   const show = (title: string, stages: string[], extra: Record<string, unknown> = {}) => payload.create({
+    overrideAccess: true,
     collection: 'shows', draft: extra._status === 'draft',
     data: { title, stages: stages.map((name) => Number(ids[name])), _status: 'published', ...extra } as never,
   })
@@ -110,10 +112,10 @@ beforeAll(async () => {
   for (const n of [1, 2, 3, 4]) await show(`Act ${n}`, ['Big Hall'], { filler: true })
 
   // "north" + "west-hamlet" and "north-west" + "hamlet" both read "north-west-hamlet".
-  await payload.create({ collection: 'rooms' as never, data: { id: 'north', name: 'North' } as never })
-  await payload.create({ collection: 'rooms' as never, data: { id: 'north-west', name: 'North West' } as never })
-  await payload.create({ collection: 'acts' as never, data: { id: 'west-hamlet', title: 'West Hamlet', rooms: ['north'] } as never })
-  await payload.create({ collection: 'acts' as never, data: { id: 'hamlet', title: 'Hamlet', rooms: ['north-west'] } as never })
+  await payload.create({ overrideAccess: true, collection: 'rooms' as never, data: { id: 'north', name: 'North' } as never })
+  await payload.create({ overrideAccess: true, collection: 'rooms' as never, data: { id: 'north-west', name: 'North West' } as never })
+  await payload.create({ overrideAccess: true, collection: 'acts' as never, data: { id: 'west-hamlet', title: 'West Hamlet', rooms: ['north'] } as never })
+  await payload.create({ overrideAccess: true, collection: 'acts' as never, data: { id: 'hamlet', title: 'Hamlet', rooms: ['north-west'] } as never })
 }, 60_000)
 
 afterAll(async () => { await payload?.destroy() })
