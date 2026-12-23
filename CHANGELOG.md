@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for [pointing out](https://github.com/delmaredigital/payload-puck/issues/81) that only one integration could do this.
 
+### Fixed
+
+- **Saving from Preview keeps the language you are editing.** Following a link in the editor's Preview and choosing **Save & Navigate** saved the page without its language. Where `puckData` is localized, the text went into the default language's draft and replaced it. Preview now sends the same request as the Save button, and the save event names the language.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added

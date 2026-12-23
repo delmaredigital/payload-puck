@@ -779,19 +779,7 @@ export function PuckEditorImpl({
     const data = latestDataRef.current
     setIsSaving(true)
     try {
-      const response = await fetch(`${apiEndpoint}/${pageId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          puckData: data,
-          title: data?.root?.props?.title || pageTitle,
-          slug: data?.root?.props?.slug || pageSlug,
-          // Page-tree integration: include folder and pageSegment if present
-          folder: data?.root?.props?.folder,
-          pageSegment: data?.root?.props?.pageSegment,
-          draft: true,
-        }),
-      })
+      const response = await makeSaveRequest(data, { publish: false })
 
       if (!response.ok) {
         const errorData = await response.json()
@@ -805,17 +793,17 @@ export function PuckEditorImpl({
       savedDataRef.current = data
       markClean()
       onSaveSuccess?.(data)
-      reportSave('save', { status: 'draft' })
+      reportSave('save', { status: 'draft' }, currentLocale)
     } catch (error) {
       console.error('Error saving page:', error)
       setSaveError(error instanceof Error ? error.message : 'Unknown error')
       onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
-      reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' })
+      reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
       throw error // Re-throw so preview modal knows save failed
     } finally {
       setIsSaving(false)
     }
-  }, [apiEndpoint, pageId, pageTitle, pageSlug, markClean, onSaveSuccess, onSaveError, reportSave])
+  }, [makeSaveRequest, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale])
 
   // Keyed on the individual options so an inline `dnd` object from the caller
   // doesn't hand <Puck> a new reference on every render
