@@ -174,7 +174,8 @@ export interface PuckApiAuthHooks {
   ) => Promise<PermissionResult> | PermissionResult
 
   /**
-   * Check if user can publish a specific page (change status to published)
+   * Check if user can publish a specific page (change status to published), or
+   * take a published page offline
    * @default Falls back to canEdit, then to Payload collection access
    */
   canPublish?: (
@@ -417,7 +418,7 @@ export interface UpdatePageBody {
    * Used by Payload's versions.drafts system.
    */
   draft?: boolean
-  /** When true, take the live page offline and keep it as a draft. */
+  /** When true, take the live page offline and keep it as a draft. Needs `canPublish`. */
   unpublish?: boolean
   /**
    * Mark this page as the homepage.
