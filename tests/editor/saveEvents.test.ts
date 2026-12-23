@@ -58,7 +58,8 @@ async function mount(props: Record<string, unknown> = {}) {
       headerActionsStart: createElement(EditTitle), ...props,
     }))
   })
-  await vi.waitFor(() => expect(button('Save')).toBeDefined())
+  // The editor loads lazily, which can take over a second on a busy machine.
+  await vi.waitFor(() => expect(button('Save')).toBeDefined(), { timeout: 4000 })
 }
 
 /** A button in the editor, or in a dialog on the page around it */

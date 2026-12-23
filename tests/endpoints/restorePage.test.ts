@@ -172,7 +172,10 @@ describe.each(['endpoint', 'factory'] as const)('restoring a version through the
       const doc = await restore('translated', id, older, { locale: 'fr' })
       expect(doc._status).toBe('draft')
       expect(await visitor('translated', id)).toEqual(['Second', 'Bonjour'])
-      expect(textOf(await read('translated', id, { draft: true, locale: 'fr' }))).toBeNull()
+      // Payload 3.69 keeps the text that is there now, in its own restore too. Releases that
+      // old have one status per page.
+      const { _status } = await read('perlanguage', await create('perlanguage'), { locale: 'all' })
+      expect(textOf(await read('translated', id, { draft: true, locale: 'fr' }))).toBe(typeof _status === 'object' ? null : 'Bonjour')
     })
 
     it('goes live, with the older texts, when no language loses its text', async () => {
