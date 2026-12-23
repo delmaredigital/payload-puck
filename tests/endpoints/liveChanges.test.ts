@@ -284,6 +284,19 @@ describe('someone who may not publish', () => {
     }
     expect(await find(home)).toMatchObject({ isHomepage: true, _status: 'published' })
 
+    // Both hooks are asked about the current homepage, and only `canPublish` again about this page.
+    const asked: string[] = []
+    const base = routes(true)
+    const canEdit = (_: unknown, pageId: string) => { asked.push(pageId); return { allowed: pageId !== home } }
+    const { PATCH } = createPuckApiRoutesWithId({ ...base, auth: { ...base.auth, canEdit } })
+    const before = await Promise.all([find(home), find(id)])
+    for (const status of [{}, { status: 'published' }]) {
+      asked.length = 0
+      expect((await PATCH(request('PATCH', 'admin', { title: 'Taken over', ...swap, ...status }), at(id))).status).toBe(403)
+      expect(asked).toEqual([id, home])
+      expect(await Promise.all([find(home), find(id)])).toEqual(before)
+    }
+
     const create = (status: string) => createPuckApiRoutes(routes(false)).POST(request('POST', 'admin', { title: 'New', slug: `new-${++count}`, status }), {} as never)
     expect((await create('published')).status).toBe(403)
     expect((await create('draft')).status).toBe(201)
@@ -376,7 +389,8 @@ describe.each(BOTH)('a homepage swap through the %s', (via) => {
     const write = payload.db.updateOne.bind(payload.db)
     let raced = false
     vi.spyOn(payload.db, 'updateOne').mockImplementation((async (args: Doc) => {
-      if (!raced && args.data.isHomepage === false && args.data._status === 'published') {
+      // The direct write is the one with a condition
+      if (!raced && args.where) {
         raced = true
         await write({ collection: 'pages', id: home, data: { title: 'Newer', updatedAt: new Date(Date.now() + 1000).toISOString() } } as never)
       }

@@ -8,14 +8,15 @@ import { collectionHasDrafts } from '../../plugin/hooks/isHomepageUnique.js'
 import { mayPublish, mayUpdate } from './liveDocument.js'
 
 /**
- * Whether this user may change a page that visitors can open: `canPublish` (or
- * `canEdit` without it) must allow it, and so must the collection's `update`
- * access for a published page.
+ * Whether this user may change a page that visitors can open: `canEdit` and
+ * `canPublish` must allow it, and so must the collection's `update` access for a
+ * published page. Set `canEditAsked` for the page in the URL, where the route has
+ * asked `canEdit` already.
  *
  * In a collection without drafts every page is public and every save is live, so
- * there `canEdit` and `update` access decide.
+ * there `canPublish` is not asked, and `update` access needs no published status.
  */
-export async function mayChangeLivePage({ auth, user, payload, access, collection, id, locale }: {
+export async function mayChangeLivePage({ auth, user, payload, access, collection, id, locale, canEditAsked }: {
   auth: PuckApiAuthHooks
   user: AuthenticatedUser
   payload: Payload
@@ -23,15 +24,18 @@ export async function mayChangeLivePage({ auth, user, payload, access, collectio
   collection: string
   id: string
   locale?: string
+  canEditAsked?: boolean
 }): Promise<PermissionResult> {
   const hasDrafts = collectionHasDrafts(payload.collections?.[collection]?.config)
-  const hook = hasDrafts ? auth.canPublish || auth.canEdit : auth.canEdit
-  // SQL databases have numeric ids; the hooks compare with the string from the URL
-  const permission = hook ? await hook(user, String(id)) : { allowed: true }
-  if (!permission.allowed) return permission
+  for (const hook of [!canEditAsked && auth.canEdit, hasDrafts && auth.canPublish]) {
+    if (!hook) continue
+    // SQL databases have numeric ids; the hooks compare with the string from the URL
+    const permission = await hook(user, String(id))
+    if (!permission.allowed) return permission
+  }
 
   const args = access()
-  if (args.overrideAccess) return permission // dangerouslyDisableCollectionAccessControl
+  if (args.overrideAccess) return { allowed: true } // dangerouslyDisableCollectionAccessControl
   const req = await localRequest(payload, { req: args.req, user: args.user, locale })
   return { allowed: await (hasDrafts ? mayPublish(req, collection, id) : mayUpdate(req, collection, id, {})) }
 }
