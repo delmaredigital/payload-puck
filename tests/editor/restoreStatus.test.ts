@@ -40,6 +40,7 @@ let restoredStatus: 'draft' | 'published'
 
 /** The page's status in the header, without what it says about saving */
 const status = () => container.querySelector('[data-payload-puck-status]')?.firstElementChild?.textContent
+const rows = () => [...container.querySelectorAll('[data-payload-puck-version]')]
 const button = (label: string) => [...container.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)
 
 async function offersUnpublish() {
@@ -129,9 +130,40 @@ it('lists the version that a save just made', async () => {
       pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', headerActionsStart: createElement(EditTitle),
     }))
   })
-  await vi.waitFor(() => expect(container.textContent).toContain('1 version available'), { timeout: 4000 })
+  await vi.waitFor(() => expect(rows()).toHaveLength(1), { timeout: 4000 })
   await act(async () => { button('Edit')!.click() })
   await vi.waitFor(() => expect(button('Save')!.disabled).toBe(false))
   await act(async () => { button('Save')!.click() })
-  await vi.waitFor(() => expect(container.textContent).toContain('2 versions available'))
+  await vi.waitFor(() => expect(rows()).toHaveLength(2))
+  expect(rows()[0].textContent).toMatch(/Current$/)
+})
+
+it('keeps the list in place while it loads again, and when that fails', async () => {
+  let answerVersions = async () => Response.json({ docs: [version('2', 'Home', 'published'), version('1', 'Home', 'draft')] })
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/versions') ? answerVersions() : Response.json({ doc: {} }))))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', headerActionsStart: createElement(EditTitle),
+    }))
+  })
+  await vi.waitFor(() => expect(rows()).toHaveLength(2), { timeout: 4000 })
+  // Date and time, then the status in words; the title is the page's own
+  expect(rows()[0].textContent).toMatch(/2026.*:00.*PublishedCurrent$/)
+  expect(rows()[1].textContent).toMatch(/2026.*:00.*DraftRestore$/)
+
+  const loads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/versions')).length
+  const before = loads()
+  let fail = () => {}
+  answerVersions = () => new Promise((_, reject) => { fail = () => reject(new Error('Offline')) })
+  await act(async () => { button('Edit')!.click() })
+  await vi.waitFor(() => expect(button('Save')!.disabled).toBe(false))
+  await act(async () => { button('Save')!.click() })
+  await vi.waitFor(() => expect(loads()).toBe(before + 1))
+  expect(rows()).toHaveLength(2)
+  expect(container.textContent).not.toContain('Loading versions')
+
+  await act(async () => fail())
+  expect(container.textContent).toContain('Offline')
+  expect(rows()).toHaveLength(2)
 })

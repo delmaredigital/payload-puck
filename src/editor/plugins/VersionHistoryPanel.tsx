@@ -71,11 +71,6 @@ const styles = {
     color: 'var(--puck-color-grey-02)',
     margin: 0,
   } as CSSProperties,
-  headerSubtitle: {
-    fontSize: '12px',
-    color: 'var(--puck-color-grey-05)',
-    marginTop: '4px',
-  } as CSSProperties,
   content: {
     flex: 1,
     overflowY: 'auto',
@@ -142,35 +137,19 @@ const styles = {
     flex: 1,
     minWidth: 0,
   } as CSSProperties,
-  versionHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    flexWrap: 'wrap',
-  } as CSSProperties,
   versionDate: {
     fontSize: '14px',
     fontWeight: 500,
     color: 'var(--puck-color-grey-02)',
   } as CSSProperties,
-  badge: {
+  badgeCurrent: {
     fontSize: '11px',
     fontWeight: 500,
     borderRadius: '4px',
     padding: '2px 6px',
-  } as CSSProperties,
-  badgeCurrent: {
+    flexShrink: 0,
     backgroundColor: 'var(--puck-color-azure-11)',
     color: 'var(--puck-color-azure-04)',
-  } as CSSProperties,
-  badgePublished: {
-    backgroundColor: 'var(--puck-color-green-11)',
-    color: 'var(--puck-color-green-04)',
-  } as CSSProperties,
-  autosaveText: {
-    fontSize: '11px',
-    color: 'var(--puck-color-grey-06)',
-    fontStyle: 'italic',
   } as CSSProperties,
   versionDetails: {
     fontSize: '12px',
@@ -199,11 +178,13 @@ const styles = {
     opacity: 0.5,
     cursor: 'not-allowed',
   } as CSSProperties,
-  checkIcon: {
-    width: '16px',
-    height: '16px',
-    color: 'var(--puck-color-azure-05)',
-    flexShrink: 0,
+  errorMessage: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '12px 16px',
+    fontSize: '13px',
+    color: 'var(--puck-color-red-06)',
   } as CSSProperties,
   successMessage: {
     display: 'flex',
@@ -244,9 +225,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
   // Without localization, Payload 3 returns {} here and Payload 4 returns null
   const currentLocale = useLocale()?.code
 
-  // Fetch versions on mount
+  // Fetch versions. The list that is there stays until the new one arrives
   const fetchVersions = useCallback(async () => {
-    setIsLoading(true)
     setError(null)
     try {
       const url = `${apiEndpoint}/${pageId}/versions?limit=20${currentLocale ? `&locale=${currentLocale}` : ''}`;
@@ -281,7 +261,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
   // Handle version restore
   const handleRestore = useCallback(
     async (version: PageVersion) => {
-      if (!confirm(`Restore this version from ${formatDate(version.updatedAt)}? This will replace your current content.`)) {
+      if (!confirm(`Restore the version of ${formatDate(version.updatedAt)}? This will replace your current content.`)) {
         return
       }
 
@@ -316,7 +296,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
         }
 
         // Show success message
-        setSuccessMessage(`Restored version from ${formatDate(version.updatedAt)}`)
+        setSuccessMessage(`Restored the version of ${formatDate(version.updatedAt)}`)
         setTimeout(() => setSuccessMessage(null), 3000)
 
         // Notify parent to mark as clean, handing over the restored data so it
@@ -335,26 +315,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
     [apiEndpoint, pageId, dispatch, config, onRestoreSuccess, fetchVersions, currentLocale]
   )
 
-  // Format date for display
   function formatDate(dateStr: string): string {
-    const date = new Date(dateStr)
-    const now = new Date()
-    const diffMs = now.getTime() - date.getTime()
-    const diffMins = Math.floor(diffMs / 60000)
-    const diffHours = Math.floor(diffMs / 3600000)
-    const diffDays = Math.floor(diffMs / 86400000)
-
-    if (diffMins < 1) return 'Just now'
-    if (diffMins < 60) return `${diffMins}m ago`
-    if (diffHours < 24) return `${diffHours}h ago`
-    if (diffDays < 7) return `${diffDays}d ago`
-    return date.toLocaleDateString()
-  }
-
-  // Format time for display
-  function formatTime(dateStr: string): string {
-    const date = new Date(dateStr)
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return new Date(dateStr).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
   }
 
   return (
@@ -362,11 +324,6 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
       {/* Header */}
       <div style={styles.header}>
         <h3 style={styles.headerTitle}>Version History</h3>
-        {!isLoading && !error && versions.length > 0 && (
-          <div style={styles.headerSubtitle}>
-            {versions.length} version{versions.length !== 1 ? 's' : ''} available
-          </div>
-        )}
       </div>
 
       {/* Content */}
@@ -379,12 +336,19 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
           </div>
         )}
 
+        {error && versions.length > 0 && (
+          <div role="alert" style={styles.errorMessage}>
+            <AlertCircle style={{ width: '16px', height: '16px', flexShrink: 0 }} />
+            {error}
+          </div>
+        )}
+
         {isLoading ? (
           <div style={styles.loadingContainer}>
             <Loader2 style={styles.loadingIcon} />
             <span style={styles.loadingText}>Loading versions...</span>
           </div>
-        ) : error ? (
+        ) : error && versions.length === 0 ? (
           <div style={styles.errorContainer}>
             <AlertCircle style={styles.errorIcon} />
             <div style={styles.errorText as CSSProperties}>{error}</div>
@@ -401,6 +365,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
           versions.map((version, index) => (
             <div
               key={version.id}
+              data-payload-puck-version=""
               style={{
                 ...styles.versionItem,
                 backgroundColor: hoveredIndex === index ? 'var(--puck-color-grey-11)' : 'transparent',
@@ -410,31 +375,12 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
             >
               {/* Version info */}
               <div style={styles.versionInfo}>
-                <div style={styles.versionHeader}>
-                  <span style={styles.versionDate}>
-                    {formatDate(version.updatedAt)}
-                  </span>
-                  {index === 0 && (
-                    <span style={{ ...styles.badge, ...styles.badgeCurrent }}>
-                      Current
-                    </span>
-                  )}
-                  {version.version._status === 'published' && (
-                    <span style={{ ...styles.badge, ...styles.badgePublished }}>
-                      Published
-                    </span>
-                  )}
-                  {version.autosave && (
-                    <span style={styles.autosaveText}>
-                      auto
-                    </span>
-                  )}
-                </div>
+                <div style={styles.versionDate}>{formatDate(version.updatedAt)}</div>
                 <div style={styles.versionDetails}>
-                  {formatTime(version.updatedAt)}
-                  {version.version.title && (
-                    <span> &middot; {version.version.title}</span>
-                  )}
+                  {[
+                    version.version._status && (version.version._status === 'published' ? 'Published' : 'Draft'),
+                    version.autosave && 'Autosaved',
+                  ].filter(Boolean).join(' · ')}
                 </div>
               </div>
 
@@ -468,10 +414,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
                 </button>
               )}
 
-              {/* Current indicator */}
-              {index === 0 && (
-                <Check style={styles.checkIcon} />
-              )}
+              {index === 0 && <span style={styles.badgeCurrent}>Current</span>}
             </div>
           ))
         )}
