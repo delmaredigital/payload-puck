@@ -189,7 +189,8 @@ COMPOSITION:
       },
       alignment: {
         ai: {
-          instructions: "'left', 'center', or 'right'. Usually 'left' for cards.",
+          instructions:
+            "Leave unset, so that a card in a Grid or Columns fills its column. Use 'left', 'center' or 'right' only for a card that should be as narrow as its text.",
           schema: alignmentSchema,
         },
       },
