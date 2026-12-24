@@ -168,15 +168,6 @@ const styles = {
     border: '1px solid var(--theme-elevation-150)',
     overflow: 'hidden',
   } as CSSProperties,
-  previewEmpty: {
-    height: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: '12px',
-    color: 'var(--theme-elevation-500)',
-    backgroundColor: 'var(--theme-elevation-50)',
-  } as CSSProperties,
   checkerboard: {
     position: 'absolute',
     inset: 0,
@@ -184,17 +175,6 @@ const styles = {
       'linear-gradient(45deg, #e0e0e0 25%, transparent 25%), linear-gradient(-45deg, #e0e0e0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e0e0e0 75%), linear-gradient(-45deg, transparent 75%, #e0e0e0 75%)',
     backgroundSize: '12px 12px',
     backgroundPosition: '0 0, 0 6px, 6px -6px, -6px 0px',
-  } as CSSProperties,
-  contentContainer: {
-    minHeight: '100px',
-  } as CSSProperties,
-  emptyContent: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: '96px',
-    fontSize: '14px',
-    color: 'var(--theme-elevation-500)',
   } as CSSProperties,
   imageOptionsContainer: {
     display: 'flex',
@@ -331,28 +311,24 @@ interface BackgroundPreviewProps {
 function BackgroundPreview({ value }: BackgroundPreviewProps) {
   const style = backgroundValueToCSS(value)
   const imageOpacity = getBackgroundImageOpacity(value)
-  const hasBackground = value.type !== 'none' && Object.keys(style).length > 0
+
+  // Nothing to show yet, or shown by the gradient editor below
+  if (value.type === 'gradient' || Object.keys(style).length === 0) return null
 
   return (
     <div style={styles.previewContainer as CSSProperties}>
       {/* Checkerboard background for transparency preview */}
-      {hasBackground && <div style={styles.checkerboard as CSSProperties} />}
+      <div style={styles.checkerboard as CSSProperties} />
 
       {/* Background layer */}
-      {hasBackground && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            ...style,
-            opacity: imageOpacity !== undefined ? imageOpacity : 1,
-          } as CSSProperties}
-        />
-      )}
-
-      {!hasBackground && (
-        <div style={styles.previewEmpty}>No background</div>
-      )}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          ...style,
+          opacity: imageOpacity !== undefined ? imageOpacity : 1,
+        } as CSSProperties}
+      />
     </div>
   )
 }
@@ -803,94 +779,92 @@ function BackgroundFieldInner({
       </div>
 
       {/* Tab Content */}
-      <div style={styles.contentContainer}>
-        {currentType === 'none' && (
-          <div style={styles.emptyContent}>No background selected</div>
-        )}
-
-        {currentType === 'solid' && (
-          <ColorPickerField
-            value={currentValue.solid || null}
-            onChange={handleSolidChange}
-            readOnly={readOnly}
-            showOpacity={showOpacity}
-            presets={colorPresets}
-          />
-        )}
-
-        {currentType === 'gradient' && (
-          <GradientEditor
-            value={currentValue.gradient || null}
-            onChange={handleGradientChange}
-            readOnly={readOnly}
-          />
-        )}
-
-        {currentType === 'image' && (
-          <div style={styles.imageOptionsContainer as CSSProperties}>
-            <ImageOptions
-              value={currentValue.image || DEFAULT_IMAGE}
-              onChange={handleImageChange}
+      {currentType !== 'none' && (
+        <div>
+          {currentType === 'solid' && (
+            <ColorPickerField
+              value={currentValue.solid || null}
+              onChange={handleSolidChange}
               readOnly={readOnly}
-              apiEndpoint={apiEndpoint}
+              showOpacity={showOpacity}
+              presets={colorPresets}
             />
+          )}
 
-            {/* Overlay Section - only show when image is selected */}
-            {currentValue.image?.media && (
-              <div style={styles.overlaySection as CSSProperties}>
-                <label style={styles.checkboxRow}>
-                  <input
-                    type="checkbox"
-                    checked={overlayEnabled}
-                    onChange={(e) => handleOverlayToggle(e.target.checked)}
-                    disabled={readOnly}
-                    style={styles.checkbox}
-                  />
-                  <span style={styles.checkboxLabel}>Enable overlay</span>
-                </label>
+          {currentType === 'gradient' && (
+            <GradientEditor
+              value={currentValue.gradient || null}
+              onChange={handleGradientChange}
+              readOnly={readOnly}
+            />
+          )}
 
-                {overlayEnabled && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' } as CSSProperties}>
-                    {/* Overlay Type Toggle */}
-                    <div style={styles.tabContainer}>
-                      <TabButton
-                        active={overlayType === 'solid'}
-                        onClick={() => handleOverlayTypeChange('solid')}
-                        disabled={readOnly}
-                      >
-                        Solid Color
-                      </TabButton>
-                      <TabButton
-                        active={overlayType === 'gradient'}
-                        onClick={() => handleOverlayTypeChange('gradient')}
-                        disabled={readOnly}
-                      >
-                        Gradient
-                      </TabButton>
+          {currentType === 'image' && (
+            <div style={styles.imageOptionsContainer as CSSProperties}>
+              <ImageOptions
+                value={currentValue.image || DEFAULT_IMAGE}
+                onChange={handleImageChange}
+                readOnly={readOnly}
+                apiEndpoint={apiEndpoint}
+              />
+
+              {/* Overlay Section - only show when image is selected */}
+              {currentValue.image?.media && (
+                <div style={styles.overlaySection as CSSProperties}>
+                  <label style={styles.checkboxRow}>
+                    <input
+                      type="checkbox"
+                      checked={overlayEnabled}
+                      onChange={(e) => handleOverlayToggle(e.target.checked)}
+                      disabled={readOnly}
+                      style={styles.checkbox}
+                    />
+                    <span style={styles.checkboxLabel}>Enable overlay</span>
+                  </label>
+
+                  {overlayEnabled && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' } as CSSProperties}>
+                      {/* Overlay Type Toggle */}
+                      <div style={styles.tabContainer}>
+                        <TabButton
+                          active={overlayType === 'solid'}
+                          onClick={() => handleOverlayTypeChange('solid')}
+                          disabled={readOnly}
+                        >
+                          Solid Color
+                        </TabButton>
+                        <TabButton
+                          active={overlayType === 'gradient'}
+                          onClick={() => handleOverlayTypeChange('gradient')}
+                          disabled={readOnly}
+                        >
+                          Gradient
+                        </TabButton>
+                      </div>
+
+                      {/* Overlay Editor */}
+                      {overlayType === 'solid' ? (
+                        <ColorPickerField
+                          value={currentValue.overlay?.solid || null}
+                          onChange={handleOverlaySolidChange}
+                          readOnly={readOnly}
+                          showOpacity={true}
+                        />
+                      ) : (
+                        <GradientEditor
+                          value={currentValue.overlay?.gradient || null}
+                          onChange={handleOverlayGradientChange}
+                          readOnly={readOnly}
+                        />
+                      )}
                     </div>
-
-                    {/* Overlay Editor */}
-                    {overlayType === 'solid' ? (
-                      <ColorPickerField
-                        value={currentValue.overlay?.solid || null}
-                        onChange={handleOverlaySolidChange}
-                        readOnly={readOnly}
-                        showOpacity={true}
-                      />
-                    ) : (
-                      <GradientEditor
-                        value={currentValue.overlay?.gradient || null}
-                        onChange={handleOverlayGradientChange}
-                        readOnly={readOnly}
-                      />
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

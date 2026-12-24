@@ -85,12 +85,17 @@ const styles = {
     gap: '8px',
   } as CSSProperties,
   colorInput: {
-    width: '40px',
-    height: '40px',
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
     padding: 0,
-    border: '1px solid var(--theme-elevation-150)',
-    borderRadius: '6px',
+    border: 'none',
     cursor: 'pointer',
+  } as CSSProperties,
+  pickerFocused: {
+    outline: '2px solid var(--theme-elevation-800)',
+    outlineOffset: '1px',
   } as CSSProperties,
   hexInput: {
     flex: '1 1 80px',
@@ -237,6 +242,7 @@ function ColorPickerFieldInner({
   const theme = useTheme()
   const resolvedPresets = presets ?? theme.colorPresets
   const [hexInput, setHexInput] = useState(value?.hex || '')
+  const [pickerFocused, setPickerFocused] = useState(false)
 
   const handleColorChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const newHex = e.target.value
@@ -303,17 +309,25 @@ function ColorPickerFieldInner({
 
       {/* Color picker and hex input row */}
       <div style={styles.row}>
-        {/* Native color picker */}
-        <input
-          type="color"
-          value={value?.hex || '#000000'}
-          onChange={handleColorChange}
-          disabled={readOnly}
-          style={{
-            ...styles.colorInput,
-            ...(readOnly ? { cursor: 'not-allowed', opacity: 0.5 } : {}),
-          }}
-        />
+        {/* Native color picker. It cannot be empty: without a color it would show
+            black, so it stays invisible over an empty swatch */}
+        <div style={{ ...styles.previewSwatch, ...(pickerFocused ? styles.pickerFocused : {}) }}>
+          <div style={styles.checkerboard} />
+          <input
+            type="color"
+            aria-label={label ? `${label}: pick a color` : 'Pick a color'}
+            value={value?.hex || '#000000'}
+            onChange={handleColorChange}
+            onFocus={() => setPickerFocused(true)}
+            onBlur={() => setPickerFocused(false)}
+            disabled={readOnly}
+            style={{
+              ...styles.colorInput,
+              opacity: !value?.hex ? 0 : readOnly ? 0.5 : 1,
+              ...(readOnly ? { cursor: 'not-allowed' } : {}),
+            }}
+          />
+        </div>
 
         {/* Hex input */}
         <input
@@ -321,7 +335,7 @@ function ColorPickerFieldInner({
           value={hexInput}
           onChange={handleHexInputChange}
           onBlur={handleHexInputBlur}
-          placeholder="#000000"
+          placeholder="No color"
           disabled={readOnly}
           style={styles.hexInput}
         />

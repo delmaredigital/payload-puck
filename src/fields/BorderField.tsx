@@ -40,17 +40,33 @@ interface BorderFieldProps {
 // Default Value
 // =============================================================================
 
-const DEFAULT_VALUE: BorderValue = {
-  width: 1,
-  color: { hex: '#e5e7eb', opacity: 100 }, // gray-200
-  radius: 0,
-  style: 'solid',
-  sides: {
-    top: true,
-    right: true,
-    bottom: true,
-    left: true,
-  },
+const ALL_SIDES: BorderValue['sides'] = { top: true, right: true, bottom: true, left: true }
+const NO_SIDES: BorderValue['sides'] = { top: false, right: false, bottom: false, left: false }
+const DEFAULT_COLOR: ColorValue = { hex: '#e5e7eb', opacity: 100 } // gray-200
+
+/**
+ * No border. Without sides it sets no line at all, so rounding the corners of a
+ * block that has a border of its own, such as an outline button, leaves that alone.
+ */
+const NO_BORDER: BorderValue = { width: 0, color: null, radius: 0, style: 'solid', sides: NO_SIDES }
+
+const hasSides = ({ sides }: BorderValue) => sides.top || sides.right || sides.bottom || sides.left
+const hasBorder = (value: BorderValue) => value.style !== 'none' && value.width > 0 && hasSides(value)
+
+/** What the page shows for a value. With style None that is nothing, not even the radius. */
+function effectiveBorder(value: BorderValue | null): BorderValue {
+  if (!value) return NO_BORDER
+  return value.style === 'none' ? { ...value, ...NO_BORDER, color: value.color } : value
+}
+
+/** The value with a line that can be seen: a width, a color and at least one side */
+function withBorder(value: BorderValue): BorderValue {
+  return {
+    ...value,
+    width: value.width || 1,
+    color: value.color ?? DEFAULT_COLOR,
+    sides: hasSides(value) ? value.sides : ALL_SIDES,
+  }
 }
 
 // =============================================================================
@@ -202,16 +218,13 @@ function BorderFieldInner({
   label,
   readOnly,
 }: BorderFieldProps) {
-  // Use default if no value
-  const currentValue = value || DEFAULT_VALUE
+  const currentValue = effectiveBorder(value)
+  const bordered = hasBorder(currentValue)
 
   // Handle width change
   const handleWidthChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const newWidth = parseInt(e.target.value, 10) || 0
-    onChange({
-      ...currentValue,
-      width: Math.max(0, newWidth),
-    })
+    const width = Math.max(0, parseInt(e.target.value, 10) || 0)
+    onChange(width ? withBorder({ ...currentValue, width }) : { ...currentValue, width })
   }, [currentValue, onChange])
 
   // Handle color change
@@ -224,20 +237,18 @@ function BorderFieldInner({
 
   // Handle radius change
   const handleRadiusChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const newRadius = parseInt(e.target.value, 10) || 0
-    onChange({
-      ...currentValue,
-      radius: Math.max(0, newRadius),
-    })
+    const radius = Math.max(0, parseInt(e.target.value, 10) || 0)
+    // Without corners or sides nothing is set
+    onChange(radius || hasSides(currentValue) ? { ...currentValue, radius } : null)
   }, [currentValue, onChange])
 
   // Handle style change
   const handleStyleChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
-    onChange({
-      ...currentValue,
-      style: e.target.value as BorderStyle,
-    })
-  }, [currentValue, onChange])
+    const style = e.target.value as BorderStyle
+    if (style !== 'none') onChange(withBorder({ ...(value ?? NO_BORDER), style }))
+    else if (currentValue.radius) onChange({ ...currentValue, width: 0, sides: NO_SIDES })
+    else onChange({ ...currentValue, style })
+  }, [value, currentValue, onChange])
 
   // Handle side toggle
   const handleSideToggle = useCallback((side: 'top' | 'right' | 'bottom' | 'left') => {
@@ -287,23 +298,24 @@ function BorderFieldInner({
         )}
       </div>
 
-      {/* Border preview */}
-      <div
-        style={{
-          ...styles.preview,
-          borderWidth: currentValue.style !== 'none' ? `${currentValue.width}px` : 0,
-          borderStyle: currentValue.style,
-          borderColor: currentValue.color?.hex || '#000000',
-          borderRadius: `${currentValue.radius}px`,
-          borderTopWidth: currentValue.sides.top && currentValue.style !== 'none' ? `${currentValue.width}px` : 0,
-          borderRightWidth: currentValue.sides.right && currentValue.style !== 'none' ? `${currentValue.width}px` : 0,
-          borderBottomWidth: currentValue.sides.bottom && currentValue.style !== 'none' ? `${currentValue.width}px` : 0,
-          borderLeftWidth: currentValue.sides.left && currentValue.style !== 'none' ? `${currentValue.width}px` : 0,
-          opacity: (currentValue.color?.opacity ?? 100) / 100,
-        }}
-      >
-        <span style={styles.previewText}>Preview</span>
-      </div>
+      {/* Border preview, once there is something to see */}
+      {(bordered || currentValue.radius > 0) && (
+        <div
+          style={{
+            ...styles.preview,
+            borderStyle: currentValue.style,
+            borderColor: currentValue.color?.hex || '#000000',
+            borderRadius: `${currentValue.radius}px`,
+            borderTopWidth: currentValue.sides.top ? `${currentValue.width}px` : 0,
+            borderRightWidth: currentValue.sides.right ? `${currentValue.width}px` : 0,
+            borderBottomWidth: currentValue.sides.bottom ? `${currentValue.width}px` : 0,
+            borderLeftWidth: currentValue.sides.left ? `${currentValue.width}px` : 0,
+            opacity: (currentValue.color?.opacity ?? 100) / 100,
+          }}
+        >
+          <span style={styles.previewText}>Preview</span>
+        </div>
+      )}
 
       {/* Width and Style row */}
       <div style={styles.grid}>
@@ -325,7 +337,7 @@ function BorderFieldInner({
         <div style={styles.inputGroup as CSSProperties}>
           <label style={styles.inputLabel}>Style</label>
           <select
-            value={currentValue.style}
+            value={bordered ? currentValue.style : 'none'}
             onChange={handleStyleChange}
             disabled={readOnly}
             style={styles.select}
@@ -354,7 +366,7 @@ function BorderFieldInner({
       </div>
 
       {/* Color */}
-      <ColorPickerField
+      {bordered && <ColorPickerField
         value={currentValue.color}
         onChange={handleColorChange}
         label="Color"
@@ -369,10 +381,10 @@ function BorderFieldInner({
           { hex: '#3b82f6', label: 'Blue' },
           { hex: '#ef4444', label: 'Red' },
         ]}
-      />
+      />}
 
       {/* Per-side toggles */}
-      {!readOnly && (
+      {bordered && !readOnly && (
         <div style={styles.sidesSection as CSSProperties}>
           <label style={styles.sidesLabel}>Sides</label>
           <div style={styles.sidesButtons}>
