@@ -82,7 +82,7 @@ function generatePuckEditField(
   adminConfig: PuckAdminConfig = {}
 ): Field {
   const {
-    editorPathPattern = '/pages/{id}/edit',
+    editorPathPattern, // undefined = the editor in the admin
     buttonLabel = 'Visual Editor',
     buttonPosition, // undefined = main area (default), 'sidebar' = sidebar
   } = adminConfig
@@ -90,6 +90,8 @@ function generatePuckEditField(
   return {
     name: 'puckEdit',
     type: 'ui',
+    // The name of the column in the list view
+    label: buttonLabel,
     admin: {
       // Only set position if explicitly specified (sidebar)
       // undefined means main form area in Payload
@@ -100,7 +102,7 @@ function generatePuckEditField(
       },
       custom: {
         collectionSlug,
-        editorPathPattern,
+        ...(editorPathPattern && { editorPathPattern }),
         label: buttonLabel,
       },
     },

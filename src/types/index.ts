@@ -23,7 +23,7 @@ export interface PuckAdminConfig {
   /**
    * Custom URL pattern for the Puck editor (for backwards compatibility)
    * By default, the plugin uses the integrated admin view at /admin/puck-editor/:collection/:id
-   * Use {id} as placeholder for document ID, {collection} for collection slug
+   * Use {id} as placeholder for document ID, {collection} (or {collectionSlug}) for collection slug
    * @deprecated The editor is now integrated into Payload admin. Only use this for custom external editors.
    */
   editorPathPattern?: string

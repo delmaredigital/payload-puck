@@ -3,6 +3,7 @@
 import type { UIFieldClientProps } from 'payload'
 import { useAuth, useDocumentInfo, useConfig } from '@payloadcms/ui'
 import { clipboardEnabled, useClipboardGuard } from '../clipboard/signOut.js'
+import { editorHref, editorLinkSettings, editorLinkStyle } from './editorLink.js'
 
 /**
  * Props for EditWithPuckButton when used standalone
@@ -19,7 +20,7 @@ export interface EditWithPuckButtonProps {
   collectionSlug?: string
   /**
    * Custom path pattern for the Puck editor
-   * Use {id} as placeholder for the document ID, {collection} for collection slug
+   * Use {id} as placeholder for the document ID, {collection} or {collectionSlug} for collection slug
    * @default Uses admin view: '/admin/puck-editor/{collection}/{id}'
    */
   editorPathPattern?: string
@@ -88,30 +89,14 @@ export const EditWithPuckButton = (props: UIFieldClientProps) => {
   const config = (useConfig() as { config?: { routes?: { admin?: string } } } | undefined)?.config
 
   // Extract custom props passed via field config
-  const customProps = (props as any)?.field?.custom as EditWithPuckButtonProps | undefined
-  const label = customProps?.label || 'Visual Editor'
-  const iconOnly = customProps?.iconOnly || false
-  const collection = customProps?.collectionSlug || collectionSlug || 'pages'
+  const settings = editorLinkSettings<EditWithPuckButtonProps>(props?.field)
+  const { label = 'Visual Editor', iconOnly = false } = settings
+  const collection = settings.collectionSlug || collectionSlug || 'pages'
 
   // Deletes a copied block left in this browser by someone else, or kept
   // after signing out (see the block clipboard docs)
   const authUserId = (useAuth() as { user?: { id?: string | number } | null } | undefined)?.user?.id
   useClipboardGuard(authUserId, { enabled: clipboardEnabled(config), clearWhenSignedOut: true })
-
-  // Get admin route from config
-  const adminRoute = config?.routes?.admin || '/admin'
-
-  // Build editor URL - defaults to admin view
-  let editorPath: string
-  if (customProps?.editorPathPattern) {
-    // Custom pattern provided (for backwards compatibility)
-    editorPath = customProps.editorPathPattern
-      .replace('{id}', String(id))
-      .replace('{collection}', collection)
-  } else {
-    // Default: use admin view
-    editorPath = `${adminRoute}/puck-editor/${collection}/${id}`
-  }
 
   if (!id) {
     return null
@@ -119,33 +104,31 @@ export const EditWithPuckButton = (props: UIFieldClientProps) => {
 
   return (
     <div style={{ marginBottom: '1rem' }}>
-      <a
-        href={editorPath}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: iconOnly ? '8px' : '10px 16px',
-          backgroundColor: 'var(--theme-success-500, var(--color-bg-brand, #22c55e))',
-          color: 'white',
-          borderRadius: '6px',
-          textDecoration: 'none',
-          fontSize: '14px',
-          fontWeight: 500,
-          transition: 'background-color 0.15s, opacity 0.15s',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.opacity = '0.9'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.opacity = '1'
-        }}
-        title={iconOnly ? label : undefined}
-      >
-        <PuckIcon size={iconOnly ? 20 : 18} />
-        {!iconOnly && label}
-      </a>
+      <EditorLink
+        href={editorHref({ id, collection, adminRoute: config?.routes?.admin, pattern: settings.editorPathPattern })}
+        label={label}
+        iconOnly={iconOnly}
+      />
     </div>
+  )
+}
+
+function EditorLink({ href, label, iconOnly }: { href: string; label: string; iconOnly: boolean }) {
+  return (
+    <a
+      href={href}
+      style={{ ...editorLinkStyle, ...(iconOnly ? { padding: '8px' } : {}) }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.opacity = '0.9'
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.opacity = '1'
+      }}
+      title={iconOnly ? label : undefined}
+    >
+      <PuckIcon size={iconOnly ? 20 : 18} />
+      {!iconOnly && label}
+    </a>
   )
 }
 
@@ -167,39 +150,14 @@ export function EditWithPuckLink({
   editorPathPattern,
   label = 'Visual Editor',
   iconOnly = false,
+  adminRoute,
 }: EditWithPuckButtonProps & { id: string; adminRoute?: string }) {
-  // Build path - prefer admin view by default
-  const path = editorPathPattern
-    ? editorPathPattern.replace('{id}', id).replace('{collection}', collectionSlug)
-    : `/admin/puck-editor/${collectionSlug}/${id}`
-
   return (
-    <a
-      href={path}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '8px',
-        padding: iconOnly ? '8px' : '10px 16px',
-        backgroundColor: 'var(--theme-success-500, var(--color-bg-brand, #22c55e))',
-        color: 'white',
-        borderRadius: '6px',
-        textDecoration: 'none',
-        fontSize: '14px',
-        fontWeight: 500,
-        transition: 'opacity 0.15s',
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.opacity = '0.9'
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.opacity = '1'
-      }}
-      title={iconOnly ? label : undefined}
-    >
-      <PuckIcon size={iconOnly ? 20 : 18} />
-      {!iconOnly && label}
-    </a>
+    <EditorLink
+      href={editorHref({ id, collection: collectionSlug, adminRoute, pattern: editorPathPattern })}
+      label={label}
+      iconOnly={iconOnly}
+    />
   )
 }
 
