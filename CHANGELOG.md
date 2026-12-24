@@ -5,13 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.16.0] - 2026-12-24
 
 ### Added
 
 - **The Card's picture comes from the media library.** The Card asked for a media ID and a URL. It now has the same picker as the Image block, with the alt text below it. Cards on existing pages keep their picture. In a Collection List you can also choose the image field of the record; placeholders such as `{show.image}` that you typed before keep working, and **From URL** still takes them.
 - **`initialPublished` on `PuckEditor`.** It tells the editor whether visitors can open the page now. The admin editor sets it, and `PuckEditorView` from `/editor` finds it out through the plugin's routes. You only need to do something in two cases. If you mount `PuckEditor` yourself, pass `initialPublished`. If `PuckEditorView` loads pages from a route you wrote yourself, send `published` next to `doc`, or pass `initialPublished`. Otherwise a public page with a newer draft still shows as a draft there.
-- **The routes that load one page also answer `published`**: whether visitors can open the page now, in any language, as far as the user may read the live page. This applies to the plugin's endpoint and to `createPuckApiRoutesWithId`.
+- **The routes that load one page also answer `published`**: whether visitors can open the page now, in any language, as far as the user may read the live page. It is always `false` for a collection without drafts, where every page is public. This applies to the plugin's endpoint and to `createPuckApiRoutesWithId`.
 - **`end` in `createFieldLayout()`** names fields that end the last tab.
 
 ### Changed
