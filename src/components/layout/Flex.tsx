@@ -45,7 +45,6 @@ import { createMarginField } from '../../fields/MarginField.js'
 import { createBackgroundField } from '../../fields/BackgroundField.js'
 import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
-import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import {
   createJustifyContentField,
   createAlignItemsField,
@@ -53,7 +52,7 @@ import {
   type AlignItems,
 } from '../../fields/FlexAlignmentField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
-import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
+import { hideUnusedVisibility, olderVisibilityField } from '../../fields/unusedVisibility.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Tailwind class mappings for flex properties
@@ -134,7 +133,7 @@ export const FlexConfig: ComponentConfig = {
       disallow: ['Section'],
     },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
+    visibility: olderVisibilityField,
     // Semantic element selection
     semanticElement: {
       type: 'select',

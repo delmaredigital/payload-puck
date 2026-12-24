@@ -9,6 +9,8 @@ import { createElement, isValidElement, type ReactNode } from 'react'
 import { FieldGroup, FieldTab, type ComponentConfig, type Config } from '@puckeditor/core'
 import { describe, expect, it } from 'vitest'
 
+import { comprehensiveComponentAiConfig } from '../../src/ai/presets/index.js'
+import { injectAiConfig } from '../../src/ai/utils/injectAiConfig.js'
 import { createFieldLayout } from '../../src/fields/fieldLayout.js'
 import { FieldLayoutView } from '../../src/fields/FieldLayoutView.js'
 import { editorConfig } from '../../src/config/config.editor.js'
@@ -104,6 +106,13 @@ describe('createFieldLayout', () => {
     ])
   })
 
+  it('shows every field without any tabs', () => {
+    const tree = createFieldLayout({ pinned: ['title'], tabs: [], end: ['_reset'] })({
+      fields: fieldNodes(['_visibility', '_reset', 'title', 'text']),
+    })
+    expect(collect(tree)).toEqual(['title', 'text', '_visibility', '_reset'].map((field) => ({ field, tab: null, group: null })))
+  })
+
   it('omits tabs and groups whose fields are all hidden', () => {
     const tree = renderFields({ fields: fieldNodes(['text', 'color']) })
     expect(tabsOf(tree)).toEqual(['General', 'Style'])
@@ -174,5 +183,19 @@ describe('the sidebar of the built-in blocks', () => {
     expect(await shown(null)).toBe(false)
     expect(await shown(undefined)).toBe(false)
     expect(await shown({ xs: false, sm: true, md: true, lg: true, xl: true })).toBe(true)
+  })
+
+  it("leaves a site's own field called visibility alone on a copy of a block", async () => {
+    const own = { type: 'text' as const, label: 'Who can see this' }
+    const copy = { ...ImageConfig, fields: { ...ImageConfig.fields, visibility: own } } as ComponentConfig
+    const wrapped = withBlockVisibility({ components: { Copy: copy } } as unknown as Config).components.Copy as ComponentConfig
+    const resolved = await wrapped.resolveFields!({ type: 'Copy', props: { id: 'x' } } as never, { fields: wrapped.fields } as never)
+    expect((resolved as Record<string, unknown>).visibility).toBe(own)
+  })
+
+  it('still hides the older field with AI on, which copies the fields', async () => {
+    const { fields, resolveFields } = injectAiConfig(editorConfig as unknown as Config, comprehensiveComponentAiConfig).components.Section as ComponentConfig
+    const resolved = await resolveFields!({ type: 'Section', props: { id: 'x' } } as never, { fields } as never)
+    expect((resolved as Record<string, { visible?: boolean }>).visibility.visible).toBe(false)
   })
 })

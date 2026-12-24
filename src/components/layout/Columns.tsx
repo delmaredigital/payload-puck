@@ -41,9 +41,8 @@ import { createResetField } from '../../fields/ResetField.js'
 import { createBackgroundField } from '../../fields/BackgroundField.js'
 import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
-import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
-import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
+import { hideUnusedVisibility, olderVisibilityField } from '../../fields/unusedVisibility.js'
 
 export const MAX_COLUMNS = 4
 
@@ -124,7 +123,7 @@ export const ColumnsConfig: ComponentConfig = {
     column3: { type: 'slot', disallow: ['Section'] },
     column4: { type: 'slot', disallow: ['Section'] },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
+    visibility: olderVisibilityField,
     count: {
       type: 'select',
       label: 'Number of Columns',

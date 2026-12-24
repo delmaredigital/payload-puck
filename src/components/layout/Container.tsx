@@ -41,9 +41,8 @@ import { createResetField } from '../../fields/ResetField.js'
 import { createBackgroundField } from '../../fields/BackgroundField.js'
 import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
-import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
-import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
+import { hideUnusedVisibility, olderVisibilityField } from '../../fields/unusedVisibility.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Default padding (none)
@@ -97,7 +96,7 @@ export const ContainerConfig: ComponentConfig = {
       type: 'slot',
     },
     // Visibility first
-    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
+    visibility: olderVisibilityField,
     // Semantic element selection
     semanticElement: {
       type: 'select',

@@ -38,9 +38,8 @@ import { createAlignmentField, type Alignment } from '../../fields/AlignmentFiel
 import { createAnimationField } from '../../fields/AnimationField.js'
 import { createTransformField } from '../../fields/TransformField.js'
 import { createResetField } from '../../fields/ResetField.js'
-import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
-import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
+import { hideUnusedVisibility, olderVisibilityField } from '../../fields/unusedVisibility.js'
 
 // Default padding with standard spacing (replaces hardcoded py-4 px-4)
 const DEFAULT_PADDING: PaddingValue = {
@@ -97,7 +96,7 @@ export const ImageConfig: ComponentConfig = {
       label: 'Alt Text',
     },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
+    visibility: olderVisibilityField,
     aspectRatio: aspectRatioField,
     link: {
       type: 'text',

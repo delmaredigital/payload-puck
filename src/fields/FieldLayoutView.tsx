@@ -53,14 +53,15 @@ export function FieldLayoutView({
   fields: RenderedFields
 }) {
   const unplaced = Object.keys(fields).filter((name) => !placed.includes(name))
+  const nodes = (names: string[]) => names.filter((name) => name in fields).map((name) => fields[name])
 
   return (
     <>
       {layout.pinned?.map((name) => fields[name])}
       {layout.tabs.map((tab, index) => {
         const content = tab.fields.map((entry) => renderEntry(entry, fields))
-        if (index === 0) content.push(...unplaced.map((name) => fields[name]))
-        if (index === layout.tabs.length - 1) content.push(...end.filter((name) => name in fields).map((name) => fields[name]))
+        if (index === 0) content.push(...nodes(unplaced))
+        if (index === layout.tabs.length - 1) content.push(...nodes(end))
         if (content.every((node) => node == null)) return null
 
         return (
@@ -69,6 +70,7 @@ export function FieldLayoutView({
           </FieldTab>
         )
       })}
+      {layout.tabs.length === 0 && nodes([...unplaced, ...end])}
     </>
   )
 }
