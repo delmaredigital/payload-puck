@@ -7,7 +7,7 @@
  * media collection, allowing users to browse and select images.
  */
 
-import React, { useState, useEffect, useCallback, memo, type CSSProperties } from 'react'
+import React, { useState, useEffect, useCallback, useId, memo, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { overlayColors } from '../editor/overlayColors.js'
 import type { CustomField } from '@puckeditor/core'
@@ -31,6 +31,8 @@ interface MediaFieldProps {
   label?: string
   readOnly?: boolean
   apiEndpoint?: string
+  /** Edit the alt text here, for a block without an alt text field of its own */
+  altText?: boolean
 }
 
 interface MediaItem {
@@ -455,13 +457,28 @@ function formatFileSize(bytes: number | undefined): string {
 // MediaField Component
 // =============================================================================
 
+/** A `{record.field}` placeholder, which a Collection List fills with a record's image */
+const isPlaceholder = (url: string) => /^\{[^{}]+\}$/.test(url)
+
+/** An address the picture can have: complete, on this site, or a placeholder */
+function isImageAddress(url: string): boolean {
+  if (url.startsWith('/') || isPlaceholder(url)) return true
+  try {
+    return Boolean(new URL(url))
+  } catch {
+    return false
+  }
+}
+
 function MediaFieldInner({
   value,
   onChange,
   label,
   readOnly,
   apiEndpoint = '/api/media',
+  altText = false,
 }: MediaFieldProps) {
+  const altTextId = useId()
   const [dialogDocument, setDialogDocument] = useState<Document | null>(null)
   const isOpen = dialogDocument !== null
   const [mediaList, setMediaList] = useState<MediaItem[]>([])
@@ -594,9 +611,7 @@ function MediaFieldInner({
       return
     }
 
-    try {
-      new URL(url)
-    } catch {
+    if (!isImageAddress(url)) {
       setUrlState((prev) => ({ ...prev, error: 'Please enter a valid URL' }))
       return
     }
@@ -712,7 +727,7 @@ function MediaFieldInner({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <div style={styles.previewContainer}>
           {/* Preview */}
-          {value?.url ? (
+          {value?.url && !isPlaceholder(value.url) ? (
             <div
               style={styles.imagePreview}
               onMouseEnter={() => setPreviewHovered(true)}
@@ -752,9 +767,9 @@ function MediaFieldInner({
                 onClick={(event) => setDialogDocument(event.currentTarget.ownerDocument)}
                 style={styles.buttonOutline}
               >
-                {value ? 'Change Image' : 'Select Image'}
+                {value?.url ? 'Change Image' : 'Select Image'}
               </button>
-              {value && (
+              {value?.url && (
                 <button
                   type="button"
                   onClick={handleRemove}
@@ -774,6 +789,20 @@ function MediaFieldInner({
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '280px' }} title={value.url}>
               {value.url}
             </span>
+          </div>
+        )}
+
+        {altText && value?.url && (
+          <div style={styles.inputGroup}>
+            <label style={styles.inputLabel} htmlFor={altTextId}>Alt text</label>
+            <input
+              id={altTextId}
+              type="text"
+              value={value.alt ?? ''}
+              onChange={(e) => onChange({ ...value, alt: e.target.value })}
+              disabled={readOnly}
+              style={styles.input}
+            />
           </div>
         )}
       </div>
@@ -1005,7 +1034,8 @@ function MediaFieldInner({
                       <label style={styles.inputLabel} htmlFor="image-url">Image URL</label>
                       <input
                         id="image-url"
-                        type="url"
+                        type="text"
+                        inputMode="url"
                         placeholder="https://example.com/image.jpg"
                         value={urlState.url}
                         onChange={(e) =>
@@ -1026,7 +1056,7 @@ function MediaFieldInner({
                       />
                     </div>
 
-                    {urlState.url && !urlState.error && (
+                    {urlState.url && !urlState.error && !isPlaceholder(urlState.url.trim()) && (
                       <div style={styles.uploadImageContainer}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -1099,6 +1129,8 @@ export const MediaField = memo(MediaFieldInner)
 export function createMediaField(config: {
   label?: string
   apiEndpoint?: string
+  /** Edit the alt text here, for a block without an alt text field of its own */
+  altText?: boolean
 }): CustomField<MediaReference | null> {
   return {
     type: 'custom',
@@ -1110,6 +1142,7 @@ export function createMediaField(config: {
         label={config.label}
         readOnly={readOnly}
         apiEndpoint={config.apiEndpoint}
+        altText={config.altText}
       />
     ),
   }

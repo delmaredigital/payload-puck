@@ -4,7 +4,7 @@
  * Content card with image, heading, and text.
  */
 
-import { cardBindings } from '../../config/bindings.js'
+import { cardBindings, type CollectionImage } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   shadowField,
@@ -33,7 +33,7 @@ import { createDimensionsField } from '../../fields/DimensionsField.js'
 import { createAlignmentField, type Alignment } from '../../fields/AlignmentField.js'
 import { createAnimationField } from '../../fields/AnimationField.js'
 import { createTransformField } from '../../fields/TransformField.js'
-import type { MediaReference } from '../../fields/MediaField.js'
+import { createMediaField, type MediaReference } from '../../fields/MediaField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
 
 // Default content padding for card (replaces hardcoded p-4)
@@ -49,7 +49,7 @@ const DEFAULT_CONTENT_PADDING: PaddingValue = {
 export interface CardProps {
   /** Set on render copies inside a Collection List. */
   imageLoading?: 'lazy'
-  image: MediaReference | null
+  image: MediaReference | CollectionImage | null
   heading: string
   text: string
   link: string
@@ -87,15 +87,7 @@ export const CardConfig: ComponentConfig = {
   label: 'Card',
   fields: {
     _reset: createResetField({ defaultProps }),
-    image: {
-      type: 'object',
-      label: 'Image',
-      objectFields: {
-        id: { type: 'text', label: 'Media ID' },
-        url: { type: 'text', label: 'URL' },
-        alt: { type: 'text', label: 'Alt Text' },
-      },
-    },
+    image: createMediaField({ label: 'Image', altText: true }),
     heading: {
       type: 'text',
       label: 'Heading',

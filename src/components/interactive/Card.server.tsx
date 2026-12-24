@@ -6,7 +6,7 @@
  * Safe for use in server components.
  */
 
-import { cardBindings } from '../../config/bindings.js'
+import { cardBindings, type CollectionImage } from '../../config/bindings.js'
 import type { ComponentConfig } from '@puckeditor/core'
 import {
   shadowMap,
@@ -41,7 +41,7 @@ const DEFAULT_CONTENT_PADDING: PaddingValue = {
 export interface CardProps {
   /** Set on render copies inside a Collection List. */
   imageLoading?: 'lazy'
-  image: MediaReference | null
+  image: MediaReference | CollectionImage | null
   heading: string
   text: string
   link: string

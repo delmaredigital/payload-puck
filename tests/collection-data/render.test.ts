@@ -97,6 +97,22 @@ describe('a Collection List on the page', () => {
     for (const image of images.slice(1)) expect(image).toContain('loading="lazy"')
   })
 
+  it('fills a Card image chosen from the record, as in an Image block', async () => {
+    const html = async (image: object) => {
+      const card = { type: 'Card', props: { id: 'c', heading: '{show.title}', image } }
+      const list = { type: 'CollectionList', props: { id: 'list', source: 'shows', order: 'asc:title', limit: 1, content: [card] } }
+      const data = await resolveCollectionData({ root: {}, content: [list] } as Data, { payload: fixture.payload, config: renderConfig })
+      return renderToStaticMarkup(createElement(PageRenderer, { data, config: renderConfig }))
+    }
+    const chosen = await html({ collectionField: 'show.image' })
+    expect(chosen).toMatch(/<img(?=[^>]*src="[^"]*stage\.png")(?=[^>]*alt="Stage photo")(?=[^>]*loading="lazy")/)
+    // Cards saved with placeholders in the old fields
+    expect(await html({ id: '', url: '{show.image}', alt: '{show.image.alt}' })).toBe(chosen)
+    const without = await html({ collectionField: 'show.internal' })
+    expect(without).toContain('Hamlet')
+    expect(without).not.toMatch(/<img|No image/)
+  })
+
   it('shows the empty text when nothing matches', async () => {
     const html = await render({ source: 'members', preset: 'all', emptyText: 'No members yet' })
     expect(html).toContain('No members yet')

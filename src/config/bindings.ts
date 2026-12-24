@@ -23,5 +23,6 @@ export const headingBindings = { text: 'text' } as const
 export const textBindings = { content: 'text' } as const
 export const buttonBindings = { text: 'text', link: 'url' } as const
 export const imageBindings = { image: 'media', alt: 'text', link: 'url' } as const
-export const cardBindings = { heading: 'text', text: 'text', link: 'url', 'image.url': 'imageUrl', 'image.alt': 'text' } as const
+// `image` last: what a record filled in is not searched for placeholders again
+export const cardBindings = { heading: 'text', text: 'text', link: 'url', 'image.url': 'imageUrl', 'image.alt': 'text', image: 'media' } as const
 export const richTextBindings = { content: 'richText' } as const
