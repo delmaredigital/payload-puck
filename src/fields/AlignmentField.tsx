@@ -28,7 +28,8 @@ interface AlignmentFieldProps {
   label?: string
   readOnly?: boolean
   /** Default value when cleared or initially null */
-  defaultValue?: Alignment
+  /** Shown as chosen while nothing is stored. `null` shows no choice. */
+  defaultValue?: Alignment | null
 }
 
 // =============================================================================
@@ -180,7 +181,8 @@ export const AlignmentField = memo(AlignmentFieldInner)
 
 interface CreateAlignmentFieldConfig {
   label?: string
-  defaultValue?: Alignment
+  /** Shown as chosen while nothing is stored. `null` shows no choice. */
+  defaultValue?: Alignment | null
 }
 
 /**

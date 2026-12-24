@@ -113,7 +113,8 @@ export const CardConfig: ComponentConfig = {
     background: createBackgroundField({ label: 'Background' }),
     border: createBorderField({ label: 'Border' }),
     dimensions: createDimensionsField({ label: 'Dimensions' }),
-    alignment: createAlignmentField({ label: 'Alignment' }),
+    // No choice shows as none: a Card without one fills a column, and one aligned left does not
+    alignment: createAlignmentField({ label: 'Alignment', defaultValue: null }),
     transform: createTransformField({ label: 'Transform' }),
     animation: createAnimationField({ label: 'Animation' }),
     // Spacing (grouped at bottom)

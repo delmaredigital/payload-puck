@@ -91,6 +91,18 @@ describe("the Card's image field", () => {
   })
 })
 
+it("shows the Card's alignment as chosen only when someone chose it", async () => {
+  const alignment = (CardConfig as ComponentConfig).fields!.alignment as CustomField<unknown>
+  const colors = async (value: unknown) => {
+    await act(async () => { root.render(createElement(alignment.render as never, { field: alignment, name: 'a', id: 'a', value, onChange } as never)) })
+    return ['Align left', 'Align center', 'Align right'].map((title) => container.querySelector<HTMLElement>(`button[title="${title}"]`)!.style.backgroundColor)
+  }
+  expect(new Set(await colors(null)).size).toBe(1)
+  expect(new Set(await colors('left')).size).toBe(2)
+  await act(async () => { container.querySelector<HTMLElement>('button[title="Align left"]')!.click() })
+  expect(onChange).toHaveBeenCalledWith('left')
+})
+
 describe('the media library in the picker', () => {
   it('names each picture by its alt text or, without one, its file name', async () => {
     vi.mocked(fetch).mockImplementation(async () => Response.json({ docs: [
