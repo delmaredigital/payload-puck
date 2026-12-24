@@ -3,11 +3,12 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Config, CustomField } from '@puckeditor/core'
-import type { Condition, Field } from 'payload'
+import type { Condition, Config as PayloadConfig, Field } from 'payload'
 import { describe, expect, it } from 'vitest'
 import { editorConfig } from '../../src/config/config.editor.js'
 import { pageTreeRoot } from '../../src/config/presets.js'
 import { injectPageTreeFields } from '../../src/editor/utils/injectPageTreeFields.js'
+import { createPuckPlugin } from '../../src/plugin/index.js'
 import { createEditorVersionField, getPuckFields } from '../../src/plugin/fields/index.js'
 
 const markup = (field: unknown, value: unknown) =>
@@ -37,9 +38,11 @@ describe('the page settings in the editor', () => {
   })
 })
 
+type NamedField = Field & { name: string; label?: string; admin?: { description?: string } }
+const fields = getPuckFields({ includeIsHomepage: true }) as NamedField[]
+const named = (name: string, among = fields) => among.find((field) => field.name === name)!
+
 describe('the page fields in the admin', () => {
-  const fields = getPuckFields({ includeIsHomepage: true }) as (Field & { name: string; label?: string; admin?: { description?: string } })[]
-  const named = (name: string, among = fields) => among.find((field) => field.name === name)!
 
   it('have no help that repeats their label', () => {
     expect(named('isHomepage')).toMatchObject({ label: 'Homepage' })
@@ -50,16 +53,49 @@ describe('the page fields in the admin', () => {
     expect(named('nofollow', meta)).toMatchObject({ label: 'Tell search engines not to follow links' })
     for (const name of ['noindex', 'nofollow', 'excludeFromSitemap']) expect(named(name, meta).admin?.description).toBeUndefined()
   })
+})
 
-  it('show Editor Version only for a page with old blocks', () => {
-    const shown = (field: Field, data: object) => (field as { admin: { condition: Condition } }).admin.condition(data, data, {} as never)
-    const field = createEditorVersionField()
+describe('Editor Version', () => {
+  const blocks = (name: string): Field => ({ name, type: 'blocks', blocks: [{ slug: 'hero', fields: [] }] })
+
+  /** The field of the pages collection that the plugin makes, or adds Puck to */
+  async function inPages(fields: Field[], existing = true) {
+    const pages = { slug: 'pages', fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }, ...fields] as Field[] }
+    const config = await createPuckPlugin(existing ? {} : { additionalFields: fields })({ collections: existing ? [pages] : [], custom: {} } as unknown as PayloadConfig)
+    return config.collections!.find(({ slug }) => slug === 'pages')!.fields.find((field) => 'name' in field && field.name === 'editorVersion')!
+  }
+
+  function shown(field: Field, data: object) {
+    const { condition } = (field as { admin?: { condition?: Condition } }).admin ?? {}
+    return condition ? condition(data, data, {} as never) : true
+  }
+
+  it.each([['made by the plugin', false], ['of the site', true]])('is hidden in a collection %s that has no blocks', async (_, existing) => {
+    const field = await inPages([], existing)
     expect(shown(field, { editorVersion: 'puck' })).toBe(false)
     expect(shown(field, {})).toBe(false)
-    expect(shown(field, { editorVersion: 'puck', layout: [] })).toBe(false)
+    // A page marked as old shows it, so that the mark can be seen and changed
     expect(shown(field, { editorVersion: 'legacy' })).toBe(true)
-    // Moved to Puck, with the old blocks still there: someone may want to go back
-    expect(shown(field, { editorVersion: 'puck', layout: [{ blockType: 'hero' }] })).toBe(true)
-    expect(shown(createEditorVersionField('puck', true, 'blocks'), { blocks: [{ blockType: 'hero' }] })).toBe(true)
+    // Blocks from a plugin that comes later
+    expect(shown(field, { editorVersion: 'puck', body: { content: [{ blockType: 'hero' }] } })).toBe(true)
+  })
+
+  it.each<[string, Field[]]>([
+    ['under any name', [blocks('content')]],
+    ['in a tab', [{ type: 'tabs', tabs: [{ label: 'Content', fields: [blocks('sections')] }] }]],
+    ['in a group in a row', [{ type: 'row', fields: [{ name: 'body', type: 'group', fields: [blocks('content')] }] }]],
+    ['in an array', [{ name: 'parts', type: 'array', fields: [blocks('content')] }]],
+  ])('stays in a collection with blocks %s', async (_, fields) => {
+    for (const existing of [true, false]) {
+      const field = await inPages(fields, existing)
+      expect(shown(field, { editorVersion: 'puck' })).toBe(true)
+      expect(shown(field, {})).toBe(true)
+    }
+  })
+
+  it('stays where a site adds the fields itself, because they cannot know the collection', () => {
+    for (const field of [createEditorVersionField(), named('editorVersion', getPuckFields() as never)]) {
+      expect(shown(field as Field, { editorVersion: 'puck' })).toBe(true)
+    }
   })
 })

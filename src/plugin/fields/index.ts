@@ -31,7 +31,7 @@
  * ```
  */
 
-import type { CollectionConfig, Field } from 'payload'
+import type { Condition, CollectionConfig, Field } from 'payload'
 import type { GetPuckFieldsOptions, GetPuckCollectionConfigOptions, ConversionTypeOption } from './types.js'
 import { createIsHomepageUniqueHook } from '../hooks/isHomepageUnique.js'
 import type { LayoutDefinition } from '../../layouts/types.js'
@@ -86,11 +86,6 @@ export function createEditorVersionField(
     ],
     admin: {
       position: sidebar ? 'sidebar' : undefined,
-      // Only matters where a page can still have its old blocks
-      condition: (data) => {
-        const legacyBlocks = data?.[legacyBlocksFieldName]
-        return data?.editorVersion === 'legacy' || (Array.isArray(legacyBlocks) && legacyBlocks.length > 0)
-      },
     },
     hooks: {
       beforeValidate: [
@@ -123,6 +118,32 @@ export function createEditorVersionField(
       ],
     },
   }
+}
+
+/** Whether these fields hold a blocks field, at any depth. */
+function haveBlocks(fields: Field[]): boolean {
+  return fields.some((field) =>
+    field.type === 'blocks' ||
+    ('fields' in field && haveBlocks(field.fields)) ||
+    (field.type === 'tabs' && field.tabs.some((tab) => haveBlocks(tab.fields))))
+}
+
+/** Whether a document holds a block, at any depth outside its Puck data. */
+function holdsBlock(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  if ('blockType' in value) return true
+  return Object.entries(value).some(([key, item]) => key !== 'puckData' && holdsBlock(item))
+}
+
+/**
+ * The Editor Version field for a collection with these `fields`. Without a blocks
+ * field a page has no old blocks to go back to, so it only shows on a page that is
+ * marked as old, or that has blocks after all, from a plugin that ran later.
+ */
+export function editorVersionFor(field: Field, fields: Field[]): Field {
+  if (haveBlocks(fields)) return field
+  const condition: Condition = (data) => data?.editorVersion === 'legacy' || holdsBlock(data)
+  return { ...field, admin: { ...field.admin, condition } } as Field
 }
 
 /**

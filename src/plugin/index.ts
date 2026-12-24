@@ -4,7 +4,7 @@ import { generatePagesCollection } from './collections/Pages.js'
 import { TemplatesCollection } from '../collections/Templates.js'
 import { AiPromptsCollection } from '../ai/collections/AiPrompts.js'
 import { AiContextCollection } from '../ai/collections/AiContext.js'
-import { getPuckFields } from './fields/index.js'
+import { editorVersionFor, getPuckFields } from './fields/index.js'
 import { createIsHomepageUniqueHook } from './hooks/isHomepageUnique.js'
 import {
   createListHandler,
@@ -257,7 +257,9 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
         })
 
         // Filter out any remaining duplicates (e.g., puckData if user already has it)
-        const fieldsToAdd = filterExistingFields(puckFields, existingFieldNames)
+        const fieldsToAdd = filterExistingFields(puckFields, existingFieldNames).map((field) =>
+          'name' in field && field.name === 'editorVersion' ? editorVersionFor(field, existingFields) : field
+        )
 
         // Only add edit button if puckEdit doesn't exist
         const editFieldsToAdd = existingFieldNames.has('puckEdit') ? [] : editButtonField

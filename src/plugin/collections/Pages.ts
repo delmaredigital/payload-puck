@@ -5,6 +5,7 @@ import { layoutsToPayloadOptions } from '../../layouts/utils.js'
 import {
   puckDataField,
   createEditorVersionField,
+  editorVersionFor,
   createPageLayoutField,
   isHomepageField,
   seoFieldGroup,
@@ -114,7 +115,7 @@ export function generatePagesCollection(
     createPageLayoutField(layouts, true),
 
     // Editor Version
-    createEditorVersionField('puck', true),
+    editorVersionFor(createEditorVersionField('puck', true), [...additionalFields, ...(collectionOverrides.fields ?? [])]),
 
     // Homepage Flag
     isHomepageField,
