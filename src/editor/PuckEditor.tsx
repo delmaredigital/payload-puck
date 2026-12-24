@@ -148,6 +148,14 @@ export interface PuckEditorProps {
    */
   initialStatus?: 'draft' | 'published'
   /**
+   * Whether visitors can open the page now, in any language. `initialStatus` does
+   * not say this for a page with a newer draft. The header then shows
+   * "Unpublished changes" and offers Unpublish.
+   * Automatically populated by the admin view.
+   * @default initialStatus === 'published'
+   */
+  initialPublished?: boolean
+  /**
    * Theme configuration for customizing component styles
    * When provided, components will use themed styles
    */
@@ -409,6 +417,7 @@ export function PuckEditor({
   onSaveComplete,
   onChange,
   initialStatus,
+  initialPublished,
   theme: themeProp,
   // Page-tree props
   hasPageTree = false,
@@ -679,6 +688,7 @@ export function PuckEditor({
       onSaveComplete={onSaveComplete}
       onChange={onChange}
       initialStatus={initialStatus}
+      initialPublished={initialPublished}
       theme={theme}
       editorStylesheets={editorStylesheets}
       editorCss={editorCss}

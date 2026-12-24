@@ -159,6 +159,27 @@ export async function mayUpdate(
   }
 }
 
+/**
+ * Whether visitors can open this page, in any language, as far as this user may read
+ * the live page. The newest draft does not say: it can be a draft of a public page.
+ * Never public without drafts, where a page has no status and cannot be unpublished.
+ */
+export async function isLive(req: PayloadRequest, collection: string, id: string | number): Promise<boolean> {
+  const { payload } = req
+  if (!payload.collections?.[collection as CollectionSlug]?.config.versions?.drafts) return false
+  const target = { collection, id, draft: false, disableErrors: true }
+  const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess
+  try {
+    const live = payload.config.localization
+      ? await readAllLanguages(payload, access, target)
+      : await payload.findByID({ ...target, collection: collection as CollectionSlug, req, overrideAccess: false, depth: 0 }) as WithStatus | null
+    return live !== null && mayBePublished(live)
+  } catch (error) {
+    console.error('[payload-puck] Could not check whether the page is published:', error)
+    return false
+  }
+}
+
 async function isPublicInAnyLanguage(req: PayloadRequest, collection: string, id: string | number): Promise<boolean> {
   if (!req.payload.config?.localization) return false
   const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess

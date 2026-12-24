@@ -16,7 +16,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { AdminViewProps } from 'payload'
 import { PuckEditor } from '../editor/PuckEditor.js'
 import { documentId } from '../utils/documentId.js'
-import { mayPublish } from '../api/utils/liveDocument.js'
+import { isLive, mayPublish } from '../api/utils/liveDocument.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { ThemeConfig } from '../theme/types.js'
@@ -230,6 +230,10 @@ export async function PuckEditorView({
   // Fails closed: if the check fails, the buttons are hidden.
   const canPublish = await mayPublish(req, collection, id, page)
 
+  // The page above is the newest draft. After it, because this read can change
+  // the language of `req` for a moment.
+  const initialPublished = await isLive(req, collection, id)
+
   const pageTitle = page?.title || 'Untitled'
 
   return (
@@ -245,6 +249,7 @@ export async function PuckEditorView({
         pageSlug={page?.slug || ''}
         apiEndpoint={`/api/puck/${collection}`}
         initialStatus={page?._status}
+        initialPublished={initialPublished}
         copyPaste={copyPaste ?? true}
         backUrl={backUrl}
         previewUrlPrefix={previewUrlPrefix}

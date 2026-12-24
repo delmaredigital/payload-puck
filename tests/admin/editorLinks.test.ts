@@ -6,7 +6,7 @@
 
 import { createElement, type ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { createClientField, type Config, type Field, type UIField } from 'payload'
+import { createClientField, type Config, type Field, type UIField, type UIFieldClient } from 'payload'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PuckAdminConfig } from '../../src/types/index.js'
 
@@ -24,7 +24,7 @@ const { EditWithPuckCell } = await import('../../src/admin/EditWithPuckCell.js')
 async function clientField(settings?: PuckAdminConfig) {
   const config = await createPuckPlugin({ admin: settings })({ collections: [], custom: {} } as unknown as Config)
   const field = config.collections!.find(({ slug }) => slug === 'pages')!.fields.find((f: Field) => 'name' in f && f.name === 'puckEdit') as UIField
-  return createClientField({ defaultIDType: 'number', field, i18n: { t: (key: string) => key } as never, importMap: {} })
+  return createClientField({ defaultIDType: 'number', field, i18n: { t: (key: string) => key } as never, importMap: {} }) as UIFieldClient
 }
 
 function linkIn(component: ComponentType<any>, props: object) {

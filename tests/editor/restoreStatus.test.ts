@@ -59,9 +59,10 @@ afterEach(() => {
 })
 
 it.each([
-  { opened: 'published', restored: 'draft', badge: 'Unpublished Changes', unpublish: false },
-  { opened: 'draft', restored: 'published', badge: 'Published', unpublish: true },
-] as const)('says $badge after restoring a $restored version of a page opened as $opened', async ({ opened, restored, badge, unpublish }) => {
+  // The live page stays when a version comes back as a draft, so it can still be unpublished
+  { opened: 'published', restored: 'draft', badge: 'Unpublished Changes' },
+  { opened: 'draft', restored: 'published', badge: 'Published' },
+] as const)('says $badge after restoring a $restored version of a page opened as $opened', async ({ opened, restored, badge }) => {
   restoredStatus = restored
   await act(async () => {
     root.render(createElement(PuckEditor, {
@@ -70,12 +71,25 @@ it.each([
   })
   // The editor loads lazily, which can take over a second on a busy machine.
   await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
-  expect(Boolean(button('Unpublish'))).toBe(!unpublish)
+  expect(Boolean(button('Unpublish'))).toBe(opened === 'published')
 
   await act(async () => { button('Restore')!.click() })
 
-  await vi.waitFor(() => expect(Boolean(button('Unpublish'))).toBe(unpublish))
-  expect(spans()).toContain(badge)
+  await vi.waitFor(() => expect(spans()).toContain(badge))
+  expect(button('Unpublish')).toBeDefined()
+})
+
+it.each([
+  { initialPublished: true, badge: 'Unpublished Changes' },
+  { initialPublished: false, badge: 'Draft' },
+])('says $badge for a draft when the live page is public: $initialPublished', async ({ initialPublished, badge }) => {
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', initialPublished,
+    }))
+  })
+  await vi.waitFor(() => expect(spans()).toContain(badge), { timeout: 4000 })
+  expect(Boolean(button('Unpublish'))).toBe(initialPublished)
 })
 
 it('knows that a page is live after restoring a published version, when a draft is saved next', async () => {

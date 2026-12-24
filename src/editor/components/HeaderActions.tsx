@@ -72,8 +72,8 @@ export interface HeaderActionsProps {
    */
   documentStatus?: 'draft' | 'published'
   /**
-   * Whether the document has ever been published (initially or during this session)
-   * Used to show "Unpublished Changes" vs "Draft" badge
+   * Whether visitors can open the page now, even if `documentStatus` is `draft`.
+   * Then the header says "Unpublished changes" and offers Unpublish
    */
   wasPublished?: boolean
   /**
@@ -631,8 +631,8 @@ export const HeaderActions = memo(function HeaderActions({
         </button>
       )}
 
-      {/* Unpublish link (only shown when document is published) */}
-      {showPublish && onUnpublish && documentStatus === 'published' && (
+      {/* Unpublish link (only shown when visitors can open the page) */}
+      {showPublish && onUnpublish && (wasPublished || documentStatus === 'published') && (
         <button
           type="button"
           onClick={onUnpublish}

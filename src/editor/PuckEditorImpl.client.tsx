@@ -234,6 +234,14 @@ export interface PuckEditorImplProps {
    * Used to show draft/published badge in the header
    */
   initialStatus?: 'draft' | 'published'
+  /**
+   * Whether visitors can open the page now, in any language. `initialStatus` does
+   * not say this for a page with a newer draft. The header then shows
+   * "Unpublished changes" and offers Unpublish.
+   * Automatically populated by the admin view.
+   * @default initialStatus === 'published'
+   */
+  initialPublished?: boolean
 
   /**
    * Theme configuration for customizing component styles
@@ -386,6 +394,7 @@ export function PuckEditorImpl({
   onSaveComplete,
   onChange: onChangeProp,
   initialStatus,
+  initialPublished = initialStatus === 'published',
   theme,
   editorStylesheets: editorStylesheetsProp,
   editorCss: editorCssProp,
@@ -423,8 +432,8 @@ export function PuckEditorImpl({
     },
     [pageId, collection, apiEndpoint],
   )
-  // Track if document was ever published (initially or during this session)
-  const [wasPublished, setWasPublished] = useState(initialStatus === 'published')
+  // Whether the page is public now, whatever the newest draft says
+  const [wasPublished, setWasPublished] = useState(initialPublished)
   // Without drafts a page has no status, is always public, and cannot be unpublished
   const [hasDrafts, setHasDrafts] = useState(true)
   const { hasUnsavedChanges, markClean, markDirty } = useUnsavedChanges()
