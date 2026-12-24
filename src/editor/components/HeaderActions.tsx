@@ -26,6 +26,9 @@ function inBody(node: ReactNode) {
   return typeof document === 'undefined' ? node : createPortal(node, document.body)
 }
 
+/** Left out in a narrow window, where the header has no room for it (see header.css) */
+const WIDE_ONLY = 'payload-puck-wide-only'
+
 // Create usePuck hook for accessing editor state
 const usePuck = createUsePuck()
 
@@ -473,10 +476,11 @@ export const HeaderActions = memo(function HeaderActions({
       <button
         type="button"
         onClick={onBack}
+        aria-label="Back"
         style={{ ...styles.buttonBase, ...styles.buttonSecondary }}
       >
         <ArrowLeft style={styles.icon} />
-        Back
+        <span className={WIDE_ONLY}>Back</span>
       </button>
 
       <PageStatus
@@ -517,11 +521,13 @@ export const HeaderActions = memo(function HeaderActions({
 
       {/* Preview dark mode toggle */}
       {showPreviewDarkModeToggle && onPreviewDarkModeChange && (
-        <PreviewModeToggle
-          isDarkMode={previewDarkMode}
-          onToggle={onPreviewDarkModeChange}
-          disabled={isSaving}
-        />
+        <div className={WIDE_ONLY}>
+          <PreviewModeToggle
+            isDarkMode={previewDarkMode}
+            onToggle={onPreviewDarkModeChange}
+            disabled={isSaving}
+          />
+        </div>
       )}
 
       {/* Error Modal, on document.body so it follows the admin theme rather
@@ -580,6 +586,7 @@ export const HeaderActions = memo(function HeaderActions({
           type="button"
           onClick={onOpenPreview}
           disabled={isSaving}
+          aria-label="Preview"
           style={{
             ...styles.buttonBase,
             ...styles.buttonSecondary,
@@ -587,7 +594,7 @@ export const HeaderActions = memo(function HeaderActions({
           }}
         >
           <Eye style={styles.icon} />
-          Preview
+          <span className={WIDE_ONLY}>Preview</span>
         </button>
       )}
 

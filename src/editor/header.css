@@ -20,3 +20,10 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 }
+
+/* Such as a tablet held upright: Publish and the menu must stay on the screen */
+@media (min-width: 638px) and (max-width: 950px) {
+  [data-payload-puck-editor] .payload-puck-wide-only {
+    display: none;
+  }
+}
