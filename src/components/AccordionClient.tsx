@@ -151,19 +151,8 @@ export function AccordionClient({
     ...transformStyles,
   }
 
-  if (!items || items.length === 0) {
-    return (
-      <AnimatedWrapper animation={animation}>
-        <div style={Object.keys(style).length > 0 ? style : undefined}>
-          <div className={accordionClasses} style={accordionStyle}>
-            <div className="p-4 text-center text-muted-foreground">
-              No accordion items. Add items in the editor.
-            </div>
-          </div>
-        </div>
-      </AnimatedWrapper>
-    )
-  }
+  // Nothing to open yet. The editor's variant says so on its canvas.
+  if (!items?.length) return null
 
   return (
     <AnimatedWrapper animation={animation}>

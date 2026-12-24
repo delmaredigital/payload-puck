@@ -134,7 +134,7 @@ export const CardConfig: ComponentConfig<CardProps> = {
     const cardContent = (
       <div className={cardClasses} style={cardStyle}>
         {/* Image */}
-        {image?.url ? (
+        {image?.url && (
           <div className="relative aspect-video w-full overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -143,10 +143,6 @@ export const CardConfig: ComponentConfig<CardProps> = {
               alt={image.alt || heading || ''}
               className="w-full h-full object-cover"
             />
-          </div>
-        ) : (
-          <div className="aspect-video w-full bg-muted flex items-center justify-center">
-            <span className="text-muted-foreground">No image</span>
           </div>
         )}
 

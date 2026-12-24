@@ -53,6 +53,8 @@ interface AccordionRendererProps {
   transform: TransformValue | null
   animation: AnimationValue | null
   customPadding: PaddingValue | null
+  /** On the editor's canvas, where an accordion without items says so */
+  isEditing?: boolean
 }
 
 // Accordion Item Component
@@ -113,6 +115,7 @@ function AccordionRenderer({
   transform,
   animation,
   customPadding,
+  isEditing,
 }: AccordionRendererProps) {
   // Initialize open states from defaultOpen values
   const [openItems, setOpenItems] = useState<Set<number>>(() => {
@@ -169,6 +172,7 @@ function AccordionRenderer({
   }
 
   if (!items || items.length === 0) {
+    if (!isEditing) return null
     return (
       <AnimatedWrapper animation={animation}>
         <div style={Object.keys(style).length > 0 ? style : undefined}>
@@ -315,6 +319,7 @@ export const AccordionConfig: ComponentConfig = {
       transform={props.transform}
       animation={props.animation}
       customPadding={props.customPadding}
+      isEditing={props.puck?.isEditing}
     />
   ),
 }

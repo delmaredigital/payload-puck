@@ -114,27 +114,8 @@ export const ImageConfig: ComponentConfig<ImageProps> = {
       alignmentValue === 'right' && 'justify-end'
     )
 
-    // An empty record image should not add a placeholder to the page.
-    if (image && typeof image === 'object' && 'collectionField' in image && !image.url) return <></>
-    if (!image?.url) {
-      return (
-        <AnimatedWrapper animation={animation}>
-          {visibilityCSS && <style>{visibilityCSS}</style>}
-          <div className={wrapperClass} style={Object.keys(style).length > 0 ? style : undefined}>
-            <div className={alignmentClasses}>
-              <div
-                className={cn(
-                  'relative overflow-hidden rounded-lg w-full max-w-md bg-muted flex items-center justify-center min-h-[200px]',
-                  aspectRatioMap[aspectRatio] || ''
-                )}
-              >
-                <span className="text-muted-foreground">No image selected</span>
-              </div>
-            </div>
-          </div>
-        </AnimatedWrapper>
-      )
-    }
+    // Nothing to show yet. The editor's variant says so on its canvas.
+    if (!image?.url) return <></>
 
     // For auto aspect ratio, use natural image dimensions
     // For fixed aspect ratios, use absolute positioning within aspect-ratio container

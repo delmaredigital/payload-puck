@@ -166,10 +166,10 @@ export const ImageConfig: ComponentConfig = {
       alignmentValue === 'right' && 'justify-end'
     )
 
-    // Placeholder if no image
-    const missingRecord = image && typeof image === 'object' && 'collectionField' in image && !image.url
-    if (missingRecord && !puck?.isEditing) return <></>
+    // Placeholder if no image, only on the canvas: visitors get nothing
     if (!image?.url) {
+      if (!puck?.isEditing) return <></>
+      const missingRecord = image && typeof image === 'object' && 'collectionField' in image
       return (
         <AnimatedWrapper animation={animation}>
           {visibilityCSS && <style>{visibilityCSS}</style>}

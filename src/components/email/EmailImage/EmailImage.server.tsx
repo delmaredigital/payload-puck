@@ -15,27 +15,8 @@ export const EmailImageConfig: ComponentConfig<EmailImageProps> = {
   label: 'Image',
   defaultProps,
   render: ({ image, alt, width, height, alignment, link }) => {
-    if (!image?.url) {
-      return (
-        <table {...TABLE_ATTRS} style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <tbody>
-            <tr>
-              <td
-                align={alignment}
-                style={{
-                  padding: '20px',
-                  textAlign: alignment,
-                  color: '#999999',
-                  fontSize: '14px',
-                }}
-              >
-                No image selected
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      )
-    }
+    // Nothing to show yet. The editor's variant says so on its canvas.
+    if (!image?.url) return <></>
 
     const imgElement = (
       <img

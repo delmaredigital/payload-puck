@@ -136,7 +136,7 @@ export const CardConfig: ComponentConfig = {
     ],
   }),
   defaultProps,
-  render: ({ image, imageLoading, heading, text, link, openInNewTab, shadow, background, dimensions, alignment, margin, border, transform, animation, contentPadding }) => {
+  render: ({ puck, image, imageLoading, heading, text, link, openInNewTab, shadow, background, dimensions, alignment, margin, border, transform, animation, contentPadding }) => {
     // Check if border has radius, if so don't apply rounded-lg
     const hasBorderRadius = border?.radius && border.radius > 0
     const cardClasses = cn(
@@ -202,7 +202,8 @@ export const CardConfig: ComponentConfig = {
               className="w-full h-full object-cover"
             />
           </div>
-        ) : (
+        ) : puck?.isEditing && (
+          // Only on the canvas: visitors get a card without a picture
           <div className="aspect-video w-full bg-muted flex items-center justify-center">
             <span className="text-muted-foreground">No image</span>
           </div>
