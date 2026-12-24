@@ -57,14 +57,14 @@ import { createSlugPreviewField } from '../fields/SlugPreviewField.js'
  */
 export const defaultRoot = {
   fields: {
-    // Page identity (locked fields)
-    slug: lockedSlugField,
-    isHomepage: lockedHomepageField,
-    // Page settings
+    // Page identity
     title: {
       type: 'text' as const,
       label: 'Page Title',
     },
+    slug: lockedSlugField,
+    isHomepage: lockedHomepageField,
+    // Page settings
     pageLayout: {
       type: 'select' as const,
       label: 'Page Layout',
@@ -149,11 +149,8 @@ export const pageTreeRoot = {
     },
     // Page-tree specific fields
     folder: createFolderPickerField({ label: 'Folder' }),
-    pageSegment: createLockedPageSegmentField({ label: 'Page Segment' }),
-    slug: createSlugPreviewField({
-      label: 'URL Slug',
-      hint: 'Auto-generated from folder + page segment',
-    }),
+    pageSegment: createLockedPageSegmentField(),
+    slug: createSlugPreviewField(),
     isHomepage: lockedHomepageField,
     // Page settings
     pageLayout: {

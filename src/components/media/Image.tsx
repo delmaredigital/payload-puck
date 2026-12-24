@@ -94,7 +94,7 @@ export const ImageConfig: ComponentConfig = {
     image: createMediaField({ label: 'Image' }),
     alt: {
       type: 'text',
-      label: 'Alt Text Override',
+      label: 'Alt Text',
     },
     // Responsive visibility control
     visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),

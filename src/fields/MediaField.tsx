@@ -794,7 +794,7 @@ function MediaFieldInner({
 
         {altText && value?.url && (
           <div style={styles.inputGroup}>
-            <label style={styles.inputLabel} htmlFor={altTextId}>Alt text</label>
+            <label style={styles.inputLabel} htmlFor={altTextId}>Alt Text</label>
             <input
               id={altTextId}
               type="text"

@@ -86,7 +86,11 @@ export function createEditorVersionField(
     ],
     admin: {
       position: sidebar ? 'sidebar' : undefined,
-      description: 'Which editor was used to create this page',
+      // Only matters where a page can still have its old blocks
+      condition: (data) => {
+        const legacyBlocks = data?.[legacyBlocksFieldName]
+        return data?.editorVersion === 'legacy' || (Array.isArray(legacyBlocks) && legacyBlocks.length > 0)
+      },
     },
     hooks: {
       beforeValidate: [
@@ -145,7 +149,6 @@ export function createPageLayoutField(
     options: layoutsToPayloadOptions(layouts),
     admin: {
       position: sidebar ? 'sidebar' : undefined,
-      description: 'Overall page structure and layout style',
     },
   }
 }
@@ -162,10 +165,10 @@ export const pageLayoutField: Field = createPageLayoutField()
 export const isHomepageField: Field = {
   name: 'isHomepage',
   type: 'checkbox',
+  label: 'Homepage',
   defaultValue: false,
   admin: {
     position: 'sidebar',
-    description: 'Mark this page as the homepage',
   },
 }
 
@@ -215,29 +218,20 @@ export const seoFieldGroup: Field = {
     {
       name: 'noindex',
       type: 'checkbox',
-      label: 'No Index',
+      label: 'Hide from search engines',
       defaultValue: false,
-      admin: {
-        description: 'Prevent search engines from indexing this page',
-      },
     },
     {
       name: 'nofollow',
       type: 'checkbox',
-      label: 'No Follow',
+      label: 'Tell search engines not to follow links',
       defaultValue: false,
-      admin: {
-        description: 'Prevent search engines from following links on this page',
-      },
     },
     {
       name: 'excludeFromSitemap',
       type: 'checkbox',
       label: 'Exclude from Sitemap',
       defaultValue: false,
-      admin: {
-        description: 'Exclude this page from the XML sitemap',
-      },
     },
   ],
 }

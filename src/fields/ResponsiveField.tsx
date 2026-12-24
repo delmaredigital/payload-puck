@@ -380,30 +380,26 @@ function ResponsiveFieldInner<T>({
       </div>
 
       {/* Active Breakpoint Info */}
-      <div style={styles.infoRow}>
-        <span>
-          {activeBreakpoint === 'xs' ? (
-            'Extra small screens (0-639px)'
-          ) : (
-            <>
-              {BREAKPOINTS.find((bp) => bp.key === activeBreakpoint)?.minWidth}px and up
-              {!currentHasOverride && inheritanceSource && (
-                <span style={{ color: 'var(--theme-elevation-400)' }}> (inheriting from {inheritanceSource.toUpperCase()})</span>
-              )}
-            </>
-          )}
-        </span>
+      {isOverrideBreakpoint && (
+        <div style={styles.infoRow}>
+          <span>
+            {BREAKPOINTS.find((bp) => bp.key === activeBreakpoint)?.minWidth}px and up
+            {!currentHasOverride && inheritanceSource && (
+              <span style={{ color: 'var(--theme-elevation-400)' }}> (inheriting from {inheritanceSource.toUpperCase()})</span>
+            )}
+          </span>
 
-        {isOverrideBreakpoint && currentHasOverride && !readOnly && (
-          <button
-            type="button"
-            onClick={handleClearOverride}
-            style={styles.clearOverrideButton}
-          >
-            Clear override
-          </button>
-        )}
-      </div>
+          {currentHasOverride && !readOnly && (
+            <button
+              type="button"
+              onClick={handleClearOverride}
+              style={styles.clearOverrideButton}
+            >
+              Clear override
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Inner Field */}
       <div style={styles.innerFieldContainer}>

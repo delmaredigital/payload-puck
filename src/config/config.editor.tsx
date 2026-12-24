@@ -47,14 +47,14 @@ import { AccordionConfig } from '../components/interactive/Accordion.js'
 export const editorConfig = {
   root: {
     fields: {
-      // Page identity (locked fields)
-      slug: lockedSlugField,
-      isHomepage: lockedHomepageField,
-      // Page settings
+      // Page identity
       title: {
         type: 'text',
         label: 'Page Title',
       },
+      slug: lockedSlugField,
+      isHomepage: lockedHomepageField,
+      // Page settings
       pageLayout: {
         type: 'select',
         label: 'Page Layout',

@@ -56,8 +56,8 @@ interface LockedPageSegmentFieldProps extends PageSegmentFieldProps {
 export function PageSegmentField({
   value,
   onChange,
-  label = 'Page Segment',
-  placeholder = 'page-segment',
+  label = 'Page Address',
+  placeholder = 'about-us',
 }: PageSegmentFieldProps) {
   const [localValue, setLocalValue] = useState(value)
   const [isFocused, setIsFocused] = useState(false)
@@ -130,17 +130,6 @@ export function PageSegmentField({
           transition: 'border-color 0.15s ease',
         }}
       />
-
-      {/* Helper text */}
-      <p
-        style={{
-          marginTop: '6px',
-          fontSize: '12px',
-          color: 'var(--puck-color-grey-06)',
-        }}
-      >
-        Auto-slugified on blur. Used in URL path.
-      </p>
     </div>
   )
 }
@@ -158,7 +147,7 @@ export function createPageSegmentField(config?: {
 }): CustomField<string> {
   return {
     type: 'custom',
-    label: config?.label ?? 'Page Segment',
+    label: config?.label ?? 'Page Address',
     render: ({ value, onChange }) => (
       <PageSegmentField
         value={value || ''}
@@ -181,8 +170,8 @@ export function createPageSegmentField(config?: {
 export function LockedPageSegmentField({
   value,
   onChange,
-  label = 'Page Segment',
-  placeholder = 'page-segment',
+  label = 'Page Address',
+  placeholder = 'about-us',
   warningMessage = 'Changing may break existing links',
 }: LockedPageSegmentFieldProps) {
   const [isLocked, setIsLocked] = useState(true)
@@ -302,26 +291,21 @@ export function LockedPageSegmentField({
         )}
       </div>
 
-      {/* Helper text / Warning message */}
-      <p
-        style={{
-          marginTop: '6px',
-          fontSize: '12px',
-          color: 'var(--puck-color-grey-06)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '4px',
-        }}
-      >
-        {!isLocked && warningMessage ? (
-          <>
-            <span style={{ color: 'var(--puck-color-rose-07)' }}>⚠</span>
-            {warningMessage}
-          </>
-        ) : (
-          'Auto-slugified on blur. Used in URL path.'
-        )}
-      </p>
+      {!isLocked && warningMessage && (
+        <p
+          style={{
+            marginTop: '6px',
+            fontSize: '12px',
+            color: 'var(--puck-color-grey-06)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          <span style={{ color: 'var(--puck-color-rose-07)' }}>⚠</span>
+          {warningMessage}
+        </p>
+      )}
     </div>
   )
 }
@@ -341,7 +325,7 @@ export function createLockedPageSegmentField(config?: {
 }): CustomField<string> {
   return {
     type: 'custom',
-    label: config?.label ?? 'Page Segment',
+    label: config?.label ?? 'Page Address',
     render: ({ value, onChange }) => (
       <LockedPageSegmentField
         value={value || ''}
