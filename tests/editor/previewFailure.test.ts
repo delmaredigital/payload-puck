@@ -65,8 +65,8 @@ it.each([
   await act(async () => { button('Edit')!.click() })
   await act(async () => { button('Preview')!.click() })
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(message)
-  await act(async () => { button('Close Preview')!.click() })
-  expect(button('Close Preview')).toBeUndefined()
+  await act(async () => { button('Close preview')!.click() })
+  expect(button('Close preview')).toBeUndefined()
 
   expect(button('Save')!.disabled).toBe(false)
   await act(async () => { button('Save')!.click() })

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { act, createElement, Fragment, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { Puck } from '@puckeditor/core'
 import headingAnalyzer from '@puckeditor/plugin-heading-analyzer'
@@ -99,10 +100,6 @@ function expectBodyOverlay(element: HTMLElement, container: HTMLElement) {
 const version = {
   id: 'version', parent: 'page', version: { title: 'Page' },
   createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
-}
-
-const previewConfig = {
-  components: { Link: { render: () => createElement('a', { href: '/next' }, 'Next page') } },
 }
 
 describe('editor theme', () => {
@@ -268,14 +265,12 @@ describe('editor theme', () => {
 
   it.each([
     {
-      name: 'preview navigation',
-      render: () => createElement(PreviewModal, {
-        isOpen: true, onClose: vi.fn(), config: previewConfig,
-        data: { content: [{ type: 'Link', props: { id: 'link' } }], root: { props: {} } },
-      }),
-      open: (chrome: HTMLElement) => chrome.querySelector('a')!.click(),
-      overlay: () => [...document.querySelectorAll('h3')]
-        .find((heading) => heading.textContent === 'Navigate away?')!.parentElement!.parentElement!.parentElement!,
+      name: 'preview',
+      render: () => createPortal(createElement(PreviewModal, {
+        isOpen: true, onClose: vi.fn(), config: { components: {} },
+        data: { content: [], root: { props: {} } },
+      }), document.body),
+      overlay: () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Preview"]')!,
     },
     {
       name: 'media picker',

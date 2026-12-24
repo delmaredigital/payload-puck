@@ -227,7 +227,7 @@ describe.each([
   })
 })
 
-// What the Save button and Preview's Save & Navigate send
+// What the Save button sends
 it.each([
   ['endpoint', async (id: string, body: object) => (await send(`/puck/pages/${id}?locale=es`, { method: 'PATCH', headers, body: JSON.stringify(body) })).status],
   ['route factory', async (id: string, body: object) => (await factoryResponse(id, body, true, '?locale=es')).status],

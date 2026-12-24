@@ -1,7 +1,6 @@
 'use client'
 
 import { Component, useContext, useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 
 /**
@@ -45,7 +44,6 @@ export const stripEditorOnlyPropsForTests = stripEditorOnlyProps
 import {
   X,
   ExternalLink,
-  AlertTriangle,
 } from 'lucide-react'
 import { EditorLocale, previewLoaders, type PreviewConfig } from '../integration.js'
 import { PageRenderer } from '../../render/PageRenderer.js'
@@ -82,11 +80,11 @@ export interface PreviewModalProps {
    */
   hasUnsavedChanges?: boolean
   /**
-   * Handler to save the current data before navigating
+   * @deprecated No longer used: a link opens in a new tab, so nothing needs saving first
    */
   onSave?: () => Promise<void>
   /**
-   * Whether a save is in progress
+   * @deprecated No longer used, like `onSave`
    */
   isSaving?: boolean
   /**
@@ -110,64 +108,42 @@ const styles = {
     position: 'fixed',
     inset: 0,
     zIndex: 9990,
-    backgroundColor: overlayColors.background,
-  } as CSSProperties,
-  controlPanel: {
-    position: 'fixed',
-    top: '50%',
-    right: '16px',
-    transform: 'translateY(-50%)',
-    zIndex: 9998,
     display: 'flex',
     flexDirection: 'column',
-    gap: '8px',
-    alignItems: 'flex-end',
-  } as CSSProperties,
-  controlCard: {
     backgroundColor: overlayColors.background,
-    borderRadius: '8px',
-    boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
-    border: '1px solid var(--theme-elevation-200)',
-    padding: '8px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '4px',
   } as CSSProperties,
-  closeButton: {
+  bar: {
     display: 'flex',
     alignItems: 'center',
-    gap: '8px',
-    padding: '8px 12px',
-    fontSize: '14px',
-    fontWeight: 500,
-    color: overlayColors.background,
-    backgroundColor: 'var(--theme-elevation-900, #222)',
-    borderRadius: '6px',
-    transition: 'background-color 0.15s',
-    border: 'none',
-    cursor: 'pointer',
-  } as CSSProperties,
-  viewButton: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    padding: '8px 12px',
+    justifyContent: 'space-between',
+    gap: '12px',
+    flexShrink: 0,
+    padding: '6px 12px',
     fontSize: '14px',
     color: overlayColors.mutedText,
-    backgroundColor: 'transparent',
-    borderRadius: '6px',
-    transition: 'background-color 0.15s, color 0.15s',
+    backgroundColor: overlayColors.background,
+    borderBottom: `1px solid ${overlayColors.border}`,
+  } as CSSProperties,
+  barButton: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '6px 10px',
+    fontSize: '14px',
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    color: overlayColors.text,
+    background: 'none',
     border: 'none',
+    borderRadius: '6px',
     cursor: 'pointer',
   } as CSSProperties,
-  unsavedBadge: {
-    backgroundColor: 'var(--theme-warning-100)',
-    color: 'var(--theme-warning-700)',
-    padding: '6px 12px',
-    borderRadius: '9999px',
-    fontSize: '12px',
-    fontWeight: 500,
-    boxShadow: '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
+  // The page's own `position: fixed` parts stay in here, below the bar
+  frame: {
+    flex: 1,
+    minHeight: 0,
+    position: 'relative',
+    contain: 'layout',
   } as CSSProperties,
   content: {
     height: '100%',
@@ -181,86 +157,6 @@ const styles = {
     height: '100%',
     color: overlayColors.mutedText,
   } as CSSProperties,
-  // Navigation dialog styles
-  dialogOverlay: {
-    position: 'fixed',
-    inset: 0,
-    zIndex: 9999,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: overlayColors.backdrop,
-  } as CSSProperties,
-  dialogContainer: {
-    backgroundColor: overlayColors.background,
-    borderRadius: '8px',
-    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-    maxWidth: '448px',
-    width: '100%',
-    margin: '0 16px',
-    overflow: 'hidden',
-  } as CSSProperties,
-  dialogHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    padding: '16px 20px',
-    borderBottom: '1px solid var(--theme-elevation-200)',
-    backgroundColor: 'var(--theme-warning-50)',
-  } as CSSProperties,
-  dialogIconWrapper: {
-    flexShrink: 0,
-    width: '40px',
-    height: '40px',
-    borderRadius: '50%',
-    backgroundColor: 'var(--theme-warning-100)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  } as CSSProperties,
-  dialogTitle: {
-    fontSize: '16px',
-    fontWeight: 600,
-    color: overlayColors.text,
-    margin: 0,
-  } as CSSProperties,
-  dialogSubtitle: {
-    fontSize: '14px',
-    color: 'var(--theme-warning-700)',
-    margin: 0,
-  } as CSSProperties,
-  dialogBody: {
-    padding: '16px 20px',
-  } as CSSProperties,
-  dialogBodyText: {
-    fontSize: '14px',
-    color: 'var(--theme-elevation-700)',
-    margin: 0,
-    marginBottom: '8px',
-  } as CSSProperties,
-  dialogUrl: {
-    fontSize: '14px',
-    fontFamily: 'monospace',
-    backgroundColor: 'var(--theme-elevation-100)',
-    padding: '8px 12px',
-    borderRadius: '4px',
-    color: 'var(--theme-elevation-800)',
-    wordBreak: 'break-all',
-  } as CSSProperties,
-  dialogWarning: {
-    fontSize: '14px',
-    color: 'var(--theme-warning-700)',
-    marginTop: '12px',
-    fontWeight: 500,
-  } as CSSProperties,
-  dialogFooter: {
-    padding: '16px 20px',
-    backgroundColor: 'var(--theme-elevation-50)',
-    borderTop: '1px solid var(--theme-elevation-200)',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-  } as CSSProperties,
   buttonSecondary: {
     padding: '8px 16px',
     fontSize: '14px',
@@ -271,32 +167,6 @@ const styles = {
     borderRadius: '6px',
     transition: 'background-color 0.15s',
     cursor: 'pointer',
-  } as CSSProperties,
-  buttonPrimary: {
-    padding: '8px 16px',
-    fontSize: '14px',
-    fontWeight: 500,
-    color: overlayColors.background,
-    backgroundColor: 'var(--theme-elevation-900, #222)',
-    border: 'none',
-    borderRadius: '6px',
-    transition: 'background-color 0.15s',
-    cursor: 'pointer',
-  } as CSSProperties,
-  buttonDanger: {
-    padding: '8px 16px',
-    fontSize: '14px',
-    fontWeight: 500,
-    color: 'var(--theme-error-700)',
-    backgroundColor: 'var(--theme-error-50)',
-    border: '1px solid var(--theme-error-200)',
-    borderRadius: '6px',
-    transition: 'background-color 0.15s',
-    cursor: 'pointer',
-  } as CSSProperties,
-  buttonDisabled: {
-    opacity: 0.5,
-    cursor: 'not-allowed',
   } as CSSProperties,
   icon: {
     width: '16px',
@@ -377,17 +247,42 @@ function PreviewContent({ data: edited, layouts, config }: { data: PuckData; lay
   return <PageRenderer data={result.output} layouts={layouts} config={renderConfig} />
 }
 
+/** Links that open another program, not a page */
+const PROGRAM_LINKS = ['mailto:', 'tel:', 'sms:']
+
+/** Following a link in this tab would leave the editor and lose what is not saved yet. */
+function openLinkInNewTab(event: MouseEvent<HTMLDivElement>) {
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]')
+  const href = link?.getAttribute('href')
+  // A place on this page
+  if (!link || !href || href.startsWith('#')) return
+
+  // A block's own click handler, or Next.js, could still change this tab
+  event.stopPropagation()
+  let protocol = ''
+  try {
+    protocol = new URL(href, window.location.href).protocol
+  } catch {
+    // Not an address
+  }
+  if (protocol === 'http:' || protocol === 'https:') {
+    link.target = '_blank'
+    link.relList.add('noopener')
+  } else if (!PROGRAM_LINKS.includes(protocol)) {
+    event.preventDefault()
+  }
+}
+
 /**
  * Full-screen preview modal with client-side rendering
  *
  * Renders the current editor data directly using PageRenderer.
- * Links prompt for confirmation before navigating (with option to save first).
+ * Links open in a new tab, so the editor and its unsaved changes stay as they are.
  *
  * Features:
  * - Zero consumer setup required
  * - Shows current editor state (including unsaved changes)
  * - Interactive elements (accordions, hover states) still work
- * - Links show confirmation dialog before navigating
  */
 export const PreviewModal = memo(function PreviewModal(props: PreviewModalProps) {
   // Stays while Preview is closed: a block can also throw as it is removed.
@@ -406,17 +301,10 @@ function PreviewOverlay({
   onOpenInNewTab,
   layouts,
   hasUnsavedChanges = false,
-  onSave,
-  isSaving = false,
   editorStylesheets,
   editorCss,
   config,
 }: PreviewModalProps) {
-  // Navigation confirmation state
-  const [pendingNavigation, setPendingNavigation] = useState<string | null>(null)
-  const [isNavigating, setIsNavigating] = useState(false)
-  const [viewButtonHovered, setViewButtonHovered] = useState(false)
-
   // Inject stylesheets into document head when modal is open
   useEffect(() => {
     if (!isOpen) return
@@ -461,207 +349,44 @@ function PreviewOverlay({
     if (!isOpen) return
 
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (pendingNavigation) {
-          setPendingNavigation(null)
-        } else {
-          onClose()
-        }
-      }
+      if (e.key === 'Escape') onClose()
     }
 
     document.addEventListener('keydown', handleEscape)
     return () => document.removeEventListener('keydown', handleEscape)
-  }, [isOpen, pendingNavigation, onClose])
-
-  // Intercept link clicks
-  const handleContentClick = useCallback((e: MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement
-    const anchor = target.closest('a')
-
-    if (anchor) {
-      const href = anchor.getAttribute('href')
-
-      // Allow hash-only links (scroll to section on same page)
-      if (href?.startsWith('#') && !href.includes('/')) {
-        return
-      }
-
-      // Block navigation and show confirmation
-      e.preventDefault()
-      e.stopPropagation()
-
-      if (href) {
-        setPendingNavigation(href)
-      }
-    }
-  }, [])
-
-  // Handle navigation after confirmation
-  const handleNavigate = useCallback((saveFirst: boolean) => {
-    if (!pendingNavigation) return
-
-    const navigate = () => {
-      setIsNavigating(true)
-      onClose()
-      window.location.href = pendingNavigation
-    }
-
-    if (saveFirst && onSave) {
-      onSave().then(navigate).catch(() => {
-        setIsNavigating(false)
-      })
-    } else {
-      navigate()
-    }
-  }, [pendingNavigation, onClose, onSave])
-
-  // Cancel navigation
-  const handleCancelNavigation = useCallback(() => {
-    setPendingNavigation(null)
-  }, [])
+  }, [isOpen, onClose])
 
   if (!isOpen) return null
 
   return (
-    <div style={styles.overlay}>
-      {/* Floating control panel */}
-      <div style={styles.controlPanel}>
-        <div style={styles.controlCard}>
-          {/* Close button */}
-          <button
-            type="button"
-            onClick={onClose}
-            style={styles.closeButton}
-            title="Close preview (Esc)"
-          >
-            <X style={styles.icon} />
-            Close Preview
+    <div style={styles.overlay} role="dialog" aria-modal="true" aria-label="Preview">
+      <div style={styles.bar}>
+        <button type="button" onClick={onClose} style={styles.barButton} autoFocus>
+          <X style={styles.icon} />
+          Close preview
+        </button>
+        {hasUnsavedChanges && <span>Unsaved changes</span>}
+        {onOpenInNewTab && (
+          <button type="button" onClick={onOpenInNewTab} style={styles.barButton}>
+            <ExternalLink style={styles.icon} />
+            View page
           </button>
+        )}
+      </div>
 
-          {/* View page button */}
-          {onOpenInNewTab && (
-            <button
-              type="button"
-              onClick={onOpenInNewTab}
-              style={{
-                ...styles.viewButton,
-                ...(viewButtonHovered ? {
-                  backgroundColor: 'var(--theme-elevation-100)',
-                  color: 'var(--theme-elevation-900, #222)',
-                } : {}),
-              }}
-              onMouseEnter={() => setViewButtonHovered(true)}
-              onMouseLeave={() => setViewButtonHovered(false)}
-              title="Open published page in new tab"
-            >
-              <ExternalLink style={styles.icon} />
-              View Page
-            </button>
+      <div style={styles.frame}>
+        <div style={styles.content} onClickCapture={openLinkInNewTab}>
+          {data ? (
+            <PreviewBoundary showFailure resetOn={data}>
+              <PreviewContent data={data} layouts={layouts} config={config} />
+            </PreviewBoundary>
+          ) : (
+            <div style={styles.emptyState}>
+              No content to preview
+            </div>
           )}
         </div>
-
-        {/* Status badge */}
-        {hasUnsavedChanges && (
-          <div style={styles.unsavedBadge}>
-            Unsaved changes
-          </div>
-        )}
       </div>
-
-      {/* Preview content */}
-      <div
-        style={styles.content}
-        onClickCapture={handleContentClick}
-      >
-        {data ? (
-          <PreviewBoundary showFailure resetOn={data}>
-            <PreviewContent data={data} layouts={layouts} config={config} />
-          </PreviewBoundary>
-        ) : (
-          <div style={styles.emptyState}>
-            No content to preview
-          </div>
-        )}
-      </div>
-
-      {/* Navigation confirmation dialog */}
-      {pendingNavigation && createPortal(
-        <div style={styles.dialogOverlay}>
-          <div
-            style={styles.dialogContainer}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div style={styles.dialogHeader}>
-              <div style={styles.dialogIconWrapper}>
-                <AlertTriangle style={{ width: '20px', height: '20px', color: 'var(--theme-warning-700)' }} />
-              </div>
-              <div>
-                <h3 style={styles.dialogTitle}>Navigate away?</h3>
-                <p style={styles.dialogSubtitle}>This will close the preview</p>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div style={styles.dialogBody}>
-              <p style={styles.dialogBodyText}>
-                You&apos;re about to navigate to:
-              </p>
-              <p style={styles.dialogUrl}>
-                {pendingNavigation}
-              </p>
-              {hasUnsavedChanges && (
-                <p style={styles.dialogWarning}>
-                  You have unsaved changes that will be lost.
-                </p>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div style={styles.dialogFooter}>
-              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={handleCancelNavigation}
-                  disabled={isNavigating || isSaving}
-                  style={{
-                    ...styles.buttonSecondary,
-                    ...((isNavigating || isSaving) ? styles.buttonDisabled : {}),
-                  }}
-                >
-                  Cancel
-                </button>
-                {hasUnsavedChanges && onSave && (
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate(true)}
-                    disabled={isNavigating || isSaving}
-                    style={{
-                      ...styles.buttonPrimary,
-                      ...((isNavigating || isSaving) ? styles.buttonDisabled : {}),
-                    }}
-                  >
-                    {isSaving ? 'Saving...' : 'Save & Navigate'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleNavigate(false)}
-                  disabled={isNavigating || isSaving}
-                  style={{
-                    ...(hasUnsavedChanges ? styles.buttonDanger : styles.buttonPrimary),
-                    ...((isNavigating || isSaving) ? styles.buttonDisabled : {}),
-                  }}
-                >
-                  {isNavigating ? 'Navigating...' : hasUnsavedChanges ? 'Navigate without saving' : 'Navigate'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
     </div>
   )
 }

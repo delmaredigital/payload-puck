@@ -169,7 +169,7 @@ it.each([
   await beside(page({ type: 'A', props: { id: 'a', text: '' } }), config)
   editorIsThere()
   expect(alertText()).toBe('Could not load the preview')
-  expect(button('Close Preview')).toBeDefined()
+  expect(button('Close preview')).toBeDefined()
   expect(vi.mocked(console.error).mock.calls).toContainEqual([expect.stringContaining('[payload-puck]'), expect.any(Error)])
 
   output = page({ type: 'A', props: { id: 'a', text: 'Better' } })
@@ -256,7 +256,7 @@ it('can be closed while a loader never answers, and a late answer or error does 
     const config = setup(addOn('A', (data) => new Promise((resolve, reject) => { settle = () => (late === 'answer' ? resolve(data) : reject(new Error('late'))) })))
     const data = page({ type: 'A', props: { id: 'a', text: 'Late' } })
     await beside(data, config)
-    expect(button('Close Preview')).toBeDefined()
+    expect(button('Close preview')).toBeDefined()
     await beside(data, config, false)
     vi.mocked(console.error).mockClear()
     await act(async () => settle())

@@ -815,37 +815,6 @@ export function PuckEditorImpl({
     setIsPreviewOpen(true)
   }, [])
 
-  // Handle save from preview modal (returns Promise for navigation flow)
-  const handleSaveFromPreview = useCallback(async () => {
-    const data = latestDataRef.current
-    setIsSaving(true)
-    try {
-      const response = await makeSaveRequest(data, { publish: false })
-
-      if (!response.ok) {
-        const errorData = await response.json()
-        const errorMessage = errorData.error || errorData.message || 'Failed to save page'
-        throw new Error(errorMessage)
-      }
-
-      setLastSaved(new Date())
-      setFailure(null)
-      setDocumentStatus('draft')
-      savedDataRef.current = data
-      markClean()
-      onSaveSuccess?.(data)
-      reportSave('save', { status: 'draft' }, currentLocale)
-    } catch (error) {
-      console.error('Error saving page:', error)
-      setFailure({ operation: 'save', message: messageOf(error) })
-      onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
-      reportSave('save', { error: messageOf(error) }, currentLocale)
-      throw error // Re-throw so preview modal knows save failed
-    } finally {
-      setIsSaving(false)
-    }
-  }, [makeSaveRequest, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale])
-
   // Keyed on the individual options so an inline `dnd` object from the caller
   // doesn't hand <Puck> a new reference on every render
   const dndConfig = useMemo<DndConfig>(
@@ -1120,8 +1089,6 @@ export function PuckEditorImpl({
         onOpenInNewTab={handlePreview}
         layouts={layouts}
         hasUnsavedChanges={hasUnsavedChanges}
-        onSave={handleSaveFromPreview}
-        isSaving={isSaving}
         editorStylesheets={mergedEditorStylesheets}
         editorCss={mergedEditorCss}
         config={config}
