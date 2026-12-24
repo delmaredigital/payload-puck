@@ -253,15 +253,16 @@ const PROGRAM_LINKS = ['mailto:', 'tel:', 'sms:']
 /** Following a link in this tab would leave the editor and lose what is not saved yet. */
 function openLinkInNewTab(event: MouseEvent<HTMLDivElement>) {
   const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]')
-  const href = link?.getAttribute('href')
+  const href = link?.getAttribute('href')?.trim()
   // A place on this page
-  if (!link || !href || href.startsWith('#')) return
+  if (!link || href?.startsWith('#')) return
 
   // A block's own click handler, or Next.js, could still change this tab
   event.stopPropagation()
   let protocol = ''
   try {
-    protocol = new URL(href, window.location.href).protocol
+    // An empty address is this page: following it would load the editor again
+    if (href) protocol = new URL(href, window.location.href).protocol
   } catch {
     // Not an address
   }

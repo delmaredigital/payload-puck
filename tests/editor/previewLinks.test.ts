@@ -70,6 +70,11 @@ it.each(['#prices', 'mailto:hello@example.com', 'tel:+15550100'])('leaves %s to 
   expect(link.target).toBe('')
 })
 
+it("does not follow an empty address, which would load the editor again", async () => {
+  onOwnClick.mockImplementation(() => {})
+  expect((await follow('')).followed).toBe(false)
+})
+
 it('follows no other kind of address', async () => {
   expect((await follow('data:text/html,hi')).followed).toBe(false)
 })
