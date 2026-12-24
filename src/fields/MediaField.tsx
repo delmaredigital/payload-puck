@@ -187,7 +187,8 @@ const styles = {
     boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
     width: '100%',
     maxWidth: '800px',
-    maxHeight: '90vh',
+    // One height, so the dialog does not grow when the pictures arrive
+    height: 'min(560px, 90vh)',
     margin: '16px',
     display: 'flex',
     flexDirection: 'column',
@@ -378,6 +379,7 @@ const styles = {
     textAlign: 'center',
   } as CSSProperties,
   dropZoneIcon: {
+    display: 'block',
     width: '64px',
     height: '64px',
     color: 'var(--theme-elevation-300)',
@@ -515,7 +517,8 @@ function MediaFieldInner({
       params.set('where[mimeType][contains]', 'image')
 
       if (searchTerm) {
-        params.set('where[alt][contains]', searchTerm)
+        params.set('where[or][0][alt][contains]', searchTerm)
+        params.set('where[or][1][filename][contains]', searchTerm)
       }
 
       const response = await fetch(`${apiEndpoint}?${params}`)
@@ -859,7 +862,7 @@ function MediaFieldInner({
                 <Search style={styles.searchIcon as CSSProperties} />
                 <input
                   type="text"
-                  placeholder="Search by alt text..."
+                  placeholder="Search images"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   style={styles.searchInput}
@@ -902,8 +905,8 @@ function MediaFieldInner({
                             style={styles.mediaItemImage}
                             loading="lazy"
                           />
-                          {item.alt && (
-                            <div style={styles.mediaItemAlt}>{item.alt}</div>
+                          {(item.alt || item.filename) && (
+                            <div style={styles.mediaItemAlt}>{item.alt || item.filename}</div>
                           )}
                         </button>
                       ))}
@@ -1008,9 +1011,6 @@ function MediaFieldInner({
                           style={styles.hiddenInput}
                         />
                       </label>
-                      <p style={{ marginTop: '8px', fontSize: '14px', color: overlayColors.mutedText }}>
-                        Select an image file to upload
-                      </p>
                       {uploadState.error && (
                         <div style={{ ...styles.errorBox, marginTop: '16px' }}>
                           {uploadState.error}

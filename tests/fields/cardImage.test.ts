@@ -91,6 +91,33 @@ describe("the Card's image field", () => {
   })
 })
 
+describe('the media library in the picker', () => {
+  it('names each picture by its alt text or, without one, its file name', async () => {
+    vi.mocked(fetch).mockImplementation(async () => Response.json({ docs: [
+      { id: 5, url: '/media/garden.jpg', alt: '', filename: 'garden.jpg' },
+      { id: 6, url: '/media/river.jpg', alt: 'The river', filename: 'river.jpg' },
+    ] }))
+    await show(null)
+    await click('Select Image')
+    await vi.waitFor(() => expect(button('garden.jpg')).toBeDefined())
+    expect(button('The river')).toBeDefined()
+  })
+
+  it('searches file names too', async () => {
+    await show(null)
+    await click('Select Image')
+    await type(document.querySelector<HTMLInputElement>('input[placeholder="Search images"]')!, 'gar')
+    await vi.waitFor(() => {
+      const query = new URL(String(vi.mocked(fetch).mock.lastCall![0]), 'http://localhost').searchParams
+      expect(Object.fromEntries(query)).toMatchObject({
+        'where[mimeType][contains]': 'image',
+        'where[or][0][alt][contains]': 'gar',
+        'where[or][1][filename][contains]': 'gar',
+      })
+    })
+  })
+})
+
 it('other media fields keep their own alt text field', async () => {
   await act(async () => { root.render(createElement(MediaField, { value: { id: 1, url: '/a.jpg' }, onChange })) })
   expect(container.querySelector('input')).toBeNull()

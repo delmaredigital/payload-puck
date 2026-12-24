@@ -28,7 +28,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionBar, createUsePuck, setDeep, useGetPuck, type ComponentData, type Overrides } from '@puckeditor/core'
-import { ClipboardPaste, ClipboardPlus, Copy } from 'lucide-react'
+import { ClipboardCopy, ClipboardPaste, ClipboardPlus } from 'lucide-react'
 import { useActionBarBlock } from '../visibility/editor.js'
 import {
   CLIPBOARD_STRINGS,
@@ -564,7 +564,7 @@ export function ClipboardActions({ clipboard }: { clipboard: EditorClipboard }) 
       key: 'copy',
       label: CLIPBOARD_STRINGS.copy,
       onClick: () => copyBlock(block, clipboard),
-      children: createElement(Copy, { size: 16 }),
+      children: createElement(ClipboardCopy, { size: 16 }),
     }))
   }
   if (canPaste) {

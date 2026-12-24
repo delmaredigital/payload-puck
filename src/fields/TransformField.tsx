@@ -146,7 +146,7 @@ const styles = {
   } as CSSProperties,
   grid: {
     display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
     gap: '12px',
   } as CSSProperties,
   sliderGroup: {
@@ -206,6 +206,8 @@ const styles = {
     color: 'var(--theme-elevation-500)',
   } as CSSProperties,
   input: {
+    width: '100%',
+    minWidth: 0,
     height: '32px',
     padding: '0 8px',
     fontSize: '14px',
