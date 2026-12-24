@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import type { Config as PuckConfig, Data, Plugin as PuckPlugin } from '@puckeditor/core'
+import { LoadingState } from '../editor/components/LoadingState.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 
@@ -163,36 +164,7 @@ export function PuckEditorView({
 
   const computedBackUrl = backUrl || `/admin/collections/${collectionSlug}`
 
-  if (loading || !PuckEditor) {
-    return (
-      <div style={{
-        display: 'flex',
-        height: '100vh',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#0f0f0f',
-        color: '#fff',
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{
-            width: '32px',
-            height: '32px',
-            border: '3px solid #333',
-            borderTopColor: '#fff',
-            borderRadius: '50%',
-            animation: 'spin 1s linear infinite',
-            margin: '0 auto 16px',
-          }} />
-          <p style={{ color: '#888' }}>Loading editor...</p>
-          <style>{`
-            @keyframes spin {
-              to { transform: rotate(360deg); }
-            }
-          `}</style>
-        </div>
-      </div>
-    )
-  }
+  if (loading || !PuckEditor) return <LoadingState />
 
   if (error) {
     return (
