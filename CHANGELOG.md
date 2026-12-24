@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **The Card's picture comes from the media library.** The Card asked for a media ID and a URL. It now has the same picker as the Image block, with the alt text below it. Cards on existing pages keep their picture. In a Collection List you can also choose the image field of the record; placeholders such as `{show.image}` that you typed before keep working, and **From URL** still takes them.
+- **`initialPublished` on `PuckEditor`.** It tells the editor whether visitors can open the page now. The admin editor sets it. If you mount `PuckEditor` yourself and pass `initialStatus`, pass this too, or a public page with a newer draft shows as a draft.
+- **`end` in `createFieldLayout()`** names fields that end the last tab.
+
+### Changed
+
+- **A Card in a column fills it.** This changes existing pages. Three cards in a Columns or Grid block were each as wide as their own text; now each is as wide as its column. A Card anywhere else keeps its width, and so does one with Dimensions or an Alignment of its own. To get the old width back for a Card, choose left under **Alignment**, on its Layout tab. That control now shows no choice until you make one.
+- **Visitors no longer see "No image".** A Card without a picture shows only its text, and an Image without a picture or an Accordion without items shows nothing. They used to show a gray box with a note for the editor, also on published pages and in emails. The editor's canvas still has the note.
+- **The editor's header stays in place.** It is one line in every window from a tablet's width up, and nothing moves when you edit, save or unpublish. One status says whether the page is published and whether your changes are saved. **View page** and **Unpublish** are in the menu at the end, and the version number is gone.
+- **The sidebar starts with the block's own settings.** Visibility and **Reset to defaults** were at the top of every tab. They now end the last one, also for your own blocks: without tabs they come after the other fields. The eye in a block's toolbar still hides it in one click. The older XS to XL visibility of the layout blocks and Image shows only on blocks that use it, and keeps working there.
+- **Links in Preview open in a new tab**, so there is no question to answer first and unsaved changes stay in the editor. Close and View page are in a bar at the top, where they no longer cover the page. `PreviewModal` ignores its `onSave` and `isSaving` props now.
+- **Plainer names.** Page Segment is Page Address, URL Slug is Full Address, and both come right after the title. In the admin, Is Homepage is Homepage, No Index is Hide from search engines, and No Follow is Tell search engines not to follow links. Editor Version shows only for pages that still have old blocks. Help that only repeated a label is gone.
+- **History shows when each version was saved**, with its date and time, and says Published or Draft in words. The list stays in place while it loads again.
+- The media picker names pictures without alt text by their file name, searches file names too, and keeps one size while it loads.
+- While the editor loads you see its outline instead of a small spinner in the corner. `LoadingState` shows text only if you pass a `message`.
+
+### Fixed
+
+- **Visual Editor in the Pages list opened a page that does not exist.** The button in that column now opens the editor.
+- **`admin.buttonLabel` and `admin.editorPathPattern` had no effect.** They work now, in the page's edit view and in the list. If you once set `editorPathPattern` to a route your site no longer has, remove it. It takes `{collection}` or `{collectionSlug}`, and `{id}`.
+- **A public page with unpublished changes said Draft** when you opened it again, and could not be unpublished from the editor. It now says Unpublished changes, and Unpublish is there whenever visitors can open the page in any language.
+- **Rounded corners no longer add a border.** Changing only the radius also gave the block a gray line of 1 pixel. A border now starts as None. Colors that are not set no longer look black.
+- **The message after a failed save says what failed**, such as "Couldn't publish", and why. If someone else changed the page at that moment, **Try again** repeats it.
+- The Y field under Transform no longer runs out of the sidebar, and Copy and Duplicate in a block's toolbar have different icons.
+
 ## [0.15.0] - 2026-12-23
 
 ### Added
