@@ -52,10 +52,10 @@ afterEach(() => {
 describe('withBlockVisibility — config', () => {
   const config = withBlockVisibility(hostConfig)
 
-  it('adds the Visibility field to every block, first, and leaves the root alone', () => {
+  it('adds the Visibility field to every block, last, and leaves the root alone', () => {
     for (const name of ['Box', 'Leaf']) {
       const component = config.components[name] as ComponentConfig
-      expect(Object.keys(component.fields ?? {})[0], name).toBe('_visibility')
+      expect(Object.keys(component.fields ?? {}).at(-1), name).toBe('_visibility')
       expect(isWrapped(component)).toBe(true)
     }
     expect(config.root).toBe(hostConfig.root)
@@ -101,7 +101,7 @@ describe('withBlockVisibility — config', () => {
     expect(after.label).toBe('Renamed card')
     expect(after.defaultProps).toEqual({ text: 'Default' })
     expect(after.resolveData).toBe(resolveData)
-    expect(Object.keys(after.fields!)).toEqual(['_visibility', 'text', 'x'])
+    expect(Object.keys(after.fields!)).toEqual(['text', 'x', '_visibility'])
     expect(after.render).toBe(before.render)
 
     // The new slot's blocks are found and rendered
@@ -142,11 +142,11 @@ describe('withBlockVisibility — config', () => {
       .toBe('<div><b>late</b></div>')
   })
 
-  it('puts the control back first on a copy that adds fields before it, keeping its render', () => {
+  it('puts the control back last on a copy that adds fields after it, keeping its render', () => {
     const leaf = config.components.Leaf as ComponentConfig
-    const copy = { ...leaf, fields: { extra: { type: 'text' }, ...leaf.fields } } as unknown as ComponentConfig
+    const copy = { ...leaf, fields: { ...leaf.fields, extra: { type: 'text' } } } as unknown as ComponentConfig
     const rewrapped = withBlockVisibility({ components: { Leaf: copy } } as unknown as Config).components.Leaf as ComponentConfig
-    expect(Object.keys(rewrapped.fields!)).toEqual(['_visibility', 'extra', 'text'])
+    expect(Object.keys(rewrapped.fields!)).toEqual(['text', 'extra', '_visibility'])
     expect(rewrapped.render).toBe(leaf.render)
   })
 
@@ -158,21 +158,29 @@ describe('withBlockVisibility — config', () => {
     expect(warn.mock.calls.flat().join(' ')).toContain('"Own" defines its own "_visibility" field')
   })
 
-  it('pins the control above a block with its own field layout', () => {
+  it("hands the control to our own field layout, and shows it below any other", () => {
     const layout = createFieldLayout({ tabs: [{ label: 'General', fields: ['text'] }] })
-    const wrapped = withBlockVisibility({
-      components: { Leaf: { fields: { text: { type: 'text' } }, renderFields: layout, render: leafRender } },
-    } as unknown as Config)
-    const renderFields = (wrapped.components.Leaf as ComponentConfig).renderFields!
+    const own = () => null
+    const renderFieldsOf = (renderFields: unknown) => (withBlockVisibility({
+      components: { Leaf: { fields: { text: { type: 'text' } }, renderFields, render: leafRender } },
+    } as unknown as Config).components.Leaf as ComponentConfig).renderFields as unknown as (p: { fields: Record<string, ReactNode> }) => any
     const control = createElement('i', { key: 'v' }, 'visibility')
     const text = createElement('i', { key: 't' }, 'text')
-    const tree = (renderFields as (p: { fields: Record<string, ReactNode> }) => ReactNode)({ fields: { _visibility: control, text } })
 
-    expect(isValidElement(tree)).toBe(true)
-    const [first, rest] = (tree as any).props.children
-    expect(first).toBe(control)
-    expect(rest.type).toBe(layout)
-    expect(rest.props.fields).toEqual({ text })
+    expect(renderFieldsOf(layout)).toBe(layout)
+
+    const [first, last] = renderFieldsOf(own)({ fields: { _visibility: control, text } }).props.children
+    expect(first.type).toBe(own)
+    expect(first.props.fields).toEqual({ text })
+    expect(last).toBe(control)
+  })
+
+  it('keeps a reset button that comes last below the control', () => {
+    const wrapped = withBlockVisibility({
+      components: { Leaf: { fields: { text: { type: 'text' }, _reset: { type: 'text' } }, render: leafRender } },
+    } as unknown as Config)
+    expect(Object.keys((wrapped.components.Leaf as ComponentConfig).fields!)).toEqual(['text', '_visibility', '_reset'])
+    expect(withBlockVisibility(wrapped)).toBe(wrapped)
   })
 
   it('excludes the field from AI generation', () => {
@@ -264,7 +272,7 @@ describe('withBlockVisibility — copies of wrapped blocks', () => {
     expect(isWrapped(copy)).toBe(false)
     const rewrapped = withBlockVisibility({ ...config, components: { ...config.components, Leaf: copy } } as Config)
     expect(isWrapped(rewrapped.components.Leaf as ComponentConfig)).toBe(true)
-    expect(Object.keys((rewrapped.components.Leaf as ComponentConfig).fields!)[0]).toBe('_visibility')
+    expect(Object.keys((rewrapped.components.Leaf as ComponentConfig).fields!).at(-1)).toBe('_visibility')
 
     const html = render(rewrapped, page([leaf('a', 'Mine'), leaf('b', 'Secret', { hidden: true })]))
     expect(html).toBe('<main><div><em>Mine</em></div></main>')
@@ -383,7 +391,7 @@ describe('blockVisibility: { screenSizes: false }', () => {
 describe("a block's own resolveFields", () => {
   const fresh = { text: { type: 'text' }, extra: { type: 'text' } }
 
-  it('keeps the Visibility control first when the block returns new fields', async () => {
+  it('keeps the Visibility control last when the block returns new fields', async () => {
     const config = withBlockVisibility({
       components: {
         Sync: { fields: { text: { type: 'text' } }, resolveFields: () => ({ ...fresh }), render: () => null },
@@ -396,7 +404,7 @@ describe("a block's own resolveFields", () => {
     const sync = (await run('Sync')) as Record<string, unknown>
     const asyncResult = (await run('Async')) as Record<string, unknown>
     for (const result of [sync, asyncResult]) {
-      expect(Object.keys(result)).toEqual(['_visibility', 'text', 'extra'])
+      expect(Object.keys(result)).toEqual(['text', 'extra', '_visibility'])
       expect(result._visibility).toBe((config.components.Sync as ComponentConfig).fields!._visibility)
     }
   })
@@ -452,10 +460,13 @@ describe('the sidebar control', () => {
 
   it('uses the agreed wording', () => {
     const shown = markup(undefined)
-    for (const text of ['Visibility', 'Shown', 'Hidden', 'Hide on phone', 'Hide on tablet', 'Hide on desktop',
-      'Hiding on a screen size only hides it from view. The content is still in the page&#x27;s HTML.']) {
+    for (const text of ['Visibility', 'Shown', 'Hidden', 'Hide on phone', 'Hide on tablet', 'Hide on desktop']) {
       expect(shown).toContain(text)
     }
+    const sizesHelp = 'Hiding on a screen size only hides it from view. The content is still in the page&#x27;s HTML.'
+    // Only once it applies
+    expect(shown).not.toContain(sizesHelp)
+    expect(markup({ hideOn: ['phone'] })).toContain(sizesHelp)
     expect(markup({ hidden: true })).toContain('A Hidden block stays in the editor but is left out of the page&#x27;s HTML entirely.')
   })
 

@@ -42,11 +42,14 @@ function renderEntry(entry: FieldLayoutEntry, fields: RenderedFields): ReactNode
 export function FieldLayoutView({
   layout,
   placed,
+  end,
   fields,
 }: {
   layout: FieldLayout
   /** Every field name the layout places, from `getFieldLayoutNames` */
   placed: string[]
+  /** The fields that end the last tab */
+  end: string[]
   fields: RenderedFields
 }) {
   const unplaced = Object.keys(fields).filter((name) => !placed.includes(name))
@@ -57,6 +60,7 @@ export function FieldLayoutView({
       {layout.tabs.map((tab, index) => {
         const content = tab.fields.map((entry) => renderEntry(entry, fields))
         if (index === 0) content.push(...unplaced.map((name) => fields[name]))
+        if (index === layout.tabs.length - 1) content.push(...end.filter((name) => name in fields).map((name) => fields[name]))
         if (content.every((node) => node == null)) return null
 
         return (

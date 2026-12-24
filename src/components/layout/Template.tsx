@@ -38,6 +38,7 @@ import { createDimensionsField } from '../../fields/DimensionsField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 
 // Default values for responsive fields
 const DEFAULT_PADDING: PaddingValue = {
@@ -100,7 +101,7 @@ export const TemplateConfig: ComponentConfig = {
       type: 'slot',
     },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
     // Responsive dimensions
     dimensions: createResponsiveField({
       label: 'Dimensions (Responsive)',
@@ -119,12 +120,13 @@ export const TemplateConfig: ComponentConfig = {
       defaultValue: DEFAULT_PADDING,
     }),
   },
+  resolveFields: hideUnusedVisibility,
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['templateId'] },
       { label: 'Layout', fields: ['visibility', 'dimensions', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({ content: Content, dimensions, customPadding, margin, visibility }) => {

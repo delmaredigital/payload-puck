@@ -300,12 +300,12 @@ export const AccordionConfig: ComponentConfig = {
     customPadding: createPaddingField({ label: 'Padding' }),
   },
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['items', 'allowMultiple'] },
       { label: 'Style', fields: ['textColor', 'background', 'transform', 'animation'] },
       { label: 'Layout', fields: ['dimensions', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: (props) => (

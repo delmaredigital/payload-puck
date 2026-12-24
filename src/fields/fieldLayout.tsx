@@ -8,14 +8,16 @@
  * dropped, so a consumer who extends a built-in component with extra fields
  * still sees them.
  *
+ * The Visibility control of the block comes at the end of the last tab.
+ *
  * Usage:
  * ```tsx
  * renderFields: createFieldLayout({
- *   pinned: ['_reset'],
  *   tabs: [
  *     { label: 'General', fields: ['text', 'link'] },
  *     { label: 'Style', fields: ['background', { group: 'Border', fields: ['border', 'radius'] }] },
  *   ],
+ *   end: ['_reset'],
  * })
  * ```
  *
@@ -27,6 +29,7 @@
 import type { ReactNode } from 'react'
 import type { FieldGroupVariant } from '@puckeditor/core'
 import { FieldLayoutView } from './FieldLayoutView.js'
+import { VISIBILITY_PROP } from '../visibility/core.js'
 
 // =============================================================================
 // Types
@@ -61,6 +64,8 @@ export interface FieldLayout {
   /** Fields shown above the tabs, on every tab */
   pinned?: string[]
   tabs: FieldLayoutTab[]
+  /** Fields that end the last tab, below the block's Visibility control */
+  end?: string[]
 }
 
 export type RenderedFields = Partial<Record<string, ReactNode>>
@@ -78,7 +83,14 @@ export function getFieldLayoutNames(layout: FieldLayout): string[] {
       else names.push(...entry.fields)
     }
   }
-  return names
+  return [...names, ...(layout.end ?? [])]
+}
+
+/** The `renderFields` functions made here, which place the Visibility control themselves. */
+const ownLayouts = new WeakSet<object>()
+
+export function isFieldLayout(renderFields: unknown): boolean {
+  return typeof renderFields === 'function' && ownLayouts.has(renderFields)
 }
 
 // =============================================================================
@@ -93,9 +105,14 @@ export function getFieldLayoutNames(layout: FieldLayout): string[] {
  * visible fields isn't rendered.
  */
 export function createFieldLayout(layout: FieldLayout) {
-  const placed = getFieldLayoutNames(layout)
+  const names = getFieldLayoutNames(layout)
+  // A layout can also give the control a place of its own
+  const end = [...(names.includes(VISIBILITY_PROP) ? [] : [VISIBILITY_PROP]), ...(layout.end ?? [])]
+  const placed = [...names, VISIBILITY_PROP]
 
-  return function renderFields({ fields }: { fields: RenderedFields }) {
-    return <FieldLayoutView layout={layout} placed={placed} fields={fields} />
+  function renderFields({ fields }: { fields: RenderedFields }) {
+    return <FieldLayoutView layout={layout} placed={placed} end={end} fields={fields} />
   }
+  ownLayouts.add(renderFields)
+  return renderFields
 }

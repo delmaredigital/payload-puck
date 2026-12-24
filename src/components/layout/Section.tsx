@@ -46,6 +46,7 @@ import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Default padding (none) - used for margin fields
@@ -130,7 +131,7 @@ export const SectionConfig: ComponentConfig = {
   fields: {
     _reset: createResetField({ defaultProps }),
     // Visibility first
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
     // Semantic element selection
     semanticElement: {
       type: 'select',
@@ -183,13 +184,14 @@ export const SectionConfig: ComponentConfig = {
     // Animation
     animation: createAnimationField({ label: 'Animation' }),
   },
+  resolveFields: hideUnusedVisibility,
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['semanticElement', 'id'] },
       { label: 'Style', fields: [{ group: 'Section', fields: ['sectionBackground', 'sectionBorder'] }, { group: 'Content Area', fields: ['contentBackground', 'contentBorder'] }, 'animation'] },
       { label: 'Layout', fields: ['visibility', { group: 'Section', fields: ['sectionPadding', 'sectionMargin'] }, { group: 'Content Area', fields: ['contentDimensions', 'contentPadding'] }] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({

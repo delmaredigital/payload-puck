@@ -40,6 +40,7 @@ import { createTransformField } from '../../fields/TransformField.js'
 import { createResetField } from '../../fields/ResetField.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 
 // Default padding with standard spacing (replaces hardcoded py-4 px-4)
 const DEFAULT_PADDING: PaddingValue = {
@@ -96,7 +97,7 @@ export const ImageConfig: ComponentConfig = {
       label: 'Alt Text Override',
     },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
     aspectRatio: aspectRatioField,
     link: {
       type: 'text',
@@ -119,13 +120,14 @@ export const ImageConfig: ComponentConfig = {
     margin: createMarginField({ label: 'Margin' }),
     customPadding: createPaddingField({ label: 'Padding' }),
   },
+  resolveFields: hideUnusedVisibility,
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['image', 'alt', 'aspectRatio', 'link', 'openInNewTab'] },
       { label: 'Style', fields: ['border', 'transform', 'animation'] },
       { label: 'Layout', fields: ['visibility', 'dimensions', 'alignment', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({ puck, image, imageLoading, alt, aspectRatio, link, openInNewTab, dimensions, alignment, margin, border, transform, animation, customPadding, visibility }) => {

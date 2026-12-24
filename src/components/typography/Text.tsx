@@ -83,12 +83,12 @@ export const TextConfig: ComponentConfig = {
     customPadding: createPaddingField({ label: 'Padding' }),
   },
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['content', 'lineBreaks', 'size'] },
       { label: 'Style', fields: ['textColor', 'animation'] },
       { label: 'Layout', fields: ['dimensions', 'alignment', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({ content, lineBreaks, size, alignment, textColor, dimensions, animation, margin, customPadding }) => {

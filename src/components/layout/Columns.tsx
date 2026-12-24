@@ -42,6 +42,7 @@ import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 
 export const MAX_COLUMNS = 4
 
@@ -122,7 +123,7 @@ export const ColumnsConfig: ComponentConfig = {
     column3: { type: 'slot', disallow: ['Section'] },
     column4: { type: 'slot', disallow: ['Section'] },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
     count: {
       type: 'select',
       label: 'Number of Columns',
@@ -170,13 +171,14 @@ export const ColumnsConfig: ComponentConfig = {
       defaultValue: DEFAULT_PADDING,
     }),
   },
+  resolveFields: hideUnusedVisibility,
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['count', 'distribution', 'gap'] },
       { label: 'Style', fields: ['background', 'border', 'animation'] },
       { label: 'Layout', fields: ['visibility', 'dimensions', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({

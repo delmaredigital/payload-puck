@@ -12,6 +12,7 @@ import { BlockVisibilityControl } from './BlockVisibilityField.js'
 import { LIVE_CSS, LIVE_STYLE_HREF, VISIBILITY_WRAPPER_CLASS, hideOnClassName } from './css.js'
 import { VISIBILITY_PROP, getBlockVisibility, type BlockVisibility } from './core.js'
 import { warnOnce } from '../config/merge.js'
+import { isFieldLayout } from '../fields/fieldLayout.js'
 
 // Re-exported so this module's declarations import './core.js', which
 // carries the `blockVisibility` typing for component configs
@@ -130,8 +131,9 @@ function createRenderWrapper(Render: ComponentType<any>, screenSizes: boolean, r
   return BlockVisibilityRender
 }
 
-/** Pins the visibility control above whatever layout the block uses. */
+/** Puts the visibility control below whatever layout the block uses, unless that places it itself. */
 function wrapRenderFields(RenderFields: RenderFieldsFn): RenderFieldsFn {
+  if (isFieldLayout(RenderFields)) return RenderFields
   const known = renderFieldsMemo.get(RenderFields)
   if (known) return known
   const wrapper: RenderFieldsFn = function BlockVisibilityRenderFields({ fields, ...rest }) {
@@ -139,8 +141,8 @@ function wrapRenderFields(RenderFields: RenderFieldsFn): RenderFieldsFn {
     return createElement(
       Fragment,
       null,
-      control,
       createElement(RenderFields as ComponentType<any>, { ...rest, fields: others }),
+      control,
     )
   }
   renderFieldsWrappers.set(wrapper, RenderFields)
@@ -148,13 +150,22 @@ function wrapRenderFields(RenderFields: RenderFieldsFn): RenderFieldsFn {
   return wrapper
 }
 
-/** The fields with the control first, replacing any copy of it. */
-function withVisibilityField(fields: Fields<any> | undefined, field: VisibilityField): Fields<any> {
-  const { [VISIBILITY_PROP]: _ignored, ...rest } = (fields ?? {}) as Record<string, any>
-  return { [VISIBILITY_PROP]: field, ...rest } as Fields<any>
+/** The reset button of the built-in blocks, which ends the sidebar. */
+const RESET_FIELD = '_reset'
+
+/** The names of the fields with the control last, but above a reset button that ends them. */
+function orderedNames(fields: object): string[] {
+  const names = Object.keys(fields).filter((name) => name !== VISIBILITY_PROP)
+  return names.at(-1) === RESET_FIELD ? [...names.slice(0, -1), VISIBILITY_PROP, RESET_FIELD] : [...names, VISIBILITY_PROP]
 }
 
-/** Puts the control back, first, when the block's own resolveFields returns new fields. */
+/** The fields with the control at the end, replacing any copy of it. */
+function withVisibilityField(fields: Fields<any> | undefined, field: VisibilityField): Fields<any> {
+  const all = { ...fields, [VISIBILITY_PROP]: field } as Record<string, any>
+  return Object.fromEntries(orderedNames(all).map((name) => [name, all[name]])) as Fields<any>
+}
+
+/** Puts the control back, at the end, when the block's own resolveFields returns new fields. */
 function wrapResolveFields(resolveFields: ResolveFieldsFn, field: VisibilityField): ResolveFieldsFn {
   return memo(resolveFieldsMemo, resolveFields, fieldSizes.get(field)!, () => {
     const wrapper: ResolveFieldsFn = (data, params) => {
@@ -195,8 +206,8 @@ function withComponentVisibility(name: string, component: ComponentConfig<any>, 
     render?.screenSizes === screenSizes &&
     render.requested === requested &&
     existing === field &&
-    Object.keys(component.fields ?? {})[0] === VISIBILITY_PROP &&
-    (!component.renderFields || renderFieldsWrappers.has(component.renderFields)) &&
+    orderedNames(component.fields ?? {}).join() === Object.keys(component.fields ?? {}).join() &&
+    (!component.renderFields || isFieldLayout(component.renderFields) || renderFieldsWrappers.has(component.renderFields)) &&
     (!component.resolveFields || resolve?.field === field)
   if (done) return component
 
@@ -210,7 +221,7 @@ function withComponentVisibility(name: string, component: ComponentConfig<any>, 
   // React keeps the block mounted
   return {
     ...component,
-    // First in the object so Puck's default field order puts it on top
+    // At the end of the object, so Puck's default field order puts it below the block's own fields
     fields: withVisibilityField(component.fields, field),
     ...(innerRenderFields ? { renderFields: wrapRenderFields(innerRenderFields) } : {}),
     ...(innerResolveFields ? { resolveFields: wrapResolveFields(innerResolveFields, field) } : {}),
@@ -230,7 +241,7 @@ function inheritedScreenSizes(config: Config<any>): boolean | undefined {
 /**
  * Returns a config in which every block (not the root) can be shown or hidden:
  *
- * - adds a Visibility control at the top of each block's sidebar;
+ * - adds a Visibility control at the end of each block's sidebar;
  * - on the live page, a Hidden block renders nothing (its children don't run)
  *   and a block hidden on some screen sizes is hidden there with CSS;
  * - in the editor, hidden blocks stay rendered and editable.

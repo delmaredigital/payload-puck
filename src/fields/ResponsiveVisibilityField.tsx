@@ -114,10 +114,6 @@ const styles = {
     top: '4px',
     right: '4px',
   } as CSSProperties,
-  helpText: {
-    fontSize: '12px',
-    color: 'var(--theme-elevation-500)',
-  } as CSSProperties,
 }
 
 // =============================================================================
@@ -233,11 +229,6 @@ function ResponsiveVisibilityFieldInner({
           />
         ))}
       </div>
-
-      {/* Help text */}
-      <p style={styles.helpText}>
-        Toggle visibility per screen size. Each breakpoint is independent.
-      </p>
     </div>
   )
 }

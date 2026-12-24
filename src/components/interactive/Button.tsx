@@ -115,12 +115,12 @@ export const ButtonConfig: ComponentConfig = {
     customPadding: createPaddingField({ label: 'Padding' }),
   },
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['text', 'link', 'openInNewTab', 'variant', 'size'] },
       { label: 'Style', fields: ['customBackgroundColor', 'customTextColor', 'customBorder', 'transform', 'animation'] },
       { label: 'Layout', fields: ['alignment', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({ text, link, variant, size, openInNewTab, alignment, margin, customBackgroundColor, customTextColor, customBorder, transform, animation, customPadding }) => {

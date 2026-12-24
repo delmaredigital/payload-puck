@@ -44,6 +44,7 @@ import { createAnimationField } from '../../fields/AnimationField.js'
 import { createResponsiveField } from '../../fields/ResponsiveField.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Default values for responsive fields
@@ -104,7 +105,7 @@ export const GridConfig: ComponentConfig = {
       disallow: ['Section'],
     },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
     // Semantic element selection
     semanticElement: {
       type: 'select',
@@ -149,13 +150,14 @@ export const GridConfig: ComponentConfig = {
       defaultValue: DEFAULT_PADDING,
     }),
   },
+  resolveFields: hideUnusedVisibility,
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['semanticElement', 'numColumns', 'gap'] },
       { label: 'Style', fields: ['background', 'border', 'animation'] },
       { label: 'Layout', fields: ['visibility', 'dimensions', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({

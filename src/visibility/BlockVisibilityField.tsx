@@ -103,7 +103,7 @@ function BlockVisibilityControlInner({ value, onChange, readOnly, screenSizes = 
               </label>
             ))}
           </div>
-          <p style={styles.help}>{VISIBILITY_STRINGS.sizesHelp}</p>
+          {hideOn.length > 0 && <p style={styles.help}>{VISIBILITY_STRINGS.sizesHelp}</p>}
         </>
       )}
     </FieldLabel>

@@ -120,12 +120,12 @@ export const CardConfig: ComponentConfig = {
     contentPadding: createPaddingField({ label: 'Content Padding' }),
   },
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['image', 'heading', 'text', 'link', 'openInNewTab'] },
       { label: 'Style', fields: ['shadow', 'background', 'border', 'transform', 'animation'] },
       { label: 'Layout', fields: ['dimensions', 'alignment', 'margin', 'contentPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({ puck, image, imageLoading, heading, text, link, openInNewTab, shadow, background, dimensions, alignment, margin, border, transform, animation, contentPadding }) => {

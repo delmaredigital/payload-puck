@@ -53,6 +53,7 @@ import {
   type AlignItems,
 } from '../../fields/FlexAlignmentField.js'
 import { createFieldLayout } from '../../fields/fieldLayout.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 // Tailwind class mappings for flex properties
@@ -133,7 +134,7 @@ export const FlexConfig: ComponentConfig = {
       disallow: ['Section'],
     },
     // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
     // Semantic element selection
     semanticElement: {
       type: 'select',
@@ -193,13 +194,14 @@ export const FlexConfig: ComponentConfig = {
       defaultValue: DEFAULT_PADDING,
     }),
   },
+  resolveFields: hideUnusedVisibility,
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['semanticElement', 'direction', 'justifyContent', 'alignItems', 'gap', 'wrap'] },
       { label: 'Style', fields: ['background', 'border', 'animation'] },
       { label: 'Layout', fields: ['visibility', 'dimensions', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({

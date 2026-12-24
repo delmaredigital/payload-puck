@@ -12,6 +12,7 @@ import { useId } from 'react'
 import type { ComponentConfig } from '@puckeditor/core'
 import { cn, visibilityValueToCSS, type VisibilityValue } from '../../fields/shared.js'
 import { createResetField } from '../../fields/ResetField.js'
+import { hideUnusedVisibility } from '../../fields/unusedVisibility.js'
 import { createResponsiveVisibilityField } from '../../fields/ResponsiveVisibilityField.js'
 
 const spacingOptions = [
@@ -67,9 +68,6 @@ const defaultProps: SpacerProps = {
 export const SpacerConfig: ComponentConfig = {
   label: 'Spacer',
   fields: {
-    _reset: createResetField({ defaultProps }),
-    // Responsive visibility control
-    visibility: createResponsiveVisibilityField({ label: 'Visibility' }),
     size: {
       type: 'select',
       label: 'Size',
@@ -84,7 +82,11 @@ export const SpacerConfig: ComponentConfig = {
         { label: 'Both', value: 'both' },
       ],
     },
+    // Responsive visibility control
+    visibility: createResponsiveVisibilityField({ label: 'Visible at these widths' }),
+    _reset: createResetField({ defaultProps }),
   },
+  resolveFields: hideUnusedVisibility,
   defaultProps,
   render: ({ size, direction, visibility }) => {
     // Generate unique ID for CSS targeting

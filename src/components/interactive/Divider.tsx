@@ -74,12 +74,12 @@ export const DividerConfig: ComponentConfig = {
     customPadding: createPaddingField({ label: 'Padding' }),
   },
   renderFields: createFieldLayout({
-    pinned: ['_reset'],
     tabs: [
       { label: 'General', fields: ['style'] },
       { label: 'Style', fields: ['color', 'transform', 'animation'] },
       { label: 'Layout', fields: ['dimensions', 'margin', 'customPadding'] },
     ],
+    end: ['_reset'],
   }),
   defaultProps,
   render: ({ style, color, dimensions, margin, transform, animation, customPadding }) => {
