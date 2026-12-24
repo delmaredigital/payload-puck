@@ -3,6 +3,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import type { ComponentConfig, Config, CustomField, Data, RichtextField } from '@puckeditor/core'
 import { createUsePuck, RichTextMenu } from '@puckeditor/core'
+import { LIST_CANVAS_CLASS } from '../components/layout/cardWidth.js'
 import { RichTextEditorConfig } from '../components/typography/RichText.editor.js'
 import { RichTextConfig } from '../components/typography/RichText.server.js'
 import { CollectionSample } from '../fields/richtext/extensions/CollectionNodes.js'
@@ -291,7 +292,7 @@ export function ListCanvas({ props, children, options }: CanvasProps) {
   }
   const parentSample = plan && batch && batch !== 'error' ? { ...batch, indexFor: plan.indexFor }
     : batch === 'error' || metadata === null ? 'error' : null
-  return <div style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
+  return <div className={LIST_CANVAS_CLASS} style={{ outline: '1px dashed currentColor', outlineOffset: 2 }}>
     <div style={{ fontSize: 12, padding: '4px 8px' }}>{labels.list} · {caption}</div>
     {props.layout === 'inline' ? <span {...inlineStyle(props)}>{preview}</span> : <Outer.Provider value={outer === undefined ? parentSample : 'deep'}>
       <Sample.Provider value={sample ?? null}>

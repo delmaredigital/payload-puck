@@ -34,6 +34,7 @@ import {
   type VisibilityValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { CELL_CLASS, cardWidthStyle } from './cardWidth.js'
 import { safeElementName, SEMANTIC_ELEMENTS } from '../../sanitize/values.js'
 
 export type GridSemanticElement = 'div' | 'ul' | 'ol'
@@ -175,9 +176,10 @@ export const GridConfig: ComponentConfig = {
 
     return (
       <AnimatedWrapper animation={animation}>
+        <style {...cardWidthStyle} />
         {allMediaQueryCSS && <style>{allMediaQueryCSS}</style>}
         <Wrapper className={wrapperClass} style={wrapperStyles}>
-          <ContentSlot className={contentClass} style={gridStyles} />
+          <ContentSlot className={`${contentClass} ${CELL_CLASS}`} style={gridStyles} />
           <style>{`
             .${contentClass} { grid-template-columns: 1fr; }
             @media (min-width: 768px) {

@@ -24,6 +24,7 @@ import {
   type TransformValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { AUTO_CARD_CLASS } from '../layout/cardWidth.js'
 import { createMarginField } from '../../fields/MarginField.js'
 import { createPaddingField } from '../../fields/PaddingField.js'
 import { createResetField } from '../../fields/ResetField.js'
@@ -157,6 +158,8 @@ export const CardConfig: ComponentConfig = {
     const alignmentValue = alignment ?? 'left'
     const alignmentClasses = cn(
       'flex',
+      // In a column it then fills the column
+      alignment == null && !dimensionsStyles && AUTO_CARD_CLASS,
       alignmentValue === 'left' && 'justify-start',
       alignmentValue === 'center' && 'justify-center',
       alignmentValue === 'right' && 'justify-end'

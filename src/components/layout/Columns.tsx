@@ -32,6 +32,7 @@ import {
   type VisibilityValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { CELL_CLASS, cardWidthStyle } from './cardWidth.js'
 import { createPaddingField } from '../../fields/PaddingField.js'
 import { createBorderField } from '../../fields/BorderField.js'
 import { createDimensionsField } from '../../fields/DimensionsField.js'
@@ -260,12 +261,13 @@ export const ColumnsConfig: ComponentConfig = {
 
     return (
       <AnimatedWrapper animation={animation}>
+        <style {...cardWidthStyle} />
         {allMediaQueryCSS && <style>{allMediaQueryCSS}</style>}
         <div className={wrapperClass} style={wrapperStyles}>
           <div className={contentClass} style={gridStyles}>
             {slots.slice(0, safeCount).map((Slot, i) => {
               const ColumnSlot = Slot as React.ElementType
-              return <ColumnSlot key={i} />
+              return <ColumnSlot key={i} className={CELL_CLASS} />
             })}
           </div>
           <style>{`

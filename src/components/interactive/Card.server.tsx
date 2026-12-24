@@ -25,6 +25,7 @@ import {
   type TransformValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { AUTO_CARD_CLASS } from '../layout/cardWidth.js'
 import type { MediaReference } from '../../fields/MediaField.js'
 import type { Alignment } from '../../fields/AlignmentField.js'
 
@@ -107,6 +108,8 @@ export const CardConfig: ComponentConfig<CardProps> = {
     const alignmentValue = alignment ?? 'left'
     const alignmentClasses = cn(
       'flex',
+      // In a column it then fills the column
+      alignment == null && !dimensionsStyles && AUTO_CARD_CLASS,
       alignmentValue === 'left' && 'justify-start',
       alignmentValue === 'center' && 'justify-center',
       alignmentValue === 'right' && 'justify-end'

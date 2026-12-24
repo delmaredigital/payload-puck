@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_BUTTON_VARIANTS, DEFAULT_FOCUS_RING } from '../theme/defaults.js'
+import { LIST_ITEM_CLASS } from '../components/layout/cardWidth.js'
 import { inlineGaps, type InlineFormat } from './inline.js'
 import { shuffled } from './ordering.js'
 
@@ -57,7 +58,7 @@ export function ListControls({ inline, labels = [], items, initial, step, label,
       const item = <>{gap(i)}{items[index]}</>
       if (initial === total) return <Fragment key={index}>{item}</Fragment>
       // Keep all records in the HTML and preserve mounted components on reveal.
-      return <Wrapper key={index} className={i >= visible ? 'puck-more-hidden' : undefined}
+      return <Wrapper key={index} className={i >= visible ? `${LIST_ITEM_CLASS} puck-more-hidden` : LIST_ITEM_CLASS}
         ref={i === firstNew ? (node) => { next.current = node } : undefined} style={{ display: i >= visible ? 'none' : 'contents' }}>
         {item}
       </Wrapper>

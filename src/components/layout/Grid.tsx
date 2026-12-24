@@ -34,6 +34,7 @@ import {
   type VisibilityValue,
 } from '../../fields/shared.js'
 import { AnimatedWrapper } from '../AnimatedWrapper.js'
+import { CELL_CLASS, cardWidthStyle } from './cardWidth.js'
 import { createPaddingField } from '../../fields/PaddingField.js'
 import { createBorderField } from '../../fields/BorderField.js'
 import { createDimensionsField } from '../../fields/DimensionsField.js'
@@ -259,10 +260,11 @@ export const GridConfig: ComponentConfig = {
 
     return (
       <AnimatedWrapper animation={animation}>
+        <style {...cardWidthStyle} />
         {allMediaQueryCSS && <style>{allMediaQueryCSS}</style>}
         <Wrapper className={wrapperClass} style={wrapperStyles}>
           <Content
-            className={contentClass}
+            className={`${contentClass} ${CELL_CLASS}`}
             style={gridStyles}
           />
           <style>{`

@@ -11,10 +11,12 @@
 import type { ReactNode, CSSProperties, ElementType } from 'react'
 import { useScrollAnimation } from '../hooks/useScrollAnimation.js'
 import {
+  cn,
   getEntranceAnimationStyles,
   animationValueToCSS,
   type AnimationValue,
 } from '../fields/shared.js'
+import { ANIMATED_CLASS } from './layout/cardWidth.js'
 
 export interface AnimatedWrapperProps {
   /** Animation configuration from the component */
@@ -86,7 +88,7 @@ export function AnimatedWrapper({
     return (
       <Component
         ref={ref}
-        className={className}
+        className={cn(ANIMATED_CLASS, className)}
         style={{
           ...style,
           ...animationStyles,
@@ -105,7 +107,7 @@ export function AnimatedWrapper({
   return (
     <Component
       ref={ref}
-      className={className}
+      className={cn(ANIMATED_CLASS, className)}
       style={{
         ...style,
         ...customStyles,
