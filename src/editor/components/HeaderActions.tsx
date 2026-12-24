@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useCallback, type ReactNode, type CSSProperties } from 'react'
+import { memo, useCallback, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { createUsePuck, type Data } from '@puckeditor/core'
 import {
@@ -8,18 +8,18 @@ import {
   Save,
   ExternalLink,
   Loader2,
-  Check,
   MousePointerClick,
   MousePointer,
   Upload,
-  X,
   AlertTriangle,
   Eye,
+  MoreHorizontal,
+  EyeOff,
 } from 'lucide-react'
 import { VersionHistory } from './VersionHistory.js'
 import { PreviewModeToggle } from './PreviewModeToggle.js'
 import { overlayColors } from '../overlayColors.js'
-import { VERSION } from '../../version.js'
+import { Dropdown } from '../../fields/richtext/controls/DropdownPortal.js'
 
 /** Render an overlay on document.body, outside Puck's light header */
 function inBody(node: ReactNode) {
@@ -63,7 +63,7 @@ export interface HeaderActionsProps {
    */
   hasUnsavedChanges: boolean
   /**
-   * Last saved timestamp
+   * Last saved timestamp, shown when pointing at the status
    */
   lastSaved: Date | null
   /**
@@ -137,9 +137,18 @@ export interface HeaderActionsProps {
    */
   saveError?: string | null
   /**
+   * What failed
+   * @default "Couldn't save"
+   */
+  saveErrorTitle?: string
+  /**
    * Handler to dismiss the error message
    */
   onDismissError?: () => void
+  /**
+   * Repeats what failed. Adds a "Try again" button to the error message
+   */
+  onRetry?: () => void
 
   // Preview dark mode toggle props
 
@@ -197,69 +206,43 @@ const styles = {
     width: '14px',
     height: '14px',
   } as CSSProperties,
-  badge: {
-    padding: '4px 10px',
-    borderRadius: '9999px',
+  // Two lines of a fixed size, so nothing around them moves when they change.
+  // Placed on Puck's light header.
+  status: {
+    width: '124px',
+    flexShrink: 0,
+    alignSelf: 'center',
     fontSize: '12px',
-    fontWeight: 500,
+    lineHeight: '16px',
     whiteSpace: 'nowrap',
+    color: 'var(--color-base-700, #4a4a4a)',
   } as CSSProperties,
-  badgePublished: {
-    backgroundColor: 'var(--theme-success-100)',
-    color: 'var(--theme-success-700)',
-    border: '1px solid var(--theme-success-200)',
+  statusAttention: {
+    color: 'var(--color-warning-700, #78460d)',
+    fontWeight: 500,
   } as CSSProperties,
-  badgeUnpublished: {
-    backgroundColor: 'var(--theme-warning-100)',
-    color: 'var(--theme-warning-700)',
-    border: '1px solid var(--theme-warning-200)',
-  } as CSSProperties,
-  badgeDraft: {
-    backgroundColor: 'var(--theme-elevation-100)',
+  menuButton: {
+    padding: '6px 8px',
+    backgroundColor: 'var(--theme-bg)',
     color: 'var(--theme-elevation-700)',
     border: '1px solid var(--theme-elevation-200)',
   } as CSSProperties,
-  // These bare labels are placed on Puck's light header.
-  statusText: {
-    fontSize: '12px',
-    color: 'var(--color-base-700, #4a4a4a)',
+  menu: {
+    display: 'flex',
+    flexDirection: 'column',
+    padding: '4px',
+  } as CSSProperties,
+  menuItem: {
     display: 'flex',
     alignItems: 'center',
-    gap: '4px',
-    whiteSpace: 'nowrap',
-  } as CSSProperties,
-  unsavedText: {
-    fontSize: '12px',
-    color: 'var(--color-warning-700, #78460d)',
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-  } as CSSProperties,
-  versionText: {
-    fontSize: '10px',
-    color: 'var(--color-base-600, #656565)',
-    fontFamily: 'monospace',
-  } as CSSProperties,
-  linkButton: {
-    background: 'none',
+    gap: '8px',
+    padding: '8px 12px',
     border: 'none',
-    padding: '4px 8px',
-    fontSize: '12px',
-    color: 'var(--color-base-700, #4a4a4a)',
-    cursor: 'pointer',
-    textDecoration: 'underline',
-    textUnderlineOffset: '2px',
-  } as CSSProperties,
-  errorButton: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    padding: '6px 10px',
-    backgroundColor: 'var(--theme-error-50)',
-    border: '1px solid var(--theme-error-200)',
-    borderRadius: '6px',
-    color: 'var(--theme-error-700)',
-    fontSize: '12px',
-    fontWeight: 500,
+    borderRadius: '4px',
+    background: 'none',
+    color: overlayColors.text,
+    fontSize: '14px',
+    textAlign: 'left',
     cursor: 'pointer',
   } as CSSProperties,
   modalOverlay: {
@@ -304,11 +287,6 @@ const styles = {
     color: overlayColors.text,
     margin: 0,
   } as CSSProperties,
-  modalSubtitle: {
-    fontSize: '14px',
-    color: 'var(--theme-error-700)',
-    margin: 0,
-  } as CSSProperties,
   modalBody: {
     padding: '16px 20px',
   } as CSSProperties,
@@ -323,6 +301,7 @@ const styles = {
     borderTop: '1px solid var(--theme-elevation-150)',
     display: 'flex',
     justifyContent: 'flex-end',
+    gap: '8px',
   } as CSSProperties,
   toggleContainer: {
     display: 'flex',
@@ -351,11 +330,84 @@ const styles = {
   } as CSSProperties,
 }
 
+/** Whether the page is public, and under it whether the changes are saved */
+function PageStatus({ documentStatus, wasPublished, isSaving, hasUnsavedChanges, lastSaved }: Pick<
+  HeaderActionsProps, 'documentStatus' | 'wasPublished' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved'
+>) {
+  const hasUnpublishedChanges = documentStatus === 'draft' && wasPublished
+  const unsaved = hasUnsavedChanges && !isSaving
+  return (
+    <div
+      role="status"
+      data-payload-puck-status=""
+      style={styles.status}
+      title={lastSaved ? `Last saved at ${lastSaved.toLocaleTimeString()}` : undefined}
+    >
+      {documentStatus && (
+        <div style={hasUnpublishedChanges ? styles.statusAttention : undefined}>
+          {documentStatus === 'published' ? 'Published' : hasUnpublishedChanges ? 'Unpublished changes' : 'Draft'}
+        </div>
+      )}
+      <div style={unsaved ? styles.statusAttention : undefined}>
+        {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Unsaved changes' : 'Saved'}
+      </div>
+    </div>
+  )
+}
+
+/** What is needed now and then: opening the public page, and taking it offline */
+function MoreActions({ onView, onUnpublish, disabled }: { onView?: () => void; onUnpublish?: () => void; disabled: boolean }) {
+  const [isOpen, setIsOpen] = useState(false)
+  if (!onView && !onUnpublish) return null
+
+  const item = (label: string, Icon: typeof ExternalLink, action: () => void) => (
+    <button
+      type="button"
+      onClick={() => {
+        setIsOpen(false)
+        action()
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.backgroundColor = overlayColors.hover
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.backgroundColor = 'transparent'
+      }}
+      style={styles.menuItem}
+    >
+      <Icon style={{ width: '16px', height: '16px', flexShrink: 0 }} />
+      {label}
+    </button>
+  )
+
+  return (
+    <Dropdown
+      isOpen={isOpen}
+      onOpenChange={setIsOpen}
+      trigger={
+        <button
+          type="button"
+          aria-label="More actions"
+          disabled={disabled}
+          style={{ ...styles.buttonBase, ...styles.menuButton, ...(disabled ? styles.buttonDisabled : {}) }}
+        >
+          <MoreHorizontal style={{ width: '18px', height: '18px' }} />
+        </button>
+      }
+    >
+      <div style={styles.menu}>
+        {onView && item('View page', ExternalLink, onView)}
+        {onUnpublish && item('Unpublish', EyeOff, onUnpublish)}
+      </div>
+    </Dropdown>
+  )
+}
+
 /**
  * Custom header actions component for the Puck editor
  *
- * Provides standard actions: Back, Edit/Interactive toggle, View Page, Save Draft
- * Also displays save status and last saved time.
+ * Provides Back, the page's status, Preview, Save and Publish, and a menu with
+ * View page and Unpublish.
  */
 export const HeaderActions = memo(function HeaderActions({
   children,
@@ -381,7 +433,9 @@ export const HeaderActions = memo(function HeaderActions({
   pageId,
   apiEndpoint = '/api/puck/pages',
   saveError,
+  saveErrorTitle = "Couldn't save",
   onDismissError,
+  onRetry,
   showPreviewDarkModeToggle = false,
   previewDarkMode = false,
   onPreviewDarkModeChange,
@@ -425,30 +479,13 @@ export const HeaderActions = memo(function HeaderActions({
         Back
       </button>
 
-      {/* Version indicator for debugging */}
-      <span style={styles.versionText}>v{VERSION}</span>
-
-      {/* Document status badge */}
-      {documentStatus && (() => {
-        const isPublished = documentStatus === 'published'
-        const hasUnpublishedChanges = documentStatus === 'draft' && wasPublished
-
-        let badgeLabel: string
-        let badgeStyle: CSSProperties
-
-        if (isPublished) {
-          badgeLabel = 'Published'
-          badgeStyle = { ...styles.badge, ...styles.badgePublished }
-        } else if (hasUnpublishedChanges) {
-          badgeLabel = 'Unpublished Changes'
-          badgeStyle = { ...styles.badge, ...styles.badgeUnpublished }
-        } else {
-          badgeLabel = 'Draft'
-          badgeStyle = { ...styles.badge, ...styles.badgeDraft }
-        }
-
-        return <span style={badgeStyle}>{badgeLabel}</span>
-      })()}
+      <PageStatus
+        documentStatus={documentStatus}
+        wasPublished={wasPublished}
+        isSaving={isSaving}
+        hasUnsavedChanges={hasUnsavedChanges}
+        lastSaved={lastSaved}
+      />
 
       {/* Interactive mode toggle */}
       {showInteractiveToggle && (
@@ -487,29 +524,6 @@ export const HeaderActions = memo(function HeaderActions({
         />
       )}
 
-      {/* Status indicators */}
-      {lastSaved && !saveError && (
-        <span style={styles.statusText}>
-          <Check style={{ width: '12px', height: '12px', flexShrink: 0 }} />
-          Saved {lastSaved.toLocaleTimeString()}
-        </span>
-      )}
-      {hasUnsavedChanges && !saveError && (
-        <span style={styles.unsavedText}>Unsaved</span>
-      )}
-
-      {/* Error indicator in header - clicking opens modal */}
-      {saveError && (
-        <button
-          type="button"
-          onClick={() => {}}
-          style={styles.errorButton}
-        >
-          <AlertTriangle style={{ width: '16px', height: '16px', color: 'var(--theme-error-700)', flexShrink: 0 }} />
-          Error
-        </button>
-      )}
-
       {/* Error Modal, on document.body so it follows the admin theme rather
           than the light tokens of Puck's header (see DarkModeStyles) */}
       {saveError && inBody(
@@ -518,6 +532,9 @@ export const HeaderActions = memo(function HeaderActions({
           onClick={onDismissError}
         >
           <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={saveErrorTitle}
             style={styles.modalContainer}
             onClick={(e) => e.stopPropagation()}
           >
@@ -526,10 +543,7 @@ export const HeaderActions = memo(function HeaderActions({
               <div style={styles.modalIconWrapper}>
                 <AlertTriangle style={{ width: '20px', height: '20px', color: 'var(--theme-error-700)' }} />
               </div>
-              <div>
-                <h3 style={styles.modalTitle}>Save Failed</h3>
-                <p style={styles.modalSubtitle}>Unable to save your changes</p>
-              </div>
+              <h3 style={styles.modalTitle}>{saveErrorTitle}</h3>
             </div>
 
             {/* Modal Body */}
@@ -542,10 +556,19 @@ export const HeaderActions = memo(function HeaderActions({
               <button
                 type="button"
                 onClick={onDismissError}
-                style={{ ...styles.buttonBase, ...styles.buttonPrimary }}
+                style={{ ...styles.buttonBase, ...(onRetry ? styles.buttonSecondary : styles.buttonPrimary) }}
               >
                 Close
               </button>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  style={{ ...styles.buttonBase, ...styles.buttonPrimary }}
+                >
+                  Try again
+                </button>
+              )}
             </div>
           </div>
         </div>,
@@ -559,24 +582,12 @@ export const HeaderActions = memo(function HeaderActions({
           disabled={isSaving}
           style={{
             ...styles.buttonBase,
-            ...styles.buttonPrimary,
+            ...styles.buttonSecondary,
             ...(isSaving ? styles.buttonDisabled : {}),
           }}
         >
           <Eye style={styles.icon} />
           Preview
-        </button>
-      )}
-
-      {/* View published page in new tab */}
-      {showViewPage && (
-        <button
-          type="button"
-          onClick={onPreview}
-          style={{ ...styles.buttonBase, ...styles.buttonSecondary }}
-        >
-          <ExternalLink style={styles.icon} />
-          View
         </button>
       )}
 
@@ -631,20 +642,11 @@ export const HeaderActions = memo(function HeaderActions({
         </button>
       )}
 
-      {/* Unpublish link (only shown when visitors can open the page) */}
-      {showPublish && onUnpublish && (wasPublished || documentStatus === 'published') && (
-        <button
-          type="button"
-          onClick={onUnpublish}
-          disabled={isSaving}
-          style={{
-            ...styles.linkButton,
-            ...(isSaving ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
-          }}
-        >
-          Unpublish
-        </button>
-      )}
+      <MoreActions
+        onView={showViewPage ? onPreview : undefined}
+        onUnpublish={showPublish && (wasPublished || documentStatus === 'published') ? onUnpublish : undefined}
+        disabled={isSaving}
+      />
 
       {/* Custom actions at end */}
       {actionsEnd}

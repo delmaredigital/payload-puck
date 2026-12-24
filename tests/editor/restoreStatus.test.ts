@@ -38,8 +38,17 @@ let root: Root
 let container: HTMLDivElement
 let restoredStatus: 'draft' | 'published'
 
-const spans = () => [...container.querySelectorAll('span')].map((span) => span.textContent)
+/** The page's status in the header, without what it says about saving */
+const status = () => container.querySelector('[data-payload-puck-status]')?.firstElementChild?.textContent
 const button = (label: string) => [...container.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)
+
+async function offersUnpublish() {
+  const menu = () => container.querySelector<HTMLElement>('[aria-label="More actions"]')!
+  await act(async () => { menu().click() })
+  const offered = [...document.querySelectorAll('[data-puck-rte-menu] button')].some((element) => element.textContent === 'Unpublish')
+  await act(async () => { menu().click() })
+  return offered
+}
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -60,7 +69,7 @@ afterEach(() => {
 
 it.each([
   // The live page stays when a version comes back as a draft, so it can still be unpublished
-  { opened: 'published', restored: 'draft', badge: 'Unpublished Changes' },
+  { opened: 'published', restored: 'draft', badge: 'Unpublished changes' },
   { opened: 'draft', restored: 'published', badge: 'Published' },
 ] as const)('says $badge after restoring a $restored version of a page opened as $opened', async ({ opened, restored, badge }) => {
   restoredStatus = restored
@@ -71,16 +80,16 @@ it.each([
   })
   // The editor loads lazily, which can take over a second on a busy machine.
   await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
-  expect(Boolean(button('Unpublish'))).toBe(opened === 'published')
+  expect(await offersUnpublish()).toBe(opened === 'published')
 
   await act(async () => { button('Restore')!.click() })
 
-  await vi.waitFor(() => expect(spans()).toContain(badge))
-  expect(button('Unpublish')).toBeDefined()
+  await vi.waitFor(() => expect(status()).toBe(badge))
+  expect(await offersUnpublish()).toBe(true)
 })
 
 it.each([
-  { initialPublished: true, badge: 'Unpublished Changes' },
+  { initialPublished: true, badge: 'Unpublished changes' },
   { initialPublished: false, badge: 'Draft' },
 ])('says $badge for a draft when the live page is public: $initialPublished', async ({ initialPublished, badge }) => {
   await act(async () => {
@@ -88,8 +97,8 @@ it.each([
       pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', initialPublished,
     }))
   })
-  await vi.waitFor(() => expect(spans()).toContain(badge), { timeout: 4000 })
-  expect(Boolean(button('Unpublish'))).toBe(initialPublished)
+  await vi.waitFor(() => expect(status()).toBe(badge), { timeout: 4000 })
+  expect(await offersUnpublish()).toBe(initialPublished)
 })
 
 it('knows that a page is live after restoring a published version, when a draft is saved next', async () => {
@@ -101,12 +110,12 @@ it('knows that a page is live after restoring a published version, when a draft 
   })
   await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
   await act(async () => { button('Restore')!.click() })
-  await vi.waitFor(() => expect(spans()).toContain('Published'))
+  await vi.waitFor(() => expect(status()).toBe('Published'))
 
   await act(async () => { button('Edit')!.click() })
   await vi.waitFor(() => expect(button('Save')!.disabled).toBe(false))
   await act(async () => { button('Save')!.click() })
-  await vi.waitFor(() => expect(spans()).toContain('Unpublished Changes'))
+  await vi.waitFor(() => expect(status()).toBe('Unpublished changes'))
 })
 
 it('lists the version that a save just made', async () => {

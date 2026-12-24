@@ -43,6 +43,12 @@ function buttonLabels() {
   return [...container.querySelectorAll('button')].map((button) => button.textContent?.trim())
 }
 
+/** What the menu at the end of the header offers */
+async function menuLabels() {
+  await act(async () => { container.querySelector<HTMLElement>('[aria-label="More actions"]')!.click() })
+  return [...document.querySelectorAll('[data-puck-rte-menu] button')].map((button) => button.textContent)
+}
+
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
@@ -61,7 +67,8 @@ afterEach(() => {
 describe('Publish and Unpublish buttons', () => {
   it('shows both by default on a published page', async () => {
     await mount({ initialStatus: 'published' })
-    expect(buttonLabels()).toEqual(expect.arrayContaining(['Save', 'Publish', 'Unpublish']))
+    expect(buttonLabels()).toEqual(expect.arrayContaining(['Save', 'Publish']))
+    expect(await menuLabels()).toEqual(['View page', 'Unpublish'])
   })
 
   it('hides both for a user who may not publish, keeping Save', async () => {
@@ -69,6 +76,6 @@ describe('Publish and Unpublish buttons', () => {
     const labels = buttonLabels()
     expect(labels).toContain('Save')
     expect(labels).not.toContain('Publish')
-    expect(labels).not.toContain('Unpublish')
+    expect(await menuLabels()).toEqual(['View page'])
   })
 })

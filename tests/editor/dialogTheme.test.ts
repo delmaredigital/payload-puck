@@ -130,7 +130,7 @@ describe('editor theme', () => {
     expect(missing).toEqual([])
   })
 
-  it('keeps the docked chrome light and Save Failed readable as the admin switches themes', async () => {
+  it('keeps the docked chrome light and the save error readable as the admin switches themes', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('localStorage', memoryStorage())
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ docs: [version, { ...version, id: 'older' }] })))
@@ -164,11 +164,10 @@ describe('editor theme', () => {
         ))
       })
 
-      const title = [...document.querySelectorAll('h3')].find((heading) => heading.textContent === 'Save Failed')!
-      const subtitle = title.nextElementSibling as HTMLElement
-      const header = title.parentElement!.parentElement!
+      const title = [...document.querySelectorAll('h3')].find((heading) => heading.textContent === "Couldn't save")!
+      const header = title.parentElement!
       const dialog = header.parentElement!
-      const bodyText = dialog.querySelectorAll('p')[1]
+      const bodyText = dialog.querySelector('p')!
       const close = dialog.querySelector('button')!
       const footer = close.parentElement!
       // The dialog renders on document.body, outside Puck's light header
@@ -185,9 +184,8 @@ describe('editor theme', () => {
       expect(puckHeader.contains(title)).toBe(false)
       expect(chrome.contains(title)).toBe(false)
       // A button in the header
-      const back = buttonNamed(puckHeader, 'Back')
-      expect(back).toBeTruthy()
-      const primaryButtons = ['Preview', 'Publish'].map((label) => buttonNamed(puckHeader, label))
+      const secondaryButtons = ['Back', 'Preview'].map((label) => buttonNamed(puckHeader, label))
+      const publish = buttonNamed(puckHeader, 'Publish')
 
       await act(async () => clipboard.status.show('Block copied'))
       const toast = document.querySelector<HTMLElement>('[data-payload-puck-clipboard-toast]')!
@@ -246,17 +244,16 @@ describe('editor theme', () => {
         expect(background(dialog)).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 20)')
         expect(background(footer)).toBe(theme === 'light' ? 'rgb(245, 245, 245)' : 'rgb(34, 34, 34)')
         expectAA(title, header, color)
-        expectAA(subtitle, header, color)
         expectAA(bodyText, dialog, color)
         expectAA(close, close, color)
         // The header keeps light values in both themes, matching Puck's white
         // header: without them its buttons swap to the dark palette
-        expect(background(back)).toBe('rgb(255, 255, 255)')
-        expectAA(back, back, color)
-        for (const button of primaryButtons) {
-          expect(background(button)).toBe('rgb(20, 20, 20)')
+        for (const button of secondaryButtons) {
+          expect(background(button)).toBe('rgb(255, 255, 255)')
           expectAA(button, button, color)
         }
+        expect(background(publish)).toBe('rgb(20, 20, 20)')
+        expectAA(publish, publish, color)
         expect(history.style.backgroundColor).toBe('var(--puck-color-white)')
         expect(history.style.color).toBe('var(--puck-color-grey-02)')
         expect(restore.style.color).toBe('var(--puck-color-grey-04)')

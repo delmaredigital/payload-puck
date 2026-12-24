@@ -1,0 +1,22 @@
+/*
+ * One row at every desktop width: the title gives way first, and ends in an
+ * ellipsis, so a long title never makes the header higher or pushes Publish off
+ * the screen. Matches Puck's class names without their generated ending.
+ */
+[data-payload-puck-editor] [class*='_PuckHeader-title_'] {
+  min-width: 0;
+}
+
+[data-payload-puck-editor] [class*='_PuckHeader-title_'] > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 638px) {
+  [data-payload-puck-editor] [class*='_PuckHeader-inner_'] {
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}

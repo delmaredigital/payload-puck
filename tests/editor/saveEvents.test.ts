@@ -73,6 +73,23 @@ async function click(label: string) {
   await act(async () => { button(label)!.click() })
 }
 
+/** Opens or closes the menu at the end of the header, where Unpublish is */
+async function toggleMenu() {
+  await act(async () => { container.querySelector<HTMLElement>('[aria-label="More actions"]')!.click() })
+}
+
+async function unpublish() {
+  await toggleMenu()
+  await click('Unpublish')
+}
+
+async function offersUnpublish() {
+  await toggleMenu()
+  const offered = Boolean(button('Unpublish'))
+  await toggleMenu()
+  return offered
+}
+
 /** Edit the page, then save it as a draft */
 async function save() {
   await click('Edit')
@@ -151,13 +168,13 @@ describe('save-completed signal', () => {
     vi.stubGlobal('confirm', confirm)
     await mount({ initialStatus: 'published' })
 
-    await click('Unpublish')
+    await unpublish()
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(writes()).toHaveLength(0)
     expect(events).toHaveLength(0)
 
     confirm.mockReturnValue(true)
-    await click('Unpublish')
+    await unpublish()
     await vi.waitFor(() => expect(events).toHaveLength(1))
     expect(events[0].result).toStrictEqual({ operation: 'unpublish', ok: true, id: '42', collection: undefined, apiEndpoint: '/api/puck/pages', status: 'draft' })
   })
@@ -166,10 +183,10 @@ describe('save-completed signal', () => {
     vi.stubGlobal('confirm', () => true)
     respond = () => new Response(JSON.stringify({ doc: {}, published: false, unpublished: true }), { status: 200 })
     await mount({ initialStatus: 'published' })
-    await click('Unpublish')
+    await unpublish()
     await vi.waitFor(() => expect(events).toHaveLength(1))
     expect(writes()[0].body).toEqual({ _status: 'draft', unpublish: true })
-    expect(container.textContent).not.toContain('Unpublished Changes')
+    expect(container.textContent).not.toContain('Unpublished changes')
 
     await save()
     await vi.waitFor(() => expect(writes()).toHaveLength(2))
@@ -182,7 +199,7 @@ describe('save-completed signal', () => {
       await mount({ key: String(offered) })
       await click('Publish')
       await vi.waitFor(() => expect(events.at(-1)?.result).toMatchObject({ operation: 'publish', ok: true }))
-      expect(Boolean(button('Unpublish'))).toBe(offered)
+      expect(await offersUnpublish()).toBe(offered)
       events = []
     }
   })
@@ -191,10 +208,10 @@ describe('save-completed signal', () => {
     vi.stubGlobal('confirm', () => true)
     respond = () => new Response(JSON.stringify({ doc: { _status: 'draft' }, published: false }), { status: 200 })
     await mount({ initialStatus: 'published' })
-    await click('Unpublish')
+    await unpublish()
     await vi.waitFor(() => expect(events).toHaveLength(1))
     expect(events[0].result).toMatchObject({ operation: 'unpublish', ok: false, status: 'published' })
-    expect(button('Unpublish')).toBeDefined()
+    expect(await offersUnpublish()).toBe(true)
   })
 
   it.each([[{}], [null]])('saves on a site without languages (useLocale: %j)', async (none) => {

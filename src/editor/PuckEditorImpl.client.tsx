@@ -11,6 +11,7 @@ import { createAiPlugin } from '@puckeditor/plugin-ai'
 import '@puckeditor/plugin-ai/styles.css'
 import './ai-plugin-overrides.css'
 import './outline.css'
+import './header.css'
 
 import { Maximize2 } from 'lucide-react'
 import { HeaderActions, type HeaderActionsProps } from './components/HeaderActions.js'
@@ -121,8 +122,31 @@ function withEditorBlockActions(
  */
 type EditorSaveState = Pick<
   HeaderActionsProps,
-  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'saveError'
+  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'saveError' | 'saveErrorTitle' | 'onRetry'
 >
+
+/** A save, publish or unpublish that failed */
+interface SaveFailure {
+  operation: PuckSaveOperation
+  message: string
+  /** Set if the same request can succeed now, because someone else was changing the page */
+  retry?: () => void
+}
+
+const FAILURE_TITLES: Record<PuckSaveOperation, string> = {
+  save: "Couldn't save",
+  publish: "Couldn't publish",
+  unpublish: "Couldn't unpublish",
+}
+
+/** The error a refused request answers with */
+async function responseError(response: Response, fallback: string): Promise<Error> {
+  const { error, message, field, details } = await response.json()
+  return Object.assign(new Error(error || message || fallback), { field, details, status: response.status })
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Unknown error')
+const isConflict = (error: unknown) => (error as { status?: number } | null)?.status === 409
 
 const EditorSaveStateContext = createContext<EditorSaveState | null>(null)
 
@@ -413,7 +437,7 @@ export function PuckEditorImpl({
   const router = useRouter()
   const [isSaving, setIsSaving] = useState(false)
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<SaveFailure | null>(null)
   const [documentStatus, setDocumentStatus] = useState<'draft' | 'published' | undefined>(initialStatus)
   const documentStatusRef = useRef(documentStatus)
   documentStatusRef.current = documentStatus
@@ -578,8 +602,7 @@ export function PuckEditorImpl({
       // Retry with swapHomepage flag
       const response = await makeSaveRequest(data, { publish, swapHomepage: true, currentLocale })
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || errorData.message || 'Failed to swap homepage')
+        throw await responseError(response, 'Failed to swap homepage')
       }
       return true
     },
@@ -595,12 +618,12 @@ export function PuckEditorImpl({
         const response = await makeSaveRequest(data, { publish: false, currentLocale})
 
         if (!response.ok) {
-          const errorData = await response.json()
+          const { data: conflict } = await response.clone().json()
 
           // Check for homepage conflict error
-          if (errorData.data?.existingHomepage) {
+          if (conflict?.existingHomepage) {
             const swapped = await handleHomepageConflict(
-              errorData.data.existingHomepage,
+              conflict.existingHomepage,
               data,
               false
             )
@@ -611,16 +634,12 @@ export function PuckEditorImpl({
             }
             // Successfully swapped - continue to success handling below
           } else {
-            const errorMessage = errorData.error || errorData.message || 'Failed to save page'
-            const err = new Error(errorMessage) as Error & { field?: string; details?: unknown }
-            err.field = errorData.field
-            err.details = errorData.details
-            throw err
+            throw await responseError(response, 'Failed to save page')
           }
         }
 
         setLastSaved(new Date())
-        setSaveError(null) // Clear any previous error
+        setFailure(null) // Clear any previous error
         // After saving as draft, update status to draft (shows "Unpublished Changes" if was published)
         setDocumentStatus('draft')
         savedDataRef.current = typedData
@@ -629,9 +648,9 @@ export function PuckEditorImpl({
         reportSave('save', { status: 'draft' }, currentLocale)
       } catch (error) {
         console.error('Error saving page:', error)
-        setSaveError(error instanceof Error ? error.message : 'Unknown error')
+        setFailure({ operation: 'save', message: messageOf(error), retry: isConflict(error) ? () => handleSave(data) : undefined })
         onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
-        reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
+        reportSave('save', { error: messageOf(error) }, currentLocale)
       } finally {
         setIsSaving(false)
       }
@@ -648,12 +667,12 @@ export function PuckEditorImpl({
         const response = await makeSaveRequest(data, { publish: true })
 
         if (!response.ok) {
-          const errorData = await response.json()
+          const { data: conflict } = await response.clone().json()
 
           // Check for homepage conflict error
-          if (errorData.data?.existingHomepage) {
+          if (conflict?.existingHomepage) {
             const swapped = await handleHomepageConflict(
-              errorData.data.existingHomepage,
+              conflict.existingHomepage,
               data,
               true
             )
@@ -664,11 +683,7 @@ export function PuckEditorImpl({
             }
             // Successfully swapped - continue to success handling below
           } else {
-            const errorMessage = errorData.error || errorData.message || 'Failed to publish page'
-            const err = new Error(errorMessage) as Error & { field?: string; details?: unknown }
-            err.field = errorData.field
-            err.details = errorData.details
-            throw err
+            throw await responseError(response, 'Failed to publish page')
           }
         } else {
           const saved = (await response.json().catch(() => null))?.doc
@@ -676,7 +691,7 @@ export function PuckEditorImpl({
         }
 
         setLastSaved(new Date())
-        setSaveError(null) // Clear any previous error
+        setFailure(null) // Clear any previous error
         setDocumentStatus('published') // Update status after successful publish
         setWasPublished(true) // Mark as having been published
         savedDataRef.current = typedData
@@ -685,9 +700,9 @@ export function PuckEditorImpl({
         reportSave('publish', { status: 'published' }, currentLocale)
       } catch (error) {
         console.error('Error publishing page:', error)
-        setSaveError(error instanceof Error ? error.message : 'Unknown error')
+        setFailure({ operation: 'publish', message: messageOf(error), retry: isConflict(error) ? () => handlePublish(data) : undefined })
         onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
-        reportSave('publish', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
+        reportSave('publish', { error: messageOf(error) }, currentLocale)
       } finally {
         setIsSaving(false)
       }
@@ -696,12 +711,8 @@ export function PuckEditorImpl({
   )
 
   // Handle unpublish (revert to draft)
-  const handleUnpublish = useCallback(
+  const unpublish = useCallback(
     async () => {
-      if (!confirm('This will unpublish the page and return it to draft status. Continue?')) {
-        return
-      }
-
       setIsSaving(true)
       try {
         const response = await fetch(`${apiEndpoint}/${pageId}`, {
@@ -715,9 +726,7 @@ export function PuckEditorImpl({
         })
 
         if (!response.ok) {
-          const errorData = await response.json()
-          const errorMessage = errorData.error || errorData.message || 'Failed to unpublish page'
-          throw new Error(errorMessage)
+          throw await responseError(response, 'Failed to unpublish page')
         }
 
         // The plugin's endpoint before it knew `unpublish` saved a draft and left
@@ -728,20 +737,24 @@ export function PuckEditorImpl({
         }
 
         setLastSaved(new Date())
-        setSaveError(null)
+        setFailure(null)
         setDocumentStatus('draft')
         setWasPublished(false) // Nothing is live anymore, so later edits are not "Unpublished Changes"
         reportSave('unpublish', { status: 'draft' })
       } catch (error) {
         console.error('Error unpublishing page:', error)
-        setSaveError(error instanceof Error ? error.message : 'Unknown error')
-        reportSave('unpublish', { error: error instanceof Error ? error.message : 'Unknown error' })
+        setFailure({ operation: 'unpublish', message: messageOf(error), retry: isConflict(error) ? unpublish : undefined })
+        reportSave('unpublish', { error: messageOf(error) })
       } finally {
         setIsSaving(false)
       }
     },
     [apiEndpoint, pageId, reportSave]
   )
+
+  const handleUnpublish = useCallback(() => {
+    if (confirm('This will unpublish the page and return it to draft status. Continue?')) void unpublish()
+  }, [unpublish])
 
   // Handle data change
   const handleChange = useCallback(
@@ -816,7 +829,7 @@ export function PuckEditorImpl({
       }
 
       setLastSaved(new Date())
-      setSaveError(null)
+      setFailure(null)
       setDocumentStatus('draft')
       savedDataRef.current = data
       markClean()
@@ -824,9 +837,9 @@ export function PuckEditorImpl({
       reportSave('save', { status: 'draft' }, currentLocale)
     } catch (error) {
       console.error('Error saving page:', error)
-      setSaveError(error instanceof Error ? error.message : 'Unknown error')
+      setFailure({ operation: 'save', message: messageOf(error) })
       onSaveError?.(error instanceof Error ? error : new Error('Unknown error'))
-      reportSave('save', { error: error instanceof Error ? error.message : 'Unknown error' }, currentLocale)
+      reportSave('save', { error: messageOf(error) }, currentLocale)
       throw error // Re-throw so preview modal knows save failed
     } finally {
       setIsSaving(false)
@@ -843,8 +856,16 @@ export function PuckEditorImpl({
 
   // Read by EditorHeaderActions; kept out of the overrides below
   const saveState = useMemo<EditorSaveState>(
-    () => ({ onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, saveError }),
-    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, saveError],
+    () => ({
+      onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished,
+      saveError: failure?.message,
+      saveErrorTitle: failure ? FAILURE_TITLES[failure.operation] : undefined,
+      onRetry: failure?.retry && (() => {
+        setFailure(null)
+        failure.retry!()
+      }),
+    }),
+    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, failure],
   )
 
   // Memoized overrides. Puck remounts what an override renders whenever the
@@ -863,7 +884,7 @@ export function PuckEditorImpl({
           actionsEnd={headerActionsEnd}
           pageId={pageId}
           apiEndpoint={apiEndpoint}
-          onDismissError={() => setSaveError(null)}
+          onDismissError={() => setFailure(null)}
           showVersionHistory={false}
           showPublish={canPublish}
           showPreviewDarkModeToggle={showPreviewDarkModeToggle}
@@ -1081,7 +1102,7 @@ export function PuckEditorImpl({
             data={dataWithSlug}
             onChange={handleChange}
             onPublish={handlePublish}
-            headerTitle={`${pageTitle} /${pageSlug}`}
+            headerTitle={pageTitle}
             plugins={resolvedPlugins}
             viewports={enableViewports ? DEFAULT_VIEWPORTS : undefined}
             overrides={overrides}
