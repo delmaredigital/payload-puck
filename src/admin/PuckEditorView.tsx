@@ -65,6 +65,12 @@ export interface PuckEditorViewProps {
    * custom-mapped fields appear to revert after publish.
    */
   rootPropsMapping?: RootPropsMapping[]
+  /**
+   * Whether visitors can open the page now. The plugin's routes say so when they
+   * load the page. Only needed with a route of your own that does not send
+   * `published` next to `doc`.
+   */
+  initialPublished?: boolean
 }
 
 interface PageData {
@@ -114,6 +120,7 @@ export function PuckEditorView({
   onSaveSuccess,
   onSaveError,
   rootPropsMapping,
+  initialPublished,
 }: PuckEditorViewProps) {
   const params = useParams()
   const searchParams = useSearchParams()
@@ -122,6 +129,7 @@ export function PuckEditorView({
   const pageId = (params?.id as string) || searchParams?.get('id') || ''
 
   const [page, setPage] = useState<PageData | null>(null)
+  const [published, setPublished] = useState<boolean>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [PuckEditor, setPuckEditor] = useState<React.ComponentType<any> | null>(null)
@@ -152,6 +160,7 @@ export function PuckEditorView({
 
         const data = await response.json()
         setPage(data.doc)
+        setPublished(typeof data.published === 'boolean' ? data.published : undefined)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'An error occurred')
       } finally {
@@ -265,6 +274,7 @@ export function PuckEditorView({
       onSaveSuccess={onSaveSuccess}
       onSaveError={onSaveError}
       initialStatus={page._status}
+      initialPublished={initialPublished ?? published}
     />
   )
 }

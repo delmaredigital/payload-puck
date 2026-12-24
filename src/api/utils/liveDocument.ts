@@ -164,16 +164,14 @@ export async function mayUpdate(
  * the live page. The newest draft does not say: it can be a draft of a public page.
  * Never public without drafts, where a page has no status and cannot be unpublished.
  */
-export async function isLive(req: PayloadRequest, collection: string, id: string | number): Promise<boolean> {
-  const { payload } = req
+export async function isLive(payload: Payload, access: TransactionAccess, collection: string, id: string | number): Promise<boolean> {
   if (!payload.collections?.[collection as CollectionSlug]?.config.versions?.drafts) return false
   const target = { collection, id, draft: false, disableErrors: true }
-  const access = (() => ({ req, overrideAccess: false })) as unknown as TransactionAccess
   try {
     const live = payload.config.localization
       ? await readAllLanguages(payload, access, target)
-      : await payload.findByID({ ...target, collection: collection as CollectionSlug, req, overrideAccess: false, depth: 0 }) as WithStatus | null
-    return live !== null && mayBePublished(live)
+      : await payload.findByID({ ...target, ...access(), depth: 0 } as never) as WithStatus | null
+    return Boolean(live) && mayBePublished(live)
   } catch (error) {
     console.error('[payload-puck] Could not check whether the page is published:', error)
     return false

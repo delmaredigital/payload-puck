@@ -16,7 +16,7 @@ import type { PayloadAccessArgs } from './utils/access.js'
 import { resolveLocaleFromNextRequest } from '../utils/locale.js'
 import { documentId, typedId } from '../utils/documentId.js'
 import { payloadErrorResponse } from '../utils/payloadErrors.js'
-import { languageOf, mayBePublished, ownTransaction, readAllLanguages } from './utils/liveDocument.js'
+import { isLive, languageOf, mayBePublished, ownTransaction, readAllLanguages } from './utils/liveDocument.js'
 import { mayChangeLivePage } from './utils/publishPermission.js'
 import { keepHomepage, takeOffline } from './utils/unpublish.js'
 import { collectionHasDrafts, requireHomepageLanguages, unsetHomepageAs } from '../plugin/hooks/isHomepageUnique.js'
@@ -136,7 +136,9 @@ export function createPuckApiRoutesWithId(
         return NextResponse.json({ error: 'Page not found' }, { status: 404 })
       }
 
-      return NextResponse.json({ doc: page })
+      // The newest draft does not say whether an older version is public
+      const published = (page as { _status?: unknown })._status === 'published' || (await isLive(payload, access, collection, id))
+      return NextResponse.json({ doc: page, published })
     } catch (error) {
       const params = await context.params
       if (onError) {

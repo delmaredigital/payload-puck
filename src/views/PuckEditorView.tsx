@@ -232,7 +232,7 @@ export async function PuckEditorView({
 
   // The page above is the newest draft. After it, because this read can change
   // the language of `req` for a moment.
-  const initialPublished = await isLive(req, collection, id)
+  const initialPublished = await isLive(payload, () => ({ req, overrideAccess: false }) as never, collection, id)
 
   const pageTitle = page?.title || 'Untitled'
 

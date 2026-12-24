@@ -4,16 +4,19 @@
  */
 
 import { testDatabase } from '../database.js'
-import { buildConfig, getPayload, type Payload } from 'payload'
+import { NextRequest } from 'next/server'
+import { buildConfig, getPayload, handleEndpoints, type Payload, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const PuckEditorStub = vi.fn(() => null)
 vi.mock('../../src/editor/PuckEditor.js', () => ({ PuckEditor: PuckEditorStub }))
 
+const { createPuckApiRoutesWithId } = await import('../../src/api/index.js')
 const { localRequest } = await import('../../src/utils/localRequest.js')
 const { createPuckPlugin } = await import('../../src/plugin/index.js')
 const { PuckEditorView } = await import('../../src/views/PuckEditorView.js')
 
+let config: SanitizedConfig
 let payload: Payload
 const user = { id: 1, collection: 'users', email: 'admin@example.com' }
 
@@ -39,7 +42,7 @@ const saveDraft = (id: number, locale = 'en') =>
   payload.update({ overrideAccess: true, collection: 'pages', id, locale: locale as never, draft: true, data: { summary: 'Newer' } as never })
 
 beforeAll(async () => {
-  const config = await buildConfig({
+  config = await buildConfig({
     secret: 'live-state-secret',
     telemetry: false,
     typescript: { autoGenerate: false },
@@ -101,5 +104,48 @@ describe('the editor view says whether the page is live', () => {
     const { id } = await create('unreadable', 'published')
     await saveDraft(id)
     expect((await opened(id, { signedInAs: { ...user, email: 'drafts@example.com' } })).initialPublished).toBe(false)
+  })
+})
+
+/** What an editor page of a site's own gets when it loads a page through the plugin's routes. */
+describe('the routes that load a page for editing say whether it is live', () => {
+  const headers = new Map<string, Record<string, string>>()
+  beforeAll(async () => {
+    for (const email of ['admin@example.com', 'drafts@example.com']) {
+      const account = { email, password: 'a-long-password' }
+      await payload.create({ overrideAccess: true, collection: 'users', data: account as never })
+      headers.set(email, { Authorization: `JWT ${(await payload.login({ collection: 'users', data: account })).token}` })
+    }
+  })
+
+  const routes: [string, (id: number, email: string) => Promise<Response>][] = [
+    ['endpoint', (id, email) => handleEndpoints({ config, request: new Request(`http://localhost/api/puck/pages/${id}`, { headers: headers.get(email) }) })],
+    ['route factory', (id, email) => createPuckApiRoutesWithId({
+      collection: 'pages',
+      payloadConfig: Promise.resolve(config),
+      auth: {
+        authenticate: async (request: NextRequest) => {
+          const { user } = await payload.auth({ headers: request.headers })
+          return user ? { authenticated: true, user: user as never } : { authenticated: false }
+        },
+      },
+    }).GET(new NextRequest(`http://localhost/api/puck/pages/${id}`, { headers: headers.get(email) }), { params: Promise.resolve({ id: String(id) }) })],
+  ]
+
+  it.each(routes)('%s', async (name, load) => {
+    const read = async (id: number, email = 'admin@example.com') => {
+      const response = await load(id, email)
+      expect(response.status).toBe(200)
+      const { doc, published } = await response.json()
+      return { status: doc._status, published }
+    }
+    const changed = await create(`route-changed-${name}`, 'published')
+    await saveDraft(changed.id)
+    expect(await read(changed.id)).toEqual({ status: 'draft', published: true })
+    // This user may read the draft, and not the live page
+    expect(await read(changed.id, 'drafts@example.com')).toEqual({ status: 'draft', published: false })
+
+    expect(await read((await create(`route-live-${name}`, 'published')).id)).toEqual({ status: 'published', published: true })
+    expect(await read((await create(`route-never-${name}`, 'draft')).id)).toEqual({ status: 'draft', published: false })
   })
 })

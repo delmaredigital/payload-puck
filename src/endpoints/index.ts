@@ -15,7 +15,7 @@ import { documentId } from '../utils/documentId.js'
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
 import { payloadErrorStatus, writeConflictResponse } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
-import { languageOf, mayBePublished, mayPublish, readAllLanguages, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
+import { isLive, languageOf, mayBePublished, mayPublish, readAllLanguages, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
 import { restorePage } from '../api/utils/restore.js'
 import { keepHomepage, takeOffline } from '../api/utils/unpublish.js'
 import type { RootPropsMapping } from '../api/types.js'
@@ -177,7 +177,10 @@ export function createGetHandler(options: PuckEndpointOptions): PayloadHandler {
         ...(locale ? { locale } : {}),
       })
 
-      return Response.json({ doc })
+      // The newest draft does not say whether an older version is public
+      const published = doc._status === 'published' ||
+        (await isLive(req.payload, () => ({ req, overrideAccess: false }) as never, collection, id))
+      return Response.json({ doc, published })
     } catch (error) {
       console.error('[payload-puck] Get error:', error)
       return Response.json(
