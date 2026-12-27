@@ -584,7 +584,11 @@ export const HeaderActions = memo(function HeaderActions({
       {showPreviewButton && onOpenPreview && (
         <button
           type="button"
-          onClick={onOpenPreview}
+          onClick={(event) => {
+            // Safari doesn't focus a button that is clicked, and Preview gives the focus back
+            event.currentTarget.focus()
+            onOpenPreview()
+          }}
           disabled={isSaving}
           aria-label="Preview"
           style={{

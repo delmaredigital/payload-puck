@@ -17,9 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`editorBackground` is for the layout's own mode**: dark with `editorDarkMode`, light without. When the canvas is switched to the other mode, your site's background goes first, and `editorBackground` shows only if there is none. If your site sets no text color, the text is white or dark gray, whichever can be read on it. If your site's CSS already colors the page, you can leave `editorBackground` out.
 - **Preview shows the page in a frame of its own**, with your site's CSS and in the same light or dark mode as the canvas. It used to take the theme of the Payload admin, and your site's CSS also changed the admin behind it. Three things to know:
   - CSS that is only imported in the admin no longer reaches Preview. Pass it as `editorStylesheets` or `editorCss`, as the canvas already needs.
-  - A block that uses `document` or `window` gets the admin's. Use `element.ownerDocument` and its `defaultView`.
-  - Without a text color in your site's CSS, text is the browser's black, as on the page.
+  - A block that uses `document` or `window` gets the admin's, also for a dialog it puts in `document.body`. Use `element.ownerDocument` and its `defaultView`; [the guide](https://plugins.delmaredigital.com/docs/puck/components/extending#document-and-window) shows how.
+  - On a background chosen for the page itself, text has the color your site gives it, or the browser's own if there is none.
 - `PreviewModal` takes `isDarkMode`, `layoutKey` and `layoutStyles`. If you render it yourself, it follows the page's layout without them.
+- If no layout has the value `default`, a page set to it shows the first layout in the canvas, as it does on your site.
 - **The canvas follows the page's layout** when you choose one with another `editorDarkMode`, until you use the toggle. `initialPreviewDarkMode={false}` now starts a dark layout in light mode; leave it out to follow the layout.
 
 ### Fixed

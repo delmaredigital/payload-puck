@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { Config, Data } from '@puckeditor/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { usePuckPreviewTheme } from '../../src/editor/components/IframeWrapper.js'
+import { previewLoaders } from '../../src/editor/integration.js'
 import { PreviewModal, type PreviewModalProps } from '../../src/editor/components/PreviewModal.js'
 import { frameLoaded, previewPage } from '../helpers/previewFrame.js'
 
@@ -92,4 +93,35 @@ it('gives focus back to where it was', async () => {
   expect(document.activeElement?.textContent).toBe('Close preview')
   await show({ isOpen: false })
   expect(document.activeElement).toBe(opener)
+})
+
+it('keeps the layout background when the page background is none, or a picture that was never chosen', async () => {
+  for (const pageBackground of [{ type: 'none' }, { type: 'image', image: { media: null } }]) {
+    await show({ layouts, data: page({ pageLayout: 'night', pageBackground }) })
+    expect(previewPage().body.style.background).toContain('#111827')
+  }
+})
+
+it('renders the layout whose colors it shows, for an empty or unknown one', async () => {
+  const night = () => [theme(), !!previewPage().querySelector('[data-night]')]
+  // An old value under the default key
+  await show({ layouts, layoutKey: 'look', data: page({ pageLayout: 'night' }) })
+  expect(night()).toEqual(['light', false])
+  // No default layout: PageRenderer takes the first
+  await show({ layouts: [layouts[1]], data: page({ pageLayout: 'default' }) })
+  expect(night()).toEqual(['dark', true])
+  await show({ layouts: [layouts[1]], data: page({ pageLayout: 'gone' }) })
+  expect(night()).toEqual(['light', false])
+  await show({ layouts: [layouts[1]], data: page() })
+  expect(night()).toEqual(['light', false])
+})
+
+it('puts the focus on Close when the frame that had it goes away', async () => {
+  await show()
+  document.querySelector('iframe')!.focus()
+  expect(document.activeElement?.tagName).toBe('IFRAME')
+  // A loader that never answers takes the place of the page
+  await show({ config: { ...config, [previewLoaders]: [{ load: () => new Promise(() => {}) }] } as never })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(document.activeElement?.textContent).toBe('Close preview')
 })

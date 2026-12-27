@@ -3,7 +3,7 @@
 /** What the canvas and Preview share: both show the page in a frame with the site's CSS. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import type { LayoutDefinition } from '../../layouts/index.js'
+import { getLayout, type LayoutDefinition } from '../../layouts/index.js'
 import { backgroundValueToCSS, type BackgroundValue } from '../../fields/shared.js'
 import type { LayoutStyle } from './IframeWrapper.js'
 
@@ -32,12 +32,21 @@ export function layoutValue(data: { root?: { props?: unknown } } | null | undefi
   return (data?.root?.props as Record<string, unknown> | undefined)?.[layoutKey]
 }
 
+/** Whether the page has a background of its own: not None, or a picture that was never chosen. */
+export function hasOwnBackground(background: BackgroundValue | null | undefined): boolean {
+  return Object.keys(backgroundValueToCSS(background)).length > 0
+}
+
 export function resolvePageLayout(
   value: unknown,
   { layouts, layoutStyles, defaultLayout = 'default' }: Omit<LayoutSettings, 'layoutKey'>,
 ): PageLayout {
   if (!layouts) return layoutStyles?.[value as string] || layoutStyles?.[defaultLayout] || NO_LAYOUT
-  const layout = layouts.find((l) => l.value === value) ?? layouts.find((l) => l.value === defaultLayout)
+  // As PageRenderer does for a layout that isn't there. Without a value the page
+  // has none, and only the colors of the default one are used
+  const layout = value
+    ? getLayout(layouts, String(value), defaultLayout)
+    : layouts.find((l) => l.value === defaultLayout)
   if (!layout) return NO_LAYOUT
   return {
     background: layout.editorBackground,
@@ -181,7 +190,7 @@ export function applyPageColors(
   if (frame) frame.style.backgroundColor = '#ffffff'
 
   const pageStyles = backgroundValueToCSS(pageBackground)
-  const hasPageBackground = Object.keys(pageStyles).length > 0
+  const hasPageBackground = hasOwnBackground(pageBackground)
   const inLayoutMode = isDark === layout.isDark
 
   for (const property of ['background', 'mask-image', '-webkit-mask-image']) body.style.removeProperty(property)

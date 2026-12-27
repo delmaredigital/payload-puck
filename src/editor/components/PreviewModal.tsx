@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, useContext, useState, memo, useEffect, useMemo, useRef, type MouseEvent, type CSSProperties, type ReactNode } from 'react'
+import { Component, useContext, useState, memo, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 
@@ -50,8 +50,9 @@ import { EditorLocale, previewLoaders, type PreviewConfig } from '../integration
 import { PageRenderer } from '../../render/PageRenderer.js'
 import type { LayoutDefinition } from '../../layouts/index.js'
 import { overlayColors } from '../overlayColors.js'
+import type { BackgroundValue } from '../../fields/shared.js'
 import { PuckPreviewThemeContext, type LayoutStyle } from './IframeWrapper.js'
-import { applyPageColors, layoutValue, resolvePageLayout, usePageStyles, type PageLayout } from './pageFrame.js'
+import { applyPageColors, hasOwnBackground, layoutValue, resolvePageLayout, usePageStyles, type PageLayout } from './pageFrame.js'
 
 export interface PreviewModalProps {
   /**
@@ -227,6 +228,30 @@ interface FrameProps {
   editorStylesheets?: string[]
   editorCss?: string
   onClose: () => void
+  /** The frame had the focus and is going away */
+  onFocusLost: () => void
+}
+
+/** Closes Preview with Escape, unless the page uses the key: for a dialog of its own, say. */
+function useEscape(doc: Document | null, onClose: () => void) {
+  useEffect(() => {
+    if (!doc) return
+    // The browser closes these after the event, without preventing it
+    const isOpen = (selector: string) => {
+      try {
+        return !!doc.querySelector(selector)
+      } catch {
+        // A browser that doesn't know the selector
+        return false
+      }
+    }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || isOpen('dialog:modal') || isOpen(':popover-open')) return
+      onClose()
+    }
+    doc.addEventListener('keydown', handleEscape)
+    return () => doc.removeEventListener('keydown', handleEscape)
+  }, [doc, onClose])
 }
 
 /**
@@ -234,38 +259,47 @@ interface FrameProps {
  * applies to the whole page and to nothing of the admin, and the page has its
  * own light or dark mode.
  */
-function PageFrame({ children, ...props }: FrameProps & { children: ReactNode }) {
+function PageFrame({ children, onClose, onFocusLost, ...props }: FrameProps & { children: ReactNode }) {
+  // The page goes in the frame's first document. A form on it can load another,
+  // where Escape works too, unless it is from another site
   const [doc, setDoc] = useState<Document | null>(null)
+  const [currentDoc, setCurrentDoc] = useState<Document | null>(null)
+  useEscape(currentDoc, onClose)
+
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const focusLostRef = useRef(onFocusLost)
+  focusLostRef.current = onFocusLost
+  useLayoutEffect(() => {
+    const frame = frameRef.current
+    return () => {
+      if (frame && document.activeElement === frame) focusLostRef.current()
+    }
+  }, [])
+
   return (
     <>
-      {/* Before the frame, so that the page is taken down while its document is still there */}
+      {/* Before the frame, so that layout effects of the page end while its document is still there */}
       {doc && createPortal(<FramedPage {...props} doc={doc}>{children}</FramedPage>, doc.body)}
       <iframe
+        ref={frameRef}
         title="Page preview"
         srcDoc="<!DOCTYPE html><html><head></head><body></body></html>"
-        // Only the first document is ours: a form on the page can load another
-        onLoad={({ currentTarget }) => setDoc((first) => first ?? currentTarget.contentDocument)}
+        onLoad={({ currentTarget: { contentDocument } }) => {
+          setDoc((first) => first ?? contentDocument)
+          setCurrentDoc(contentDocument)
+        }}
         style={styles.frame}
       />
     </>
   )
 }
 
-function FramedPage({ doc, layout, isDark, editorStylesheets, editorCss, onClose, children }: FrameProps & { doc: Document; children: ReactNode }) {
+function FramedPage({ doc, layout, isDark, editorStylesheets, editorCss, children }: Omit<FrameProps, 'onClose' | 'onFocusLost'> & { doc: Document; children: ReactNode }) {
   const { styleElements, stylesReady, showPage } = usePageStyles(layout, editorStylesheets, editorCss)
 
   useEffect(() => {
     applyPageColors(doc, layout, isDark, null)
   }, [doc, layout, isDark, stylesReady, styleElements])
-
-  // Keys pressed in the frame don't reach the admin's document
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
-    }
-    doc.addEventListener('keydown', handleEscape)
-    return () => doc.removeEventListener('keydown', handleEscape)
-  }, [doc, onClose])
 
   return (
     <PuckPreviewThemeContext.Provider value={isDark}>
@@ -279,9 +313,9 @@ function FramedPage({ doc, layout, isDark, editorStylesheets, editorCss, onClose
 function PreviewContent({ data: edited, layouts, layoutKey, config, frame }: { data: PuckData; layouts?: LayoutDefinition[]; layoutKey?: string; config?: PreviewConfig; frame: FrameProps }) {
   const data = useMemo(() => {
     const copy = stripEditorOnlyProps(edited)
-    const pageLayout = layoutValue(copy, layoutKey)
-    // PageRenderer only knows the default key
-    return pageLayout ? { ...copy, root: { ...copy.root, props: { ...copy.root.props, pageLayout } } } as PuckData : copy
+    if (!layoutKey || layoutKey === 'pageLayout') return copy
+    // PageRenderer only knows the default key, which can still have an old value
+    return { ...copy, root: { ...copy.root, props: { ...copy.root?.props, pageLayout: layoutValue(copy, layoutKey) } } } as PuckData
   }, [edited, layoutKey])
   const [attempt, setAttempt] = useState(0)
   const locale = useContext(EditorLocale)
@@ -412,7 +446,7 @@ function PreviewOverlay({
   config,
 }: PreviewModalProps) {
   const value = layoutValue(data, layoutKey)
-  const hasPageBackground = !!(data?.root?.props as { pageBackground?: unknown } | undefined)?.pageBackground
+  const hasPageBackground = hasOwnBackground((data?.root?.props as { pageBackground?: BackgroundValue | null } | undefined)?.pageBackground)
   const layout = useMemo(() => {
     const resolved = resolvePageLayout(value, { layouts, layoutStyles })
     // PageRenderer paints the page's own, and the layout's must not show through
@@ -433,17 +467,7 @@ function PreviewOverlay({
     }
   }, [isOpen])
 
-  // Handle escape key
-  useEffect(() => {
-    if (!isOpen) return
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
-    }
-
-    document.addEventListener('keydown', handleEscape)
-    return () => document.removeEventListener('keydown', handleEscape)
-  }, [isOpen, onClose])
+  useEscape(isOpen && typeof document !== 'undefined' ? document : null, onClose)
 
   if (!isOpen) return null
 
@@ -473,7 +497,7 @@ function PreviewOverlay({
               layouts={layouts}
               layoutKey={layoutKey}
               config={config}
-              frame={{ layout, isDark: isDarkMode ?? layout.isDark, editorStylesheets, editorCss, onClose }}
+              frame={{ layout, isDark: isDarkMode ?? layout.isDark, editorStylesheets, editorCss, onClose, onFocusLost: () => closeRef.current?.focus() }}
             />
           </PreviewBoundary>
         ) : (
