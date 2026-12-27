@@ -232,6 +232,9 @@ interface FrameProps {
   onFocusLost: () => void
 }
 
+/** Not a manual one, such as a notification: Escape doesn't close it */
+const CLOSABLE_POPOVER = ':popover-open:is([popover=""], [popover="auto" i], [popover="hint" i])'
+
 /** Closes Preview with Escape, unless the page uses the key: for a dialog of its own, say. */
 function useEscape(doc: Document | null, onClose: () => void) {
   useEffect(() => {
@@ -246,7 +249,7 @@ function useEscape(doc: Document | null, onClose: () => void) {
       }
     }
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || isOpen('dialog:modal') || isOpen(':popover-open')) return
+      if (e.key !== 'Escape' || e.defaultPrevented || isOpen('dialog:modal') || isOpen(CLOSABLE_POPOVER)) return
       onClose()
     }
     doc.addEventListener('keydown', handleEscape)
