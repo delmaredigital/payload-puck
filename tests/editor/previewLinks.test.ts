@@ -23,13 +23,14 @@ let container: HTMLDivElement
 const onClose = vi.fn()
 
 /** Clicks a link in Preview. Returns the link and whether the browser may follow it. */
-async function follow(href: string, rel?: string) {
+async function follow(href: string, rel?: string, prepare?: (page: Document) => void) {
   const data = { content: [{ type: 'Link', props: { id: 'link', href, rel } }], root: { props: {} } } as Data
   await act(async () => {
     root.render(createElement(PreviewModal, { isOpen: true, onClose, config, data, hasUnsavedChanges: true, onOpenInNewTab: vi.fn() }))
   })
   await frameLoaded()
   const page = previewPage()
+  prepare?.(page)
   const event = new MouseEvent('click', { bubbles: true, cancelable: true })
   const link = page.querySelector('a')!
   // Happy DOM would load the page; what matters here is whether the click was let through
@@ -38,7 +39,7 @@ async function follow(href: string, rel?: string) {
   page.addEventListener('click', last)
   await act(async () => { link.querySelector('b')!.dispatchEvent(event) })
   page.removeEventListener('click', last)
-  return { link, page, followed: followed || !event.defaultPrevented }
+  return { link, followed: followed || !event.defaultPrevented }
 }
 
 beforeEach(() => {
@@ -87,12 +88,13 @@ describe('a place on the page', () => {
   const scrolled = vi.fn()
   async function followTo(href: string, target: string) {
     onOwnClick.mockImplementation(() => {})
-    const { page, followed } = await follow(href)
-    page.defaultView!.scrollTo = scrolled as never
-    const place = page.createElement('div')
-    place.innerHTML = target
-    ;(place.firstElementChild as HTMLElement).scrollIntoView = () => scrolled(target)
-    page.body.append(place)
+    const { followed } = await follow(href, undefined, (page) => {
+      page.defaultView!.scrollTo = scrolled as never
+      const place = page.createElement('div')
+      place.innerHTML = target
+      ;(place.firstElementChild as HTMLElement).scrollIntoView = () => scrolled(target)
+      page.body.append(place)
+    })
     expect(followed).toBe(false)
     await frameLoaded()
   }
@@ -115,8 +117,8 @@ describe('a place on the page', () => {
 })
 
 it('leaves the page where it is when the block handles the click, as a tab does', async () => {
-  const { page, followed } = await follow('#tab')
-  const scrollTo = vi.spyOn(page.defaultView!, 'scrollTo')
+  const scrollTo = vi.fn()
+  const { followed } = await follow('#top', undefined, (page) => { page.defaultView!.scrollTo = scrollTo as never })
   await frameLoaded()
   expect(followed).toBe(false)
   expect(onOwnClick).toHaveBeenCalledOnce()
