@@ -1,6 +1,7 @@
 'use client'
 
-import { Component, useContext, useState, useCallback, memo, useEffect, useMemo, type MouseEvent, type CSSProperties, type ReactNode } from 'react'
+import { Component, useContext, useState, memo, useEffect, useMemo, useRef, type MouseEvent, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { Data as PuckData, Config as PuckConfig } from '@puckeditor/core'
 
 /**
@@ -49,6 +50,8 @@ import { EditorLocale, previewLoaders, type PreviewConfig } from '../integration
 import { PageRenderer } from '../../render/PageRenderer.js'
 import type { LayoutDefinition } from '../../layouts/index.js'
 import { overlayColors } from '../overlayColors.js'
+import { PuckPreviewThemeContext, type LayoutStyle } from './IframeWrapper.js'
+import { applyPageColors, layoutValue, resolvePageLayout, usePageStyles, type PageLayout } from './pageFrame.js'
 
 export interface PreviewModalProps {
   /**
@@ -88,11 +91,27 @@ export interface PreviewModalProps {
    */
   isSaving?: boolean
   /**
-   * Stylesheet URLs to inject into the preview
+   * Layout backgrounds and modes for a page without `layouts`
+   * @deprecated Use `layouts` instead
+   */
+  layoutStyles?: Record<string, LayoutStyle>
+  /**
+   * Key in root.props to read the layout from
+   * @default 'pageLayout'
+   */
+  layoutKey?: string
+  /**
+   * Show the page in dark (true) or light (false) mode.
+   * Not set: the mode of the page's layout.
+   */
+  isDarkMode?: boolean
+  /**
+   * Stylesheet URLs of the site, for the frame the page is shown in. Those of
+   * the page's layout are added.
    */
   editorStylesheets?: string[]
   /**
-   * Raw CSS to inject into the preview
+   * Raw CSS for the frame the page is shown in. That of the page's layout is added.
    */
   editorCss?: string
   /**
@@ -138,17 +157,17 @@ const styles = {
     borderRadius: '6px',
     cursor: 'pointer',
   } as CSSProperties,
-  // The page's own `position: fixed` parts stay in here, below the bar
-  frame: {
+  content: {
     flex: 1,
     minHeight: 0,
-    position: 'relative',
-    contain: 'layout',
-  } as CSSProperties,
-  content: {
-    height: '100%',
-    overflow: 'auto',
+    overflow: 'hidden',
     backgroundColor: overlayColors.background,
+  } as CSSProperties,
+  frame: {
+    display: 'block',
+    width: '100%',
+    height: '100%',
+    border: 'none',
   } as CSSProperties,
   emptyState: {
     display: 'flex',
@@ -202,9 +221,68 @@ class PreviewBoundary extends Component<{ resetOn: unknown; showFailure?: boolea
   }
 }
 
+interface FrameProps {
+  layout: PageLayout
+  isDark: boolean
+  editorStylesheets?: string[]
+  editorCss?: string
+  onClose: () => void
+}
+
+/**
+ * Shows the page in a document of its own, as the canvas does: the site's CSS
+ * applies to the whole page and to nothing of the admin, and the page has its
+ * own light or dark mode.
+ */
+function PageFrame({ children, ...props }: FrameProps & { children: ReactNode }) {
+  const [doc, setDoc] = useState<Document | null>(null)
+  return (
+    <>
+      {/* Before the frame, so that the page is taken down while its document is still there */}
+      {doc && createPortal(<FramedPage {...props} doc={doc}>{children}</FramedPage>, doc.body)}
+      <iframe
+        title="Page preview"
+        srcDoc="<!DOCTYPE html><html><head></head><body></body></html>"
+        // Only the first document is ours: a form on the page can load another
+        onLoad={({ currentTarget }) => setDoc((first) => first ?? currentTarget.contentDocument)}
+        style={styles.frame}
+      />
+    </>
+  )
+}
+
+function FramedPage({ doc, layout, isDark, editorStylesheets, editorCss, onClose, children }: FrameProps & { doc: Document; children: ReactNode }) {
+  const { styleElements, stylesReady, showPage } = usePageStyles(layout, editorStylesheets, editorCss)
+
+  useEffect(() => {
+    applyPageColors(doc, layout, isDark, null)
+  }, [doc, layout, isDark, stylesReady, styleElements])
+
+  // Keys pressed in the frame don't reach the admin's document
+  useEffect(() => {
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
+    }
+    doc.addEventListener('keydown', handleEscape)
+    return () => doc.removeEventListener('keydown', handleEscape)
+  }, [doc, onClose])
+
+  return (
+    <PuckPreviewThemeContext.Provider value={isDark}>
+      {styleElements}
+      {showPage && children}
+    </PuckPreviewThemeContext.Provider>
+  )
+}
+
 // Mount only while Preview is open. Keep rendered data out of Puck's save state.
-function PreviewContent({ data: edited, layouts, config }: { data: PuckData; layouts?: LayoutDefinition[]; config?: PreviewConfig }) {
-  const data = useMemo(() => stripEditorOnlyProps(edited), [edited])
+function PreviewContent({ data: edited, layouts, layoutKey, config, frame }: { data: PuckData; layouts?: LayoutDefinition[]; layoutKey?: string; config?: PreviewConfig; frame: FrameProps }) {
+  const data = useMemo(() => {
+    const copy = stripEditorOnlyProps(edited)
+    const pageLayout = layoutValue(copy, layoutKey)
+    // PageRenderer only knows the default key
+    return pageLayout ? { ...copy, root: { ...copy.root, props: { ...copy.root.props, pageLayout } } } as PuckData : copy
+  }, [edited, layoutKey])
   const [attempt, setAttempt] = useState(0)
   const locale = useContext(EditorLocale)
   const loaders = config?.[previewLoaders]
@@ -238,24 +316,47 @@ function PreviewContent({ data: edited, layouts, config }: { data: PuckData; lay
     void load()
     return () => controller.abort()
   }, [loaders, data, config, locale, run])
-  if (!loaders) return <PageRenderer data={data} layouts={layouts} config={config} />
+  if (!loaders) return <PageFrame {...frame}><PageRenderer data={data} layouts={layouts} config={config} /></PageFrame>
   if (result?.run !== run || result.pending) {
     const message = result?.run === run ? result.message : loaders[0]?.loading
     return <div role="status" style={styles.emptyState}>{message ?? 'Loading…'}</div>
   }
   if (!result.output) return <PreviewFailure message={result.message} onRetry={() => setAttempt(attempt + 1)} />
-  return <PageRenderer data={result.output} layouts={layouts} config={renderConfig} />
+  return <PageFrame {...frame}><PageRenderer data={result.output} layouts={layouts} config={renderConfig} /></PageFrame>
 }
 
 /** Links that open another program, not a page */
 const PROGRAM_LINKS = ['mailto:', 'tel:', 'sms:']
 
+/**
+ * Goes to a place on the page, for the browser: in a frame without an address
+ * of its own, `#prices` is the admin's address, and would load the editor there.
+ */
+function followOnPage({ nativeEvent }: MouseEvent, doc: Document, fragment: string) {
+  nativeEvent.preventDefault()
+  // A block can handle the click itself, such as a tab. It then prevents it too
+  let handled = false
+  nativeEvent.preventDefault = () => { handled = true }
+  setTimeout(() => {
+    if (handled) return
+    let name = fragment
+    try {
+      name = decodeURIComponent(fragment)
+    } catch {
+      // Not encoded
+    }
+    const target = doc.getElementById(fragment) ?? doc.getElementById(name) ?? doc.getElementsByName(name)[0]
+    if (target) target.scrollIntoView()
+    else if (!name || name.toLowerCase() === 'top') doc.defaultView?.scrollTo({ top: 0 })
+  })
+}
+
 /** Following a link in this tab would leave the editor and lose what is not saved yet. */
 function openLinkInNewTab(event: MouseEvent<HTMLDivElement>) {
   const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]')
   const href = link?.getAttribute('href')?.trim()
-  // A place on this page
-  if (!link || href?.startsWith('#')) return
+  if (!link) return
+  if (href?.startsWith('#')) return followOnPage(event, link.ownerDocument, href.slice(1))
 
   // A block's own click handler, or Next.js, could still change this tab
   event.stopPropagation()
@@ -284,6 +385,7 @@ function openLinkInNewTab(event: MouseEvent<HTMLDivElement>) {
  * - Zero consumer setup required
  * - Shows current editor state (including unsaved changes)
  * - Interactive elements (accordions, hover states) still work
+ * - The page is in a frame with the site's CSS, light or dark like the canvas
  */
 export const PreviewModal = memo(function PreviewModal(props: PreviewModalProps) {
   // Stays while Preview is closed: a block can also throw as it is removed.
@@ -301,56 +403,42 @@ function PreviewOverlay({
   pageTitle,
   onOpenInNewTab,
   layouts,
+  layoutStyles,
+  layoutKey,
+  isDarkMode,
   hasUnsavedChanges = false,
   editorStylesheets,
   editorCss,
   config,
 }: PreviewModalProps) {
-  // Inject stylesheets into document head when modal is open
+  const value = layoutValue(data, layoutKey)
+  const hasPageBackground = !!(data?.root?.props as { pageBackground?: unknown } | undefined)?.pageBackground
+  const layout = useMemo(() => {
+    const resolved = resolvePageLayout(value, { layouts, layoutStyles })
+    // PageRenderer paints the page's own, and the layout's must not show through
+    return hasPageBackground ? { ...resolved, background: undefined } : resolved
+  }, [value, layouts, layoutStyles, hasPageBackground])
+
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  // Focus goes back to where it was, not to the start of the admin
+  const openerRef = useRef<Element | null>(null)
+  if (isOpen && !openerRef.current && typeof document !== 'undefined') openerRef.current = document.activeElement
   useEffect(() => {
     if (!isOpen) return
-
-    const injectedElements: HTMLElement[] = []
-
-    // Inject external stylesheets
-    if (editorStylesheets && editorStylesheets.length > 0) {
-      editorStylesheets.forEach((href, index) => {
-        const linkId = `puck-preview-stylesheet-${index}`
-        if (!document.getElementById(linkId)) {
-          const link = document.createElement('link')
-          link.id = linkId
-          link.rel = 'stylesheet'
-          link.href = href
-          document.head.appendChild(link)
-          injectedElements.push(link)
-        }
-      })
-    }
-
-    // Inject custom CSS
-    if (editorCss) {
-      const styleId = 'puck-preview-custom-css'
-      if (!document.getElementById(styleId)) {
-        const style = document.createElement('style')
-        style.id = styleId
-        style.textContent = editorCss
-        document.head.appendChild(style)
-        injectedElements.push(style)
-      }
-    }
-
-    // Cleanup: remove injected elements when modal closes
     return () => {
-      injectedElements.forEach((el) => el.remove())
+      const opener = openerRef.current as HTMLElement | null
+      openerRef.current = null
+      if (opener?.isConnected) opener.focus?.()
     }
-  }, [isOpen, editorStylesheets, editorCss])
+  }, [isOpen])
 
   // Handle escape key
   useEffect(() => {
     if (!isOpen) return
 
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
 
     document.addEventListener('keydown', handleEscape)
@@ -361,8 +449,10 @@ function PreviewOverlay({
 
   return (
     <div style={styles.overlay} role="dialog" aria-modal="true" aria-label="Preview">
+      {/* Tab stays in Preview: from either end it goes on at the other */}
+      <div tabIndex={0} aria-hidden="true" onFocus={() => (contentRef.current?.querySelector('iframe') ?? closeRef.current)?.focus()} />
       <div style={styles.bar}>
-        <button type="button" onClick={onClose} style={styles.barButton} autoFocus>
+        <button ref={closeRef} type="button" onClick={onClose} style={styles.barButton} autoFocus>
           <X style={styles.icon} />
           Close preview
         </button>
@@ -375,19 +465,24 @@ function PreviewOverlay({
         )}
       </div>
 
-      <div style={styles.frame}>
-        <div style={styles.content} onClickCapture={openLinkInNewTab}>
-          {data ? (
-            <PreviewBoundary showFailure resetOn={data}>
-              <PreviewContent data={data} layouts={layouts} config={config} />
-            </PreviewBoundary>
-          ) : (
-            <div style={styles.emptyState}>
-              No content to preview
-            </div>
-          )}
-        </div>
+      <div ref={contentRef} style={styles.content} onClickCapture={openLinkInNewTab}>
+        {data ? (
+          <PreviewBoundary showFailure resetOn={data}>
+            <PreviewContent
+              data={data}
+              layouts={layouts}
+              layoutKey={layoutKey}
+              config={config}
+              frame={{ layout, isDark: isDarkMode ?? layout.isDark, editorStylesheets, editorCss, onClose }}
+            />
+          </PreviewBoundary>
+        ) : (
+          <div style={styles.emptyState}>
+            No content to preview
+          </div>
+        )}
       </div>
+      <div tabIndex={0} aria-hidden="true" onFocus={() => closeRef.current?.focus()} />
     </div>
   )
 }

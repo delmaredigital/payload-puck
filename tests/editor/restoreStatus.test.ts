@@ -167,3 +167,37 @@ it('keeps the list in place while it loads again, and when that fails', async ()
   expect(container.textContent).toContain('Offline')
   expect(rows()).toHaveLength(2)
 })
+
+it('goes back to the restored version with Undo after the next edit', async () => {
+  restoredStatus = 'draft'
+  let history!: { back: () => void }
+  let title: unknown
+  let edit!: (title: string) => void
+  function Probe() {
+    const dispatch = usePuck((state) => state.dispatch)
+    history = usePuck((state) => state.history)
+    title = usePuck((state) => state.appState.data.root.props?.title)
+    edit = (value) => dispatch({ type: 'replaceRoot', root: { props: { title: value } } })
+    return null
+  }
+  // Puck adds to its history a moment after each change
+  const recorded = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', headerActionsStart: createElement(Probe),
+    }))
+  })
+  await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
+  await act(async () => edit('Before the restore'))
+  await recorded()
+  await act(async () => { button('Restore')!.click() })
+  await vi.waitFor(() => expect(title).toBe('Restored'))
+  await recorded()
+  await act(async () => edit('After the restore'))
+  await recorded()
+
+  await act(async () => history.back())
+  expect(title).toBe('Restored')
+  await act(async () => history.back())
+  expect(title).toBe('Before the restore')
+})

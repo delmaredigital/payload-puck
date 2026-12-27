@@ -510,18 +510,10 @@ export function PuckEditor({
       const contextLayout = layoutsFromContext.find((c) => c.value === propLayout.value)
       if (!contextLayout) return propLayout
 
-      // Combine: prop values first, then context values (context provides components)
-      return {
-        ...propLayout,
-        // Context provides React components (these can't be serialized through server props)
-        header: propLayout.header || contextLayout.header,
-        footer: propLayout.footer || contextLayout.footer,
-        // Context may also provide other values not in props
-        editorBackground: propLayout.editorBackground || contextLayout.editorBackground,
-        editorDarkMode: propLayout.editorDarkMode ?? contextLayout.editorDarkMode,
-        stickyHeaderHeight: propLayout.stickyHeaderHeight ?? contextLayout.stickyHeaderHeight,
-        styles: propLayout.styles || contextLayout.styles,
-      }
+      // Prop values first. Context has what can't be serialized through server
+      // props, such as React components, and what the props leave out
+      const given = Object.entries(propLayout).filter(([, value]) => value !== undefined && value !== null)
+      return { ...contextLayout, ...Object.fromEntries(given) } as LayoutDefinition
     })
   }, [layoutsProp, layoutsFromContext])
 

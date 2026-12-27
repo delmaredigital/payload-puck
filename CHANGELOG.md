@@ -15,11 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The canvas shows your site's own colors.** The editor set a white background and a text color of its own on the page, over the colors in your `editorStylesheets` and `editorCss`. Without an `editorBackground` in the layout it now sets only `.dark` or `.light` and `data-theme`. A site without dark styles looks the same in both modes, as its pages do. A site that sets a pale text color for dark mode needs a background to go with it.
 - **`editorBackground` is for the layout's own mode**: dark with `editorDarkMode`, light without. When the canvas is switched to the other mode, your site's background goes first, and `editorBackground` shows only if there is none. If your site sets no text color, the text is white or dark gray, whichever can be read on it. If your site's CSS already colors the page, you can leave `editorBackground` out.
+- **Preview shows the page in a frame of its own**, with your site's CSS and in the same light or dark mode as the canvas. It used to take the theme of the Payload admin, and your site's CSS also changed the admin behind it. Three things to know:
+  - CSS that is only imported in the admin no longer reaches Preview. Pass it as `editorStylesheets` or `editorCss`, as the canvas already needs.
+  - A block that uses `document` or `window` gets the admin's. Use `element.ownerDocument` and its `defaultView`.
+  - Without a text color in your site's CSS, text is the browser's black, as on the page.
+- `PreviewModal` takes `isDarkMode`, `layoutKey` and `layoutStyles`. If you render it yourself, it follows the page's layout without them.
 - **The canvas follows the page's layout** when you choose one with another `editorDarkMode`, until you use the toggle. `initialPreviewDarkMode={false}` now starts a dark layout in light mode; leave it out to follow the layout.
 
 ### Fixed
 
 - **Dark mode in the canvas showed white text on white** for a layout without a dark `editorBackground`. ([#91](https://github.com/delmaredigital/payload-puck/issues/91))
+- **Choosing another layout loads its own `editorStylesheets` and `editorCss`**, in the canvas and in Preview. The editor kept those of the layout the page had when it was opened, and did not look at `layoutKey`.
+- **Settings of a layout in `PuckConfigProvider` got lost** when the plugin has a layout with the same value: its `editorStylesheets`, `editorCss`, `classes`, `maxWidth`, `wrapper` and others. The plugin's settings still go first.
+- **Undo after restoring a version** went back to the page from before the restore, over the restored version.
+- Preview: Tab stays inside it, and closing it puts the focus back on the button that opened it.
 - The light and dark toggle no longer loads the canvas and the header again.
 - A solid page background covers a gradient or picture that your site's CSS sets on `body`.
 - A page background in the canvas scrolls as it does on the page. It was always fixed.

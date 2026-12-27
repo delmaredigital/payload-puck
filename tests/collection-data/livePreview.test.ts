@@ -9,6 +9,7 @@ import { applyIntegrations, type PuckIntegration } from '../../src/config/merge.
 import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { configureEditor, EditorLocale, type EditorSetup } from '../../src/editor/integration.js'
 import { PreviewModal } from '../../src/editor/components/PreviewModal.js'
+import { frameLoaded, previewPage } from '../helpers/previewFrame.js'
 
 const integration = collectionDataPuckEditor() as PuckIntegration & EditorSetup
 const config = integration[configureEditor]!(applyIntegrations(baseConfig, [integration, {
@@ -28,10 +29,13 @@ const data = {
   })),
 } as Data
 let root: Root
-const render = (isOpen = true) => act(async () => {
-  root.render(createElement(EditorLocale.Provider, { value: 'fr' },
-    createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
-})
+const render = async (isOpen = true) => {
+  await act(async () => {
+    root.render(createElement(EditorLocale.Provider, { value: 'fr' },
+      createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
+  })
+  await frameLoaded()
+}
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -58,7 +62,7 @@ it('previews later integrations, sends only unique queries and never changes the
     queries: [{ source: 'shows', preset: 'all', order: 'default', limit: 2 }],
     as: 'visitor', contentLocale: 'fr',
   })
-  expect([...document.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+  expect([...previewPage().querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
     'Unsaved · Data: A Musical', 'Unsaved · Lear', 'Unsaved · Data: A Musical', 'Unsaved · Lear',
   ])
   expect(data).toEqual(original)
@@ -99,6 +103,6 @@ it('preserves the same sanitized rich text in visitor Preview as the public page
   await act(async () => {
     root.render(createElement(PreviewModal, { isOpen: true, data, config, onClose: vi.fn() }))
   })
-  await vi.waitFor(() => expect(document.body.textContent).toContain('Opening <night>'))
-  expect(document.querySelector('table td')?.textContent).toBe('Schedule')
+  await vi.waitFor(() => expect(previewPage().body.textContent).toContain('Opening <night>'))
+  expect(previewPage().querySelector('table td')?.textContent).toBe('Schedule')
 })

@@ -44,6 +44,7 @@ vi.mock('@puckeditor/core', async (importOriginal) => {
 })
 
 const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
+const { PuckConfigProvider } = await import('../../src/views/PuckConfigContext.js')
 
 const config: Config = { components: {} }
 const initialData = { content: [], root: { props: { title: 'Home' } } }
@@ -216,6 +217,30 @@ describe('PuckEditor keeps its overrides across save-state changes', { timeout: 
       expect(mounts).toBe(mountsBefore)
       expect(distinct()).toBe(1)
       expect(distinct('iframe')).toBe(1)
+    })
+
+    it("loads the chosen layout's own CSS, also what only the provider's layouts have", async () => {
+      const canvasCss = () => {
+        const doc = document.querySelector<HTMLIFrameElement>('#preview-frame')?.contentDocument
+        return [...(doc?.body.querySelectorAll('style') ?? [])].map((style) => style.textContent).join('\n')
+      }
+      await act(async () => {
+        root.render(createElement(PuckConfigProvider, {
+          config,
+          layouts: [{ ...layouts[0], editorCss: '.day {}' }, { ...layouts[1], editorCss: '.night {}' }],
+          children: createElement(PuckEditor, {
+            pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config, overrides, editorCss: '.site {}',
+            // As the plugin's own option has them: no more than a name
+            layouts: [{ value: 'default', label: 'Default' }, { value: 'night', label: 'Night' }],
+          }),
+        }))
+      })
+      await vi.waitFor(() => expect(canvasCss()).toBe('.site {}\n.day {}'), { timeout: 10_000 })
+      const mountsBefore = mounts
+      setLayout('night')
+      await vi.waitFor(() => expect(canvasCss()).toBe('.site {}\n.night {}'))
+      expect(pressed('Dark')).toBe('true')
+      expect(mounts).toBe(mountsBefore)
     })
 
     it('starts light in a dark layout with initialPreviewDarkMode={false}', async () => {

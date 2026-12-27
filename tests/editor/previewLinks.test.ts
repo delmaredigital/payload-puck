@@ -5,10 +5,11 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Config, Data } from '@puckeditor/core'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'en' }) }))
 const { PreviewModal } = await import('../../src/editor/components/PreviewModal.js')
+const { frameLoaded, previewPage } = await import('../helpers/previewFrame.js')
 
 const onOwnClick = vi.fn((event: { preventDefault(): void }) => event.preventDefault())
 const config = {
@@ -27,15 +28,17 @@ async function follow(href: string, rel?: string) {
   await act(async () => {
     root.render(createElement(PreviewModal, { isOpen: true, onClose, config, data, hasUnsavedChanges: true, onOpenInNewTab: vi.fn() }))
   })
+  await frameLoaded()
+  const page = previewPage()
   const event = new MouseEvent('click', { bubbles: true, cancelable: true })
-  const link = container.querySelector('a')!
+  const link = page.querySelector('a')!
   // Happy DOM would load the page; what matters here is whether the click was let through
   let followed = false
-  const last = (e: Event) => { followed = !e.defaultPrevented; e.preventDefault() }
-  window.addEventListener('click', last)
+  const last = (e: Event) => { followed = !e.defaultPrevented; if (followed) e.preventDefault() }
+  page.addEventListener('click', last)
   await act(async () => { link.querySelector('b')!.dispatchEvent(event) })
-  window.removeEventListener('click', last)
-  return { link, followed: followed || !event.defaultPrevented }
+  page.removeEventListener('click', last)
+  return { link, page, followed: followed || !event.defaultPrevented }
 }
 
 beforeEach(() => {
@@ -63,7 +66,7 @@ it.each(['/rooms', 'https://example.com/', '?page=2'])('opens %s in a new tab, w
   expect(onClose).not.toHaveBeenCalled()
 })
 
-it.each(['#prices', 'mailto:hello@example.com', 'tel:+15550100'])('leaves %s to the browser, in this tab', async (href) => {
+it.each(['mailto:hello@example.com', 'tel:+15550100'])('leaves %s to the browser, in this tab', async (href) => {
   onOwnClick.mockImplementation(() => {})
   const { link, followed } = await follow(href)
   expect(followed).toBe(true)
@@ -77,4 +80,45 @@ it("does not follow an empty address, which would load the editor again", async 
 
 it('follows no other kind of address', async () => {
   expect((await follow('data:text/html,hi')).followed).toBe(false)
+})
+
+/** In the frame, `#prices` is an address of the admin: the browser would load the editor there. */
+describe('a place on the page', () => {
+  const scrolled = vi.fn()
+  async function followTo(href: string, target: string) {
+    onOwnClick.mockImplementation(() => {})
+    const { page, followed } = await follow(href)
+    page.defaultView!.scrollTo = scrolled as never
+    const place = page.createElement('div')
+    place.innerHTML = target
+    ;(place.firstElementChild as HTMLElement).scrollIntoView = () => scrolled(target)
+    page.body.append(place)
+    expect(followed).toBe(false)
+    await frameLoaded()
+  }
+
+  it.each([
+    ['#prices', '<h2 id="prices"></h2>'],
+    ['#caf%C3%A9', '<h2 id="café"></h2>'],
+    ['#old', '<a name="old"></a>'],
+  ])('%s is scrolled to', async (href, target) => {
+    await followTo(href, target)
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith(target)
+    // Its block still hears of the click
+    expect(onOwnClick).toHaveBeenCalledOnce()
+  })
+
+  it.each([['#', 1], ['#top', 1], ['#missing', 0]])('%s without a target', async (href, times) => {
+    await followTo(href, '<p></p>')
+    expect(scrolled).toHaveBeenCalledTimes(times)
+  })
+})
+
+it('leaves the page where it is when the block handles the click, as a tab does', async () => {
+  const { page, followed } = await follow('#tab')
+  const scrollTo = vi.spyOn(page.defaultView!, 'scrollTo')
+  await frameLoaded()
+  expect(followed).toBe(false)
+  expect(onOwnClick).toHaveBeenCalledOnce()
+  expect(scrollTo).not.toHaveBeenCalled()
 })

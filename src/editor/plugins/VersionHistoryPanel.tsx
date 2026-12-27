@@ -292,6 +292,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
             type: 'setData',
             // Stored data: sanitize its rich text before Puck renders it
             data: sanitizeRichTextData(restoredDoc.puckData, config),
+            // Puck leaves setData out of Undo: the next Undo would skip the restored version
+            recordHistory: true,
           })
         }
 

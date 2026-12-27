@@ -8,6 +8,7 @@ import { resetIntegrationWarningsForTests, type IntegrationPreview, type PuckInt
 import { collectionDataPuckEditor } from '../../src/collection-data/editor.js'
 import { EditorLocale, previewLoaders, setupIntegrations } from '../../src/editor/integration.js'
 import { PreviewModal } from '../../src/editor/components/PreviewModal.js'
+import { frameLoaded, previewPage } from '../helpers/previewFrame.js'
 
 const block = (tag: string): ComponentConfig<any> => ({ render: ({ text }) => createElement(tag, null, text) })
 const addOn = (name: string, load: IntegrationPreview['load'], extra: Partial<IntegrationPreview> = {}): PuckIntegration =>
@@ -19,11 +20,14 @@ const page = (...content: unknown[]) => ({ root: { props: {} }, content }) as un
 const setup = (...integrations: PuckIntegration[]) => setupIntegrations(baseConfig, integrations)
 
 let root: Root
-const show = (data: Data, config: ReturnType<typeof setup>, isOpen = true, locale = 'de') => act(async () => {
-  root.render(createElement(EditorLocale.Provider, { value: locale },
-    createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
-})
-const texts = () => [...document.querySelectorAll('p')].map((p) => p.textContent)
+const show = async (data: Data, config: ReturnType<typeof setup>, isOpen = true, locale = 'de') => {
+  await act(async () => {
+    root.render(createElement(EditorLocale.Provider, { value: locale },
+      createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
+  })
+  await frameLoaded()
+}
+const texts = () => [...previewPage().querySelectorAll('p')].map((p) => p.textContent)
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -55,7 +59,7 @@ it('fills blocks from an add-on alongside Collection List, inside its records to
   const original = structuredClone(data)
   await show(data, config)
   await vi.waitFor(() => expect(texts()).toEqual(['Inner open', 'Inner open', 'Outer open']))
-  expect([...document.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Hamlet', 'Lear'])
+  expect([...previewPage().querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Hamlet', 'Lear'])
   expect(load).toHaveBeenCalledOnce()
   expect(load.mock.calls[0][1]).toMatchObject({ config, locale: 'de' })
   expect(data).toEqual(original)
@@ -130,6 +134,7 @@ it('shows the message of the loader that is running', async () => {
   await act(async () => finish())
   expect(status()).toBe('Loading…')
   await act(async () => finish())
+  await frameLoaded()
   expect(texts()).toEqual(['Ready'])
 })
 
@@ -140,21 +145,27 @@ it('never shows an earlier result while the same language loads again', async ()
     new Promise((resolve) => { const n = finish.length; finish.push(() => resolve(append(input, 'A', `${locale} ${n}`))) })))
   await show(data, config)
   await act(async () => finish[0]())
+  await frameLoaded()
   expect(texts()).toEqual(['de 0'])
   await show(data, config, true, 'fr')
   await show(data, config)
   expect(texts()).toEqual([])
   await act(async () => finish[1]())
+  await frameLoaded()
   expect(texts()).toEqual([])
   await act(async () => finish[2]())
+  await frameLoaded()
   expect(texts()).toEqual(['de 2'])
 })
 
 /** The modal beside something of the editor's own, in one React root. */
-const beside = (data: Data, config: ReturnType<typeof setup>, isOpen = true) => act(async () => {
-  root.render(createElement('div', null, createElement('input', { id: 'editor', defaultValue: 'typed' }),
-    createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
-})
+const beside = async (data: Data, config: ReturnType<typeof setup>, isOpen = true) => {
+  await act(async () => {
+    root.render(createElement('div', null, createElement('input', { id: 'editor', defaultValue: 'typed' }),
+      createElement(PreviewModal, { isOpen, data, config, onClose: vi.fn() })))
+  })
+  await frameLoaded()
+}
 const alertText = () => document.querySelector('[role="alert"]')?.textContent
 const button = (label: string) => [...document.querySelectorAll('button')].find((element) => element.textContent?.trim() === label)
 const editorIsThere = () => expect((document.getElementById('editor') as HTMLInputElement | null)?.value).toBe('typed')
@@ -174,6 +185,7 @@ it.each([
 
   output = page({ type: 'A', props: { id: 'a', text: 'Better' } })
   await act(async () => button('Try again')!.click())
+  await frameLoaded()
   expect(alertText()).toBeUndefined()
   expect(texts()).toEqual(['Better'])
 })

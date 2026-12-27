@@ -561,25 +561,6 @@ export function PuckEditorImpl({
   const baseStylesheets = editorStylesheetsProp || contextStylesheets
   const baseCss = editorCssProp || contextCss
 
-  // Get current layout to merge layout-specific stylesheets
-  const currentLayoutValue = dataWithSlug.root?.props?.pageLayout || 'default'
-  const currentLayout = useMemo(() => {
-    return layouts?.find((l) => l.value === currentLayoutValue)
-  }, [layouts, currentLayoutValue])
-
-  // Merge base stylesheets (props/context) + layout-specific settings
-  const mergedEditorStylesheets = useMemo(() => {
-    const fromBase = baseStylesheets || []
-    const fromLayout = currentLayout?.editorStylesheets || []
-    return [...new Set([...fromBase, ...fromLayout])]
-  }, [baseStylesheets, currentLayout?.editorStylesheets])
-
-  // Merge base CSS (props/context) + layout-specific settings
-  const mergedEditorCss = useMemo(() => {
-    const parts = [baseCss, currentLayout?.editorCss].filter(Boolean) as string[]
-    return parts.length > 0 ? parts.join('\n') : undefined
-  }, [baseCss, currentLayout?.editorCss])
-
   // Helper to make save request with optional homepage swap
   const makeSaveRequest = useCallback(
     async (
@@ -892,8 +873,8 @@ export function PuckEditorImpl({
           layouts={layouts}
           layoutStyles={layoutStyles}
           layoutKey={layoutKey}
-          editorStylesheets={mergedEditorStylesheets}
-          editorCss={mergedEditorCss}
+          editorStylesheets={baseStylesheets}
+          editorCss={baseCss}
         >
           {children}
         </EditorIframe>
@@ -919,8 +900,8 @@ export function PuckEditorImpl({
       layoutKey,
       customOverrides,
       clipboard,
-      mergedEditorStylesheets,
-      mergedEditorCss,
+      baseStylesheets,
+      baseCss,
       canPublish,
       showPreviewDarkModeToggle,
     ]
@@ -1109,9 +1090,12 @@ export function PuckEditorImpl({
         pageTitle={pageTitle}
         onOpenInNewTab={handlePreview}
         layouts={layouts}
+        layoutStyles={layoutStyles}
+        layoutKey={layoutKey}
+        isDarkMode={previewMode.chosen}
         hasUnsavedChanges={hasUnsavedChanges}
-        editorStylesheets={mergedEditorStylesheets}
-        editorCss={mergedEditorCss}
+        editorStylesheets={baseStylesheets}
+        editorCss={baseCss}
         config={config}
       />
     </EditorLocale.Provider>
