@@ -14,13 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The canvas shows your site's own colors.** The editor set a white background and a text color of its own on the page, over the colors in your `editorStylesheets` and `editorCss`. Without an `editorBackground` in the layout it now sets only `.dark` or `.light` and `data-theme`. A site without dark styles looks the same in both modes, as its pages do. A site that sets a pale text color for dark mode needs a background to go with it.
-- **`editorBackground` is for the layout's own mode**: dark with `editorDarkMode`, light without. When the canvas is switched to the other mode, your site's background goes first, and `editorBackground` shows only if there is none. The text color that comes with it is used only if your site sets none. If your site's CSS already colors the page, you can leave `editorBackground` out.
+- **`editorBackground` is for the layout's own mode**: dark with `editorDarkMode`, light without. When the canvas is switched to the other mode, your site's background goes first, and `editorBackground` shows only if there is none. If your site sets no text color, the text is white or dark gray, whichever can be read on it. If your site's CSS already colors the page, you can leave `editorBackground` out.
 - **The canvas follows the page's layout** when you choose one with another `editorDarkMode`, until you use the toggle. `initialPreviewDarkMode={false}` now starts a dark layout in light mode; leave it out to follow the layout.
 
 ### Fixed
 
 - **Dark mode in the canvas showed white text on white** for a layout without a dark `editorBackground`. ([#91](https://github.com/delmaredigital/payload-puck/issues/91))
 - The light and dark toggle no longer loads the canvas and the header again.
+- A solid page background covers a gradient or picture that your site's CSS sets on `body`.
 - A page background in the canvas scrolls as it does on the page. It was always fixed.
 
 ## [0.16.0] - 2026-12-24

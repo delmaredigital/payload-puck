@@ -89,4 +89,45 @@ describe('canvas colors', () => {
   it('treats a page background of none as not set', () => {
     expect(render({ layouts: light }, { pageBackground: { type: 'none' } }).background).toContain('#f8fafc')
   })
+
+  describe('the text color, if the site sets none', () => {
+    beforeEach(() => {
+      // happy-dom draws nothing. Enough of a canvas for a color in hex or rgb()
+      doc = document
+      document.head.prepend(document.createElement('style'))
+      let pixel: number[] = []
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        set fillStyle(color: string) {
+          const hex = color.match(/^#(..)(..)(..)$/)?.slice(1).map((part) => parseInt(part, 16))
+          pixel = hex ?? color.match(/\d+/g)!.slice(0, 3).map(Number)
+        },
+        fillRect() {},
+        getImageData: () => ({ data: [...pixel, 255] }),
+      } as never)
+    })
+    afterEach(() => {
+      document.getElementById('puck-canvas-fallback-styles')?.remove()
+      document.documentElement.removeAttribute('style')
+      document.body.removeAttribute('style')
+      vi.restoreAllMocks()
+    })
+
+    const solid = (hex: string) => ({ pageBackground: { type: 'solid', solid: { hex, opacity: 100 } } })
+    it.each([
+      ['a dark layout, light mode', dark, false, {}, '#ffffff'],
+      ['a light layout, dark mode', light, true, {}, '#1f2937'],
+      ['a white background in a dark layout', [{ ...dark[0], editorBackground: '#ffffff' }], true, {}, '#1f2937'],
+      ['a white page in a dark layout', dark, false, solid('#ffffff'), '#1f2937'],
+      ['a dark page without a layout background', undefined, true, solid('#111827'), '#ffffff'],
+      ['a dark page in light mode', undefined, false, solid('#111827'), '#ffffff'],
+      ['a white page in dark mode', undefined, true, solid('#ffffff'), '#1f2937'],
+    ])('can be read on %s', (_name, layouts, previewDarkModeOverride, rootProps, ink) => {
+      expect(render({ layouts, previewDarkModeOverride }, rootProps).fallback).toContain(`color: ${ink}`)
+    })
+  })
+
+  it("puts a solid page background over the site's background picture", () => {
+    render({}, { pageBackground: { type: 'solid', solid: { hex: '#ff0000', opacity: 100 } } })
+    expect(doc.body.style.backgroundImage).toBe('none')
+  })
 })

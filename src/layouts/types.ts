@@ -89,8 +89,8 @@ export interface LayoutDefinition extends LayoutOption {
   editorBackground?: string
   /**
    * Whether this layout uses dark mode styling in the editor preview.
-   * Sets `.dark` and `data-theme` on the iframe, and white text on `editorBackground`
-   * if your site's CSS sets no text color.
+   * Sets `.dark` and `data-theme` on the iframe. If your site's CSS sets no text
+   * color, text on `editorBackground` is white, unless that is hard to read on it.
    * @default false
    */
   editorDarkMode?: boolean

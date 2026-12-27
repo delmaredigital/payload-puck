@@ -21,7 +21,6 @@ export const defaultWithHeader = createLayout({
   fullWidth: false,
   // header: Header,
   // footer: Footer,
-  editorBackground: '#ffffff',
   editorDarkMode: false,
   stickyHeaderHeight: 80,
 })
@@ -32,7 +31,6 @@ export const landingLayout = createLayout({
   label: 'Landing',
   description: 'Full-width layout without header/footer',
   fullWidth: true,
-  editorBackground: '#f8fafc',
 })
 
 // Dark layout: editorDarkMode sets the dark mode class on the iframe

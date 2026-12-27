@@ -160,14 +160,59 @@ export function useCanvasLayout({
 
 const FALLBACK_STYLES_ID = 'puck-canvas-fallback-styles'
 
+const DARK_TEXT = { color: '#1f2937', luminance: 0.0232 }
+const LIGHT_TEXT = { color: '#ffffff', luminance: 1 }
+
+/**
+ * The luminance of a solid background as it shows in `parent`, over white.
+ * Undefined for a gradient or picture, and where it can't be measured.
+ */
+function backgroundLuminance(parent: HTMLElement, background: string): number | undefined {
+  const doc = parent.ownerDocument
+  const view = doc.defaultView
+  if (!view) return undefined
+  // An element of its own finds the value of a variable, without a transition of the site's
+  const probe = doc.createElement('div')
+  probe.style.background = background
+  probe.style.setProperty('transition', 'none', 'important')
+  parent.append(probe)
+  const { backgroundColor, backgroundImage } = view.getComputedStyle(probe)
+  probe.remove()
+  // url(…) or a gradient
+  if (backgroundImage.includes('(')) return undefined
+
+  // Drawn, because a color can also be in oklch() and the like
+  const canvas = doc.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const context = canvas.getContext('2d')
+  if (!context) return undefined
+  for (const color of ['#ffffff', backgroundColor]) {
+    context.fillStyle = color
+    context.fillRect(0, 0, 1, 1)
+  }
+  const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((channel) => {
+    const value = channel / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722
+}
+
+/** White text if `preferLight`, else dark text, unless that is hard to read on the background. */
+function readableText(preferLight: boolean, background: number | undefined): string {
+  const [preferred, other] = preferLight ? [LIGHT_TEXT, DARK_TEXT] : [DARK_TEXT, LIGHT_TEXT]
+  if (background === undefined) return preferred.color
+  const [low, high] = [background, preferred.luminance].sort((a, b) => a - b)
+  return (high + 0.05) / (low + 0.05) < 3 ? other.color : preferred.color
+}
+
 /**
  * Colors the canvas without getting in the way of the site's own CSS.
  *
  * A page background is part of the page, so it always applies. A layout's
  * `editorBackground` was chosen for the layout's own mode: there it applies too.
  * In the other mode it is only a fallback, or a light background would stay
- * under the site's dark-mode text. The text color that goes with it is a
- * fallback in both. Without a background the page is left as the site has it.
+ * under the site's dark-mode text. The text color that goes with either is
+ * always a fallback. Without a background the page is left as the site has it.
  *
  * Fallbacks are in the first cascade layer, below any rule of the site, and on
  * `<html>`, below what the site sets on either `<html>` or `<body>`.
@@ -195,6 +240,8 @@ function applyCanvasColors(
 
   for (const property of ['background', 'mask-image', '-webkit-mask-image']) body.style.removeProperty(property)
   if (hasPageBackground) {
+    // A solid color would stay under a gradient or picture of the site's
+    body.style.backgroundImage = 'none'
     Object.assign(body.style, pageStyles)
   } else if (layout.background && inLayoutMode) {
     body.style.background = layout.background
@@ -211,9 +258,13 @@ function applyCanvasColors(
   }
   const rules: string[] = []
   let bodyRule = ''
-  if (layout.background) {
-    rules.push(`color: ${layout.isDark ? '#ffffff' : '#1f2937'};`)
-    if (!hasPageBackground && !inLayoutMode) {
+  if (hasPageBackground) {
+    const { backgroundColor } = pageStyles
+    rules.push(`color: ${readableText(isDark, backgroundColor ? backgroundLuminance(body, backgroundColor) : undefined)};`)
+  } else if (layout.background) {
+    const luminance = backgroundLuminance(inLayoutMode ? body : html, layout.background)
+    rules.push(`color: ${readableText(layout.isDark, luminance)};`)
+    if (!inLayoutMode) {
       rules.push('background: var(--puck-canvas-background); background-attachment: fixed;')
       // Keeps the first block's margin inside <body>, or this shows above the site's own background
       bodyRule = ' body { display: flow-root; }'
@@ -434,7 +485,7 @@ export const IframeWrapper = memo(function IframeWrapper({
       `
       iframeDoc.head.appendChild(style)
     }
-  }, [iframeDoc, layoutConfig, pageBackground, isDark])
+  }, [iframeDoc, layoutConfig, pageBackground, isDark, stylesReady, editorCss])
 
   // Get header/footer components from layout config
   const LayoutHeader = layoutConfig.header
