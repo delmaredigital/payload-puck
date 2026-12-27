@@ -55,7 +55,7 @@ describe('canvas colors', () => {
     expect(doc.documentElement.classList.contains('dark')).toBe(isDark)
     expect(doc.documentElement.classList.contains('light')).toBe(!isDark)
     expect([background, color]).toEqual(['', ''])
-    expect(fallback).not.toMatch(/color|background/)
+    expect(fallback).toBe('@layer puck-canvas-fallback {  }')
   })
 
   it.each([
@@ -98,9 +98,11 @@ describe('canvas colors', () => {
       let pixel: number[] = []
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
         set fillStyle(color: string) {
+          if (!/#|\d/.test(color)) return
           const hex = color.match(/^#(..)(..)(..)$/)?.slice(1).map((part) => parseInt(part, 16))
           pixel = hex ?? color.match(/\d+/g)!.slice(0, 3).map(Number)
         },
+        clearRect() {},
         fillRect() {},
         getImageData: () => ({ data: [...pixel, 255] }),
       } as never)
@@ -114,8 +116,6 @@ describe('canvas colors', () => {
 
     const solid = (hex: string) => ({ pageBackground: { type: 'solid', solid: { hex, opacity: 100 } } })
     it.each([
-      ['a dark layout, light mode', dark, false, {}, '#ffffff'],
-      ['a light layout, dark mode', light, true, {}, '#1f2937'],
       ['a white background in a dark layout', [{ ...dark[0], editorBackground: '#ffffff' }], true, {}, '#1f2937'],
       ['a white page in a dark layout', dark, false, solid('#ffffff'), '#1f2937'],
       ['a dark page without a layout background', undefined, true, solid('#111827'), '#ffffff'],
@@ -123,6 +123,19 @@ describe('canvas colors', () => {
       ['a white page in dark mode', undefined, true, solid('#ffffff'), '#1f2937'],
     ])('can be read on %s', (_name, layouts, previewDarkModeOverride, rootProps, ink) => {
       expect(render({ layouts, previewDarkModeOverride }, rootProps).fallback).toContain(`color: ${ink}`)
+    })
+
+    // happy-dom skips cascade layers, so the layout's own fallback isn't in these
+    it.each([
+      ['white', dark, false, '#1f2937'],
+      ['#111827', light, true, '#ffffff'],
+    ])("can be read on the site's own %s background in the other mode", (color, layouts, previewDarkModeOverride, ink) => {
+      const site = document.createElement('style')
+      site.textContent = `body { background: ${color === 'white' ? '#ffffff' : color} }`
+      document.head.append(site)
+      const { fallback } = render({ layouts, previewDarkModeOverride })
+      site.remove()
+      expect(fallback).toContain(`color: ${ink}`)
     })
   })
 

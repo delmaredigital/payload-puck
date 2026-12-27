@@ -164,33 +164,35 @@ const DARK_TEXT = { color: '#1f2937', luminance: 0.0232 }
 const LIGHT_TEXT = { color: '#ffffff', luminance: 1 }
 
 /**
- * The luminance of a solid background as it shows in `parent`, over white.
+ * The luminance of what shows behind the page: the background of `<body>`, over
+ * that of `<html>`, over white, whether the canvas or the site set it.
  * Undefined for a gradient or picture, and where it can't be measured.
  */
-function backgroundLuminance(parent: HTMLElement, background: string): number | undefined {
-  const doc = parent.ownerDocument
-  const view = doc.defaultView
-  if (!view) return undefined
-  // An element of its own finds the value of a variable, without a transition of the site's
-  const probe = doc.createElement('div')
-  probe.style.background = background
-  probe.style.setProperty('transition', 'none', 'important')
-  parent.append(probe)
-  const { backgroundColor, backgroundImage } = view.getComputedStyle(probe)
-  probe.remove()
-  // url(…) or a gradient
-  if (backgroundImage.includes('(')) return undefined
+function backgroundLuminance(doc: Document): number | undefined {
+  const { documentElement: html, body, defaultView: view } = doc
+  const context = doc.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!view || !context) return undefined
+  // The color it ends up with, not one on the way there
+  for (const { style } of [html, body]) style.setProperty('transition', 'none', 'important')
+  const [below, above] = [html, body].map((element) => {
+    const { backgroundColor, backgroundImage } = view.getComputedStyle(element)
+    // url(…) or a gradient
+    return { color: backgroundColor, hasImage: backgroundImage.includes('(') }
+  })
+  for (const { style } of [html, body]) style.removeProperty('transition')
 
   // Drawn, because a color can also be in oklch() and the like
-  const canvas = doc.createElement('canvas')
-  canvas.width = canvas.height = 1
-  const context = canvas.getContext('2d')
-  if (!context) return undefined
-  for (const color of ['#ffffff', backgroundColor]) {
-    context.fillStyle = color
-    context.fillRect(0, 0, 1, 1)
+  const draw = (...colors: string[]) => {
+    context.clearRect(0, 0, 1, 1)
+    for (const color of colors) {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+    }
+    return [...context.getImageData(0, 0, 1, 1).data]
   }
-  const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((channel) => {
+  const coversHtml = draw(above.color)[3] === 255
+  if (above.hasImage || (below.hasImage && !coversHtml)) return undefined
+  const [red, green, blue] = draw('#ffffff', below.color, above.color).map((channel) => {
     const value = channel / 255
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   })
@@ -256,24 +258,20 @@ function applyCanvasColors(
     // The first layer named is the weakest
     doc.head.prepend(fallback)
   }
-  const rules: string[] = []
-  let bodyRule = ''
-  if (hasPageBackground) {
-    const { backgroundColor } = pageStyles
-    rules.push(`color: ${readableText(isDark, backgroundColor ? backgroundLuminance(body, backgroundColor) : undefined)};`)
-  } else if (layout.background) {
-    const luminance = backgroundLuminance(inLayoutMode ? body : html, layout.background)
-    rules.push(`color: ${readableText(layout.isDark, luminance)};`)
-    if (!inLayoutMode) {
-      rules.push('background: var(--puck-canvas-background); background-attachment: fixed;')
-      // Keeps the first block's margin inside <body>, or this shows above the site's own background
-      bodyRule = ' body { display: flow-root; }'
-    }
-  }
   // Through a property, so that the value can't end the rule it is in
   if (layout.background) html.style.setProperty('--puck-canvas-background', layout.background)
   else html.style.removeProperty('--puck-canvas-background')
-  fallback.textContent = `@layer puck-canvas-fallback { html { ${rules.join(' ')} }${bodyRule} }`
+  // flow-root keeps the first block's margin inside <body>, or this shows above the site's own background
+  const background =
+    layout.background && !hasPageBackground && !inLayoutMode
+      ? 'html { background: var(--puck-canvas-background); background-attachment: fixed; } body { display: flow-root; }'
+      : ''
+  // First without the text color, which depends on whose background shows
+  fallback.textContent = `@layer puck-canvas-fallback { ${background} }`
+  if (hasPageBackground || layout.background) {
+    const color = readableText(hasPageBackground ? isDark : layout.isDark, backgroundLuminance(doc))
+    fallback.textContent = `@layer puck-canvas-fallback { ${background} html { color: ${color}; } }`
+  }
 }
 
 /**
