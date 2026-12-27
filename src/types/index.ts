@@ -275,6 +275,14 @@ export interface PuckPluginOptions {
    * @default true
    */
   copyPaste?: boolean | { scope?: string }
+
+  /**
+   * Show the toggle that switches the canvas of the admin editor between light
+   * and dark. `false` hides it, for a site with one color scheme: the canvas is
+   * then light, or dark for a layout with `editorDarkMode`.
+   * @default true
+   */
+  showPreviewDarkModeToggle?: boolean
 }
 
 /**

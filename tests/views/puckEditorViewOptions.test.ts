@@ -6,9 +6,9 @@ vi.mock('../../src/editor/PuckEditor.js', () => ({ PuckEditor: PuckEditorStub })
 
 const { PuckEditorView } = await import('../../src/views/PuckEditorView.js')
 
-async function editorProps(copyPaste: unknown) {
+async function editorProps(puck: Record<string, unknown>) {
   const payload = {
-    config: { routes: { admin: '/admin' }, custom: { puck: copyPaste === undefined ? {} : { copyPaste } } },
+    config: { routes: { admin: '/admin' }, custom: { puck } },
     collections: { pages: { config: { slug: 'pages', fields: [], access: {} } } },
     db: { findOne: async () => null },
     findByID: vi.fn(async () => ({ id: 'p1', title: 'Home', slug: 'home' })),
@@ -20,7 +20,7 @@ async function editorProps(copyPaste: unknown) {
     searchParams: Promise.resolve({}),
   } as never)
   const [, editor] = rendered.props.children
-  return editor.props as { copyPaste?: unknown }
+  return editor.props as { copyPaste?: unknown; showPreviewDarkModeToggle?: unknown }
 }
 
 describe("the plugin's copyPaste reaches the admin editor", () => {
@@ -30,6 +30,16 @@ describe("the plugin's copyPaste reaches the admin editor", () => {
     ['scoped', { scope: 'tenant-a' }, { scope: 'tenant-a' }],
   ])('%s', async (_name, option, expected) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect((await editorProps(option)).copyPaste).toEqual(expected)
+    expect((await editorProps(option === undefined ? {} : { copyPaste: option })).copyPaste).toEqual(expected)
+  })
+})
+
+describe("the plugin's showPreviewDarkModeToggle reaches the admin editor", () => {
+  it.each([
+    ['unset', {}, true],
+    ['off', { showPreviewDarkModeToggle: false }, false],
+  ])('%s', async (_name, puck, expected) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await editorProps(puck)).showPreviewDarkModeToggle).toBe(expected)
   })
 })

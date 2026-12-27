@@ -114,8 +114,11 @@ describe('editor theme', () => {
       for (const file of editorSources(join(sourceRoot, dir))) {
         // Written in Payload 4's colors, which payload4Tokens.test.ts checks.
         if (file.endsWith('usePayload4Tokens.ts')) continue
-        const tokens = new Set([...readFileSync(file, 'utf8').matchAll(variable)].map(([, name]) => name))
+        const source = readFileSync(file, 'utf8')
+        const tokens = new Set([...source.matchAll(variable)].map(([, name]) => name))
         for (const token of tokens) {
+          // Set by the same file, for a rule of its own
+          if (source.includes(`setProperty('${token}'`)) continue
           const exists = token.startsWith('--puck-') ? puckTokens.has(token)
             : token.startsWith('--radix-popover-') ? radix.includes(`"${token}":`)
             : lightTokens.has(token) && darkTokens.has(token)

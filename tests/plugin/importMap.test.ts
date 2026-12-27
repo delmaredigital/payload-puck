@@ -92,3 +92,15 @@ describe('copyPaste: false', () => {
     expect(config.admin.custom.puck).not.toHaveProperty('copyPaste')
   })
 })
+
+describe('showPreviewDarkModeToggle', () => {
+  it.each([
+    ['the option', { showPreviewDarkModeToggle: false }, {}, false],
+    ["the host's own custom.puck", {}, { showPreviewDarkModeToggle: false }, false],
+    ['the option over the host', { showPreviewDarkModeToggle: true }, { showPreviewDarkModeToggle: false }, true],
+    ['neither', {}, {}, undefined],
+  ])('is published for the admin editor from %s', async (_name, options, puck, expected) => {
+    const config = (await createPuckPlugin(options)({ collections: [], custom: { puck } } as never)) as any
+    expect(config.custom.puck.showPreviewDarkModeToggle).toBe(expected)
+  })
+})

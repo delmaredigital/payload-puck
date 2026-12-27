@@ -337,9 +337,9 @@ export interface PuckEditorProps {
   showPreviewDarkModeToggle?: boolean
 
   /**
-   * Initial state for the preview dark mode toggle.
+   * Whether the preview starts dark (true) or light (false).
+   * Not set: it follows `editorDarkMode` of the page's layout until someone uses the toggle.
    * Only used when showPreviewDarkModeToggle is true.
-   * @default false (light mode)
    */
   initialPreviewDarkMode?: boolean
 }
@@ -440,7 +440,7 @@ export function PuckEditor({
   autoDetectDarkMode = true,
   canPublish = true,
   showPreviewDarkModeToggle = true,
-  initialPreviewDarkMode = false,
+  initialPreviewDarkMode,
 }: PuckEditorProps) {
   // Get config from context as fallback
   const {

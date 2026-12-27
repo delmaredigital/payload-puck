@@ -159,6 +159,7 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
     previewUrl,
     rootPropsMapping,
     copyPaste,
+    showPreviewDarkModeToggle,
   } = options
 
   const { addEditButton = true } = pluginAdminConfig
@@ -490,6 +491,8 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
           // endpoints use, keeping the round-trip symmetric for custom fields.
           rootPropsMapping: rootPropsMapping ?? incomingConfig.custom?.puck?.rootPropsMapping,
           copyPaste: resolvedCopyPaste,
+          showPreviewDarkModeToggle:
+            showPreviewDarkModeToggle ?? incomingConfig.custom?.puck?.showPreviewDarkModeToggle,
           ai: aiConfig?.enabled
             ? {
                 enabled: true,

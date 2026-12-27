@@ -81,14 +81,16 @@ export interface LayoutDefinition extends LayoutOption {
    */
   footer?: ComponentType
   /**
-   * Background color/gradient for the editor preview.
-   * Applied to the iframe body in the Puck editor.
-   * @default '#ffffff'
+   * Background color/gradient for the editor preview. Leave it out if your
+   * site's CSS, in `editorStylesheets` or `editorCss`, already colors the page.
+   * It overrides that CSS in the layout's own mode (see `editorDarkMode`); when
+   * the preview is switched to the other mode, that CSS goes first.
    */
   editorBackground?: string
   /**
    * Whether this layout uses dark mode styling in the editor preview.
-   * Controls text color and theme class on the iframe.
+   * Sets `.dark` and `data-theme` on the iframe, and white text on `editorBackground`
+   * if your site's CSS sets no text color.
    * @default false
    */
   editorDarkMode?: boolean

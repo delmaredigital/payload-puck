@@ -69,10 +69,10 @@ const header = () => document.body.textContent ?? ''
 const button = (label: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(label)) ?? null
 
-async function mount() {
+async function mount(props: Record<string, unknown> = {}) {
   await act(async () => {
     root.render(createElement(PuckEditor, {
-      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config, overrides,
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData, config, overrides, ...props,
     }))
   })
   // The editor is loaded lazily; the first load in a busy run can take a while
@@ -181,5 +181,55 @@ describe('PuckEditor keeps its overrides across save-state changes', { timeout: 
     expect(confirm).toHaveBeenCalledTimes(1)
     // The answer was no, so it stays
     expect(router.back).not.toHaveBeenCalled()
+  })
+
+  describe('the light and dark preview', () => {
+    const layouts = [
+      { value: 'default', label: 'Default' },
+      { value: 'night', label: 'Night', editorDarkMode: true, editorBackground: '#111827' },
+    ]
+    const pressed = (mode: 'Light' | 'Dark') =>
+      document.querySelector(`[aria-label="${mode} mode preview"]`)?.getAttribute('aria-pressed')
+    const choose = (mode: 'Light' | 'Dark') =>
+      act(() => document.querySelector<HTMLButtonElement>(`[aria-label="${mode} mode preview"]`)!.click())
+    const setLayout = (pageLayout: string) =>
+      act(() => {
+        getPuck().dispatch({ type: 'replaceRoot', root: { props: { title: 'Home', pageLayout } as never } })
+      })
+
+    it('follows the layout until someone chooses, without remounting the editor', async () => {
+      await mount({ layouts })
+      const mountsBefore = mounts
+      expect(pressed('Dark')).toBe('false')
+
+      setLayout('night')
+      expect(pressed('Dark')).toBe('true')
+      setLayout('default')
+      expect(pressed('Dark')).toBe('false')
+
+      choose('Dark')
+      expect(pressed('Dark')).toBe('true')
+      choose('Light')
+      setLayout('night')
+      expect(pressed('Dark')).toBe('false')
+
+      expect(mounts).toBe(mountsBefore)
+      expect(distinct()).toBe(1)
+      expect(distinct('iframe')).toBe(1)
+    })
+
+    it('starts light in a dark layout with initialPreviewDarkMode={false}', async () => {
+      await mount({
+        layouts,
+        initialData: { content: [], root: { props: { title: 'Home', pageLayout: 'night' } } },
+        initialPreviewDarkMode: false,
+      })
+      expect(pressed('Dark')).toBe('false')
+    })
+
+    it('has no toggle with showPreviewDarkModeToggle={false}', async () => {
+      await mount({ layouts, showPreviewDarkModeToggle: false })
+      expect(pressed('Dark')).toBeUndefined()
+    })
   })
 })

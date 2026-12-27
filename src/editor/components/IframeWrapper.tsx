@@ -66,7 +66,8 @@ export interface LayoutStyle {
  * Internal layout config used by the iframe wrapper
  */
 interface InternalLayoutConfig {
-  background: string
+  /** Not set: the site's own CSS decides */
+  background?: string
   isDark: boolean
   header?: ComponentType
   footer?: ComponentType
@@ -129,8 +130,99 @@ export interface IframeWrapperProps {
  * Default layout config
  */
 const DEFAULT_LAYOUT_CONFIG: InternalLayoutConfig = {
-  background: '#ffffff',
   isDark: false,
+}
+
+/** The settings of the layout the page has now, also after it is changed in the sidebar. */
+export function useCanvasLayout({
+  layouts,
+  layoutStyles,
+  layoutKey = 'pageLayout',
+  defaultLayout = 'default',
+}: Pick<IframeWrapperProps, 'layouts' | 'layoutStyles' | 'layoutKey' | 'defaultLayout'>): InternalLayoutConfig {
+  const layoutValue = usePuck((s) => (s.appState.data.root?.props as Record<string, unknown> | undefined)?.[layoutKey])
+  return useMemo(() => {
+    if (!layouts) {
+      return layoutStyles?.[layoutValue as string] || layoutStyles?.[defaultLayout] || DEFAULT_LAYOUT_CONFIG
+    }
+    const layout =
+      layouts.find(({ value }) => value === layoutValue) ?? layouts.find(({ value }) => value === defaultLayout)
+    if (!layout) return DEFAULT_LAYOUT_CONFIG
+    return {
+      background: layout.editorBackground,
+      isDark: layout.editorDarkMode ?? false,
+      header: layout.header,
+      footer: layout.footer,
+      stickyHeaderHeight: layout.stickyHeaderHeight,
+    }
+  }, [layouts, layoutStyles, layoutValue, defaultLayout])
+}
+
+const FALLBACK_STYLES_ID = 'puck-canvas-fallback-styles'
+
+/**
+ * Colors the canvas without getting in the way of the site's own CSS.
+ *
+ * A page background is part of the page, so it always applies. A layout's
+ * `editorBackground` was chosen for the layout's own mode: there it applies too.
+ * In the other mode it is only a fallback, or a light background would stay
+ * under the site's dark-mode text. The text color that goes with it is a
+ * fallback in both. Without a background the page is left as the site has it.
+ *
+ * Fallbacks are in the first cascade layer, below any rule of the site, and on
+ * `<html>`, below what the site sets on either `<html>` or `<body>`.
+ */
+function applyCanvasColors(
+  doc: Document,
+  layout: InternalLayoutConfig,
+  isDark: boolean,
+  pageBackground: BackgroundValue | null | undefined,
+) {
+  const { documentElement: html, body } = doc
+
+  // Supports both patterns: CSS classes (.dark/.light) and data attributes ([data-theme='dark'])
+  html.classList.toggle('dark', isDark)
+  html.classList.toggle('light', !isDark)
+  html.setAttribute('data-theme', isDark ? 'dark' : 'light')
+
+  // A browser shows a page without a background on white. The frame is see-through
+  const frame = doc.defaultView?.frameElement as HTMLElement | null | undefined
+  if (frame) frame.style.backgroundColor = '#ffffff'
+
+  const pageStyles = backgroundValueToCSS(pageBackground)
+  const hasPageBackground = Object.keys(pageStyles).length > 0
+  const inLayoutMode = isDark === layout.isDark
+
+  for (const property of ['background', 'mask-image', '-webkit-mask-image']) body.style.removeProperty(property)
+  if (hasPageBackground) {
+    Object.assign(body.style, pageStyles)
+  } else if (layout.background && inLayoutMode) {
+    body.style.background = layout.background
+    body.style.backgroundAttachment = 'fixed'
+  }
+  body.style.minHeight = '100vh'
+
+  let fallback = doc.getElementById(FALLBACK_STYLES_ID)
+  if (!fallback) {
+    fallback = doc.createElement('style')
+    fallback.id = FALLBACK_STYLES_ID
+    // The first layer named is the weakest
+    doc.head.prepend(fallback)
+  }
+  const rules: string[] = []
+  let bodyRule = ''
+  if (layout.background) {
+    rules.push(`color: ${layout.isDark ? '#ffffff' : '#1f2937'};`)
+    if (!hasPageBackground && !inLayoutMode) {
+      rules.push('background: var(--puck-canvas-background); background-attachment: fixed;')
+      // Keeps the first block's margin inside <body>, or this shows above the site's own background
+      bodyRule = ' body { display: flow-root; }'
+    }
+  }
+  // Through a property, so that the value can't end the rule it is in
+  if (layout.background) html.style.setProperty('--puck-canvas-background', layout.background)
+  else html.style.removeProperty('--puck-canvas-background')
+  fallback.textContent = `@layer puck-canvas-fallback { html { ${rules.join(' ')} }${bodyRule} }`
 }
 
 /**
@@ -162,8 +254,8 @@ export const IframeWrapper = memo(function IframeWrapper({
   document: iframeDoc,
   layouts,
   layoutStyles,
-  layoutKey = 'pageLayout',
-  defaultLayout = 'default',
+  layoutKey,
+  defaultLayout,
   editorStylesheets,
   editorCss,
   previewDarkModeOverride,
@@ -173,45 +265,15 @@ export const IframeWrapper = memo(function IframeWrapper({
   // Check if we're in interactive mode (links should be clickable)
   const isInteractive = appState.ui.previewMode === 'interactive'
 
-  // Read layout value and page-level overrides from root props
+  // Read page-level overrides from root props
   const rootProps = appState.data.root?.props as Record<string, unknown> | undefined
-  const layoutValue = (rootProps?.[layoutKey] as string) || defaultLayout
+  const layoutConfig = useCanvasLayout({ layouts, layoutStyles, layoutKey, defaultLayout })
 
   // Page-level overrides
   const showHeaderOverride = rootProps?.showHeader as 'default' | 'show' | 'hide' | undefined
   const showFooterOverride = rootProps?.showFooter as 'default' | 'show' | 'hide' | undefined
   const pageBackground = rootProps?.pageBackground as BackgroundValue | null | undefined
 
-  // Convert layouts array to config map, or use deprecated layoutStyles
-  const layoutConfigMap = useMemo<Record<string, InternalLayoutConfig>>(() => {
-    // If layouts prop provided, convert to internal format
-    if (layouts) {
-      const map: Record<string, InternalLayoutConfig> = {}
-      for (const layout of layouts) {
-        map[layout.value] = {
-          background: layout.editorBackground ?? '#ffffff',
-          isDark: layout.editorDarkMode ?? false,
-          header: layout.header,
-          footer: layout.footer,
-          stickyHeaderHeight: layout.stickyHeaderHeight,
-        }
-      }
-      return map
-    }
-
-    // Fall back to deprecated layoutStyles if provided
-    if (layoutStyles) {
-      return layoutStyles
-    }
-
-    // Default fallback
-    return { default: DEFAULT_LAYOUT_CONFIG }
-  }, [layouts, layoutStyles])
-
-  // Get config for current layout
-  const layoutConfig = layoutConfigMap[layoutValue] || layoutConfigMap[defaultLayout] || DEFAULT_LAYOUT_CONFIG
-
-  // Calculate isDark for context provider (same logic as in useEffect)
   const isDark = previewDarkModeOverride ?? layoutConfig.isDark
 
   // Resolve relative stylesheet URLs to absolute URLs. Puck's iframe uses
@@ -254,38 +316,7 @@ export const IframeWrapper = memo(function IframeWrapper({
   useEffect(() => {
     if (!iframeDoc) return
 
-    const body = iframeDoc.body
-    const html = iframeDoc.documentElement
-
-    // Apply background - page-level override takes precedence
-    if (pageBackground) {
-      const bgStyles = backgroundValueToCSS(pageBackground)
-      // Clear previous background styles
-      body.style.background = ''
-      body.style.backgroundColor = ''
-      body.style.backgroundImage = ''
-      // Apply new styles
-      Object.assign(body.style, bgStyles)
-    } else {
-      body.style.background = layoutConfig.background
-    }
-    body.style.backgroundAttachment = 'fixed'
-    body.style.minHeight = '100vh'
-
-    // Apply theme class and data-theme attribute for dark/light mode
-    // Supports both patterns: CSS classes (.dark/.light) and data attributes ([data-theme='dark'])
-    // previewDarkModeOverride takes precedence over layoutConfig.isDark
-    if (isDark) {
-      html.classList.add('dark')
-      html.classList.remove('light')
-      html.setAttribute('data-theme', 'dark')
-      body.style.color = '#ffffff'
-    } else {
-      html.classList.remove('dark')
-      html.classList.add('light')
-      html.setAttribute('data-theme', 'light')
-      body.style.color = '#1f2937' // gray-800
-    }
+    applyCanvasColors(iframeDoc, layoutConfig, isDark, pageBackground)
 
     // Inject richtext-output styles into the iframe for proper heading/list rendering
     const RICHTEXT_STYLES_ID = 'puck-richtext-output-styles'
@@ -403,7 +434,7 @@ export const IframeWrapper = memo(function IframeWrapper({
       `
       iframeDoc.head.appendChild(style)
     }
-  }, [iframeDoc, layoutConfig, pageBackground, previewDarkModeOverride])
+  }, [iframeDoc, layoutConfig, pageBackground, isDark])
 
   // Get header/footer components from layout config
   const LayoutHeader = layoutConfig.header

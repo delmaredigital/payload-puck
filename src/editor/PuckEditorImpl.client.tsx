@@ -15,7 +15,7 @@ import './header.css'
 
 import { Maximize2 } from 'lucide-react'
 import { HeaderActions, type HeaderActionsProps } from './components/HeaderActions.js'
-import { IframeWrapper, type LayoutStyle } from './components/IframeWrapper.js'
+import { IframeWrapper, useCanvasLayout, type IframeWrapperProps, type LayoutStyle } from './components/IframeWrapper.js'
 import { EditorLocale } from './integration.js'
 import { PreviewModal } from './components/PreviewModal.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
@@ -150,11 +150,34 @@ const isConflict = (error: unknown) => (error as { status?: number } | null)?.st
 
 const EditorSaveStateContext = createContext<EditorSaveState | null>(null)
 
-/** `HeaderActions` with the save state read from `EditorSaveStateContext`. */
-function EditorHeaderActions(props: Omit<HeaderActionsProps, keyof EditorSaveState>) {
-  // Always rendered inside the provider PuckEditorImpl puts around <Puck>
+/** What the light/dark toggle was set to; undefined follows the page's layout. */
+interface PreviewMode {
+  chosen: boolean | undefined
+  choose: (isDark: boolean) => void
+}
+
+/** Kept out of the overrides for the same reason as the save state. */
+const PreviewModeContext = createContext<PreviewMode | null>(null)
+
+type LayoutProps = Pick<IframeWrapperProps, 'layouts' | 'layoutStyles' | 'layoutKey'>
+
+/** `HeaderActions` with the save state and the preview's mode read from their contexts. */
+function EditorHeaderActions({
+  layouts,
+  layoutStyles,
+  layoutKey,
+  ...props
+}: Omit<HeaderActionsProps, keyof EditorSaveState | 'previewDarkMode' | 'onPreviewDarkModeChange'> & LayoutProps) {
+  // Always rendered inside the providers PuckEditorImpl puts around <Puck>
   const saveState = useContext(EditorSaveStateContext)!
-  return <HeaderActions {...props} {...saveState} />
+  const { chosen, choose } = useContext(PreviewModeContext)!
+  const { isDark } = useCanvasLayout({ layouts, layoutStyles, layoutKey })
+  return <HeaderActions {...props} {...saveState} previewDarkMode={chosen ?? isDark} onPreviewDarkModeChange={choose} />
+}
+
+/** `IframeWrapper` in the mode the toggle was set to. */
+function EditorIframe(props: Omit<IframeWrapperProps, 'previewDarkModeOverride'>) {
+  return <IframeWrapper {...props} previewDarkModeOverride={useContext(PreviewModeContext)!.chosen} />
 }
 
 export interface PuckEditorImplProps {
@@ -374,9 +397,9 @@ export interface PuckEditorImplProps {
   showPreviewDarkModeToggle?: boolean
 
   /**
-   * Initial state for the preview dark mode toggle.
+   * Whether the preview starts dark (true) or light (false).
+   * Not set: it follows `editorDarkMode` of the page's layout until someone uses the toggle.
    * Only used when showPreviewDarkModeToggle is true.
-   * @default false (light mode)
    */
   initialPreviewDarkMode?: boolean
 }
@@ -432,7 +455,7 @@ export function PuckEditorImpl({
   autoDetectDarkMode = true,
   canPublish = true,
   showPreviewDarkModeToggle = true,
-  initialPreviewDarkMode = false,
+  initialPreviewDarkMode,
 }: PuckEditorImplProps) {
   const router = useRouter()
   const [isSaving, setIsSaving] = useState(false)
@@ -494,17 +517,15 @@ export function PuckEditorImpl({
   // Preview modal state
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
 
-  // Preview dark mode state (for toggling dark/light in preview iframe)
-  // If not explicitly set, derive from the active layout's editorDarkMode setting
-  const initialDarkMode = useMemo(() => {
-    if (initialPreviewDarkMode) return true
-    if (!layouts || layouts.length === 0) return false
-    // Check the initial data's pageLayout to find the active layout
-    const pageLayout = (initialData as PuckDataWithMeta)?.root?.props?.[layoutKey] as string | undefined
-    const activeLayout = layouts.find(l => l.value === pageLayout) ?? layouts[0]
-    return activeLayout?.editorDarkMode ?? false
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- only compute once on mount
-  const [previewDarkMode, setPreviewDarkMode] = useState(initialDarkMode)
+  // Light or dark canvas. Until someone chooses, it follows the page's layout
+  const [chosenPreviewDarkMode, setChosenPreviewDarkMode] = useState(initialPreviewDarkMode)
+  const previewMode = useMemo<PreviewMode>(
+    () => ({
+      chosen: showPreviewDarkModeToggle ? chosenPreviewDarkMode : undefined,
+      choose: setChosenPreviewDarkMode,
+    }),
+    [showPreviewDarkModeToggle, chosenPreviewDarkMode],
+  )
 
   // Inject slug into initial data if not present. Stored rich text is
   // untrusted and Puck writes it into the canvas and sidebar as HTML while its
@@ -857,25 +878,25 @@ export function PuckEditorImpl({
           showVersionHistory={false}
           showPublish={canPublish}
           showPreviewDarkModeToggle={showPreviewDarkModeToggle}
-          previewDarkMode={previewDarkMode}
-          onPreviewDarkModeChange={setPreviewDarkMode}
+          layouts={layouts}
+          layoutStyles={layoutStyles}
+          layoutKey={layoutKey}
         >
           {children}
         </EditorHeaderActions>
       ),
       // Always wrap iframe for richtext styles injection and theme-aware background
       iframe: ({ children, document }: { children: ReactNode; document?: Document }) => (
-        <IframeWrapper
+        <EditorIframe
           document={document}
           layouts={layouts}
           layoutStyles={layoutStyles}
           layoutKey={layoutKey}
           editorStylesheets={mergedEditorStylesheets}
           editorCss={mergedEditorCss}
-          previewDarkModeOverride={showPreviewDarkModeToggle ? previewDarkMode : undefined}
         >
           {children}
-        </IframeWrapper>
+        </EditorIframe>
       ),
       // Merge custom overrides; withEditorBlockActions then adds show/hide and
       // copy/paste to the resulting actionBar, componentOverlay, iframe and
@@ -902,8 +923,6 @@ export function PuckEditorImpl({
       mergedEditorCss,
       canPublish,
       showPreviewDarkModeToggle,
-      previewDarkMode,
-      setPreviewDarkMode,
     ]
   )
 
@@ -1066,6 +1085,7 @@ export function PuckEditorImpl({
           it must be the full viewport -- not a guess at what admin chrome leaves. */}
       <div ref={editorRootRef} {...{ [PUCK_EDITOR_ROOT_ATTRIBUTE]: '' }} style={{ height: '100dvh' }}>
         <EditorSaveStateContext.Provider value={saveState}>
+        <PreviewModeContext.Provider value={previewMode}>
           <Puck
             config={config}
             data={dataWithSlug}
@@ -1079,6 +1099,7 @@ export function PuckEditorImpl({
             dnd={dndConfig}
             _experimentalFullScreenCanvas={experimentalFullScreenCanvas}
           />
+        </PreviewModeContext.Provider>
         </EditorSaveStateContext.Provider>
       </div>
       <PreviewModal
