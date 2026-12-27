@@ -3,6 +3,7 @@
 /** Preview shows the page in a document of its own, light or dark like the canvas (#91). */
 
 import { act, createElement } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Config, Data } from '@puckeditor/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -124,4 +125,16 @@ it('puts the focus on Close when the frame that had it goes away', async () => {
   await show({ config: { ...config, [previewLoaders]: [{ load: () => new Promise(() => {}) }] } as never })
   expect(document.querySelector('iframe')).toBeNull()
   expect(document.activeElement?.textContent).toBe('Close preview')
+})
+
+it('closes with Escape when that key press also renders the editor again', async () => {
+  // Puck's own key listener comes first and does this, with a new onClose each time
+  const latest = vi.fn()
+  const renderAgain = () => flushSync(() => root.render(
+    createElement(PreviewModal, { isOpen: true, onClose: () => latest(), config, data: page() })))
+  document.addEventListener('keydown', renderAgain)
+  await show()
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  document.removeEventListener('keydown', renderAgain)
+  expect(latest).toHaveBeenCalledOnce()
 })

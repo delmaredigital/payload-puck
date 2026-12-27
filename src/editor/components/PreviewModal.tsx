@@ -237,6 +237,12 @@ const CLOSABLE_POPOVER = ':popover-open:is([popover=""], [popover="auto" i], [po
 
 /** Closes Preview with Escape, unless the page uses the key: for a dialog of its own, say. */
 function useEscape(doc: Document | null, onClose: () => void) {
+  // The same listener for as long as Preview is open: Puck renders the editor on
+  // this key too, and one replaced during the event would not hear of it
+  const onCloseRef = useRef(onClose)
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose
+  })
   useEffect(() => {
     if (!doc) return
     // The browser closes these after the event, without preventing it
@@ -250,11 +256,11 @@ function useEscape(doc: Document | null, onClose: () => void) {
     }
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || isOpen('dialog:modal') || isOpen(CLOSABLE_POPOVER)) return
-      onClose()
+      onCloseRef.current()
     }
     doc.addEventListener('keydown', handleEscape)
     return () => doc.removeEventListener('keydown', handleEscape)
-  }, [doc, onClose])
+  }, [doc])
 }
 
 /**
