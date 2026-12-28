@@ -48,12 +48,14 @@ export function LanguageMenu({ languages, language, onChange, disabled, buttonSt
       trigger={
         <button
           type="button"
+          data-payload-puck-language=""
           aria-label={`Language: ${current?.label ?? language ?? 'none'}`}
           title={current?.label}
           disabled={disabled}
           style={buttonStyle}
         >
-          {(language ?? '').toUpperCase()}
+          {/* Codes can be long, such as zh-Hant-HK */}
+          <span style={{ maxWidth: '64px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{(language ?? '').toUpperCase()}</span>
           <ChevronDown style={{ width: '14px', height: '14px', marginLeft: '4px', flexShrink: 0 }} />
         </button>
       }

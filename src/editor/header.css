@@ -27,3 +27,17 @@
     display: none;
   }
 }
+
+/* The language menu needs room too, so the header gets shorter sooner */
+@media (min-width: 638px) and (max-width: 1060px) {
+  [data-payload-puck-editor]:has([data-payload-puck-language]) .payload-puck-wide-only {
+    display: none;
+  }
+}
+
+/* The menu has the status as well, and Save can be used while something is unsaved */
+@media (min-width: 638px) and (max-width: 890px) {
+  [data-payload-puck-editor]:has([data-payload-puck-language]) [data-payload-puck-status] {
+    display: none;
+  }
+}
