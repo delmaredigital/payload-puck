@@ -202,6 +202,14 @@ describe('the notice about content in another language', () => {
     expect(button('Save')!.disabled).toBe(true)
   })
 
+  it('stays after an unpublish, which stores nothing', async () => {
+    await mount(borrowed)
+    await openMore()
+    await click('Unpublish')
+    await vi.waitFor(() => expect(addresses()).toEqual(['/api/puck/pages/1?locale=fr']))
+    expect(notice()).not.toBeNull()
+  })
+
   it('and can be saved without drafts, where a page has no status', async () => {
     await mount({ ...borrowed, initialStatus: undefined, initialPublished: false })
     expect(status()).toBe('No content yet')

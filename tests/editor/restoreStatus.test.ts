@@ -225,3 +225,26 @@ it('shows an empty page, and not the one from before, when the version has nothi
   await vi.waitFor(() => expect(saved).toHaveLength(1))
   expect(JSON.parse(saved[0]!).puckData).toMatchObject({ content: [], root: { props: { title: 'Before' } } })
 })
+
+it('keeps the title of the document over the one stored with the blocks', async () => {
+  const saved: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') { saved.push(String(init.body)); return Response.json({ doc: { _status: 'draft' } }) }
+    return Response.json(init?.method === 'POST'
+      ? { doc: { title: 'Titre', slug: 'home', puckData: page('Willkommen'), _status: 'draft' }, languages: { states: { en: 'empty', de: 'published' }, contentFrom: 'de', isPublic: true } }
+      : { docs: [version('2', 'Now', 'draft'), version('1', 'Before', 'draft')] })
+  }))
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: page('Now'), config, initialStatus: 'draft', initialPublished: true,
+      languages: [{ code: 'en', label: 'English', state: 'draft' }, { code: 'de', label: 'Deutsch', state: 'published' }],
+    }))
+  })
+  await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
+  await act(async () => { button('Restore')!.click() })
+  await vi.waitFor(() => expect(status()).toBe('No content yet'))
+  expect(document.querySelector('[data-payload-puck-borrowed-content]')!.textContent).toContain('the content in Deutsch')
+  await act(async () => { button('Save')!.click() })
+  await vi.waitFor(() => expect(saved).toHaveLength(1))
+  expect(JSON.parse(saved[0]!)).toMatchObject({ title: 'Titre', puckData: { root: { props: { title: 'Titre' } } } })
+})

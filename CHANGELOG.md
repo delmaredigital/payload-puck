@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The status in the header is about the language you're editing.** It said "Unpublished changes" or "Published" for a language that was never published.
 - **Restoring a version that has nothing in the language you're editing** left the old blocks on the screen, and the next save wrote them back.
+- **Restoring a version** shows the page's own title and settings, as opening it does. The editor showed those stored with the blocks, which can be older or in another language, and the next save wrote them back.
 - The editor ignores a language in its address that the site doesn't have.
 
 ## [0.17.0] - 2026-12-27

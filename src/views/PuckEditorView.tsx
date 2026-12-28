@@ -19,7 +19,7 @@ import { documentId } from '../utils/documentId.js'
 import { configuredLocale } from '../utils/locale.js'
 import { isLive, mayPublish } from '../api/utils/liveDocument.js'
 import { languageReport, pageLanguages } from '../api/utils/languages.js'
-import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
+import { editorData } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { ThemeConfig } from '../theme/types.js'
 import { EditorDocumentTitle } from './EditorDocumentTitle.js'
@@ -189,36 +189,9 @@ export async function PuckEditorView({
   // Build back URL to collection
   const backUrl = `${adminRoute}/collections/${collection}/${pageId}`
 
-  // Build initial data, syncing Payload fields to root.props
-  let initialData = page?.puckData || { content: [], root: { props: {} } }
-
-  if (page) {
-    // Map Payload document fields to root.props format
-    // This ensures fields like title, slug, isHomepage, pageLayout are synced.
-    // Pass the configured custom mappings so the load direction mirrors the
-    // save endpoints (otherwise custom-mapped fields would appear to revert).
-    const syncedRootProps = mapPayloadFieldsToRootProps(
-      page as Record<string, unknown>,
-      rootPropsMapping
-    )
-
-    // Handle folder ID specially (could be object or string)
-    if (pageTreeConfig && page.folder !== undefined) {
-      const folderId = typeof page.folder === 'object' ? page.folder?.id : page.folder
-      syncedRootProps.folder = folderId || null
-    }
-
-    initialData = {
-      ...initialData,
-      root: {
-        ...initialData.root,
-        props: {
-          ...initialData.root?.props,
-          ...syncedRootProps,
-        },
-      },
-    }
-  }
+  // The document's fields (title, slug, isHomepage, pageLayout and the configured custom
+  // ones) over the stored root.props, mirroring what the save endpoints write
+  const initialData = editorData(page ?? {}, rootPropsMapping)
 
   if (error) {
     return (

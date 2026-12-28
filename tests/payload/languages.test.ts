@@ -4,7 +4,7 @@
  * says the same on both unless a test says otherwise.
  */
 
-import { buildConfig, getPayload, handleEndpoints, type CollectionConfig, type Field, type Payload, type SanitizedConfig } from 'payload'
+import { buildConfig, getPayload, handleEndpoints, type CollectionConfig, type Payload, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createPuckPlugin, puckDataField } from '../../src/plugin/index.js'
 import { localRequest } from '../../src/utils/localRequest.js'
@@ -51,7 +51,7 @@ beforeAll(async () => {
         fields: [
           { name: 'title', type: 'text', required: true, localized: true },
           { name: 'slug', type: 'text', required: true, unique: true, index: true },
-          { ...puckDataField, localized: true } as Field,
+          { ...puckDataField, localized: true },
         ],
       },
       collection('notes', { versions: false }),
@@ -192,10 +192,10 @@ describe('the answer to', () => {
     expect((await send(id, { _status: 'draft', unpublish: true })).body.languages).toEqual({ states: { de: 'draft', fr: 'empty', en: 'draft', gb: 'empty' }, isPublic: false })
   })
 
-  /** Restores the oldest version, which has German only. */
-  const restore = async (id: string | number, locale: string) => {
+  /** Restores a version, or the oldest one, which has German only. */
+  const restore = async (id: string | number, locale: string, versionId?: unknown) => {
     const { docs } = await payload.findVersions({ ...all, collection: 'articles' as never, where: { parent: { equals: id } }, sort: 'updatedAt' } as never)
-    const response = await handleEndpoints({ config, request: new Request(`http://localhost/api/puck/articles/${id}/restore`, { method: 'POST', headers, body: JSON.stringify({ versionId: (docs[0] as { id: unknown }).id, locale }) }) })
+    const response = await handleEndpoints({ config, request: new Request(`http://localhost/api/puck/articles/${id}/restore`, { method: 'POST', headers, body: JSON.stringify({ versionId: versionId ?? (docs[0] as { id: unknown }).id, locale }) }) })
     return response.json()
   }
 
@@ -203,6 +203,25 @@ describe('the answer to', () => {
     const id = await page()
     await write(id, 'de', 'Hallo', 'published')
     expect((await restore(id, 'de')).languages).toEqual({ states: { de: 'published', fr: 'empty', en: 'empty', gb: 'empty' }, isPublic: true })
+  })
+
+  it('an unpublish still says whose content is on the screen', async () => {
+    const id = await page()
+    await write(id, 'en', 'Welcome', 'published')
+    const { body } = await send(id, { _status: 'draft', unpublish: true }, '?locale=fr')
+    expect(body.languages).toEqual({ states: { de: 'draft', fr: 'empty', en: 'draft', gb: 'empty' }, contentFrom: 'de', isPublic: false })
+  })
+
+  it('a restore keeps the title of this language over the blocks of another', async () => {
+    const id = await page()
+    await payload.update({ ...all, collection: 'articles' as never, id, locale: 'de' as never, data: { puckData: { ...blocks('Willkommen'), root: { props: { title: 'Willkommen' } } }, _status: 'published' } as never })
+    await payload.update({ ...all, collection: 'articles' as never, id, locale: 'fr' as never, draft: true, data: { title: 'Titre', _status: 'draft' } as never })
+    const { docs: [titleOnly] } = await payload.findVersions({ ...all, collection: 'articles' as never, where: { parent: { equals: id } }, sort: '-updatedAt', limit: 1 } as never)
+    await write(id, 'fr', 'Bonjour', 'draft')
+    const { data, languages } = await restore(id, 'fr', (titleOnly as { id: unknown }).id)
+    expect(languages.contentFrom).toBe('de')
+    expect(data).toMatchObject({ content: [{ props: { text: 'Willkommen' } }], root: { props: { title: 'Titre' } } })
+    expect(data).toEqual((await open(id, 'fr')).initialData)
   })
 
   it('a restore that leaves this language empty says whose content came back', async () => {

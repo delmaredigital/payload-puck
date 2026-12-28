@@ -4,7 +4,7 @@ import { useState, useCallback, useContext, useEffect, memo, type CSSProperties 
 import { createUsePuck, type Data } from '@puckeditor/core'
 import { onPuckSave } from '../saveEvents.js'
 import { EditorLocale } from '../integration.js'
-import { mapPayloadFieldsToRootProps } from '../../api/utils/mapRootProps.js'
+import { editorData } from '../../api/utils/mapRootProps.js'
 import { sanitizeRichTextData } from '../../sanitize/data.js'
 import { Loader2, Check, RotateCcw, AlertCircle } from 'lucide-react'
 import type { LanguageReport } from '../../types/languages.js'
@@ -291,9 +291,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
         const restoredDoc = result.doc
 
         // Update Puck editor state with restored data
-        // The version can have nothing in this language: then the page is empty, as when it is opened
-        const restoredData: Data | undefined = restoredDoc && (restoredDoc.puckData
-          || { content: [], root: { props: mapPayloadFieldsToRootProps(restoredDoc) } })
+        // The same as when the page is opened now. Route factories answer with the document only
+        const restoredData: Data | undefined = result.data ?? (restoredDoc && editorData(restoredDoc))
         if (restoredData) {
           dispatch({
             type: 'setData',

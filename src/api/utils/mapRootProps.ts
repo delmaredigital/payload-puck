@@ -1,3 +1,4 @@
+import type { Data } from '@puckeditor/core'
 import type { RootPropsMapping } from '../types.js'
 
 /**
@@ -250,4 +251,19 @@ export function mapPayloadFieldsToRootProps(
   }
 
   return result
+}
+
+/**
+ * What the editor shows for a page: its stored blocks, with the document's own fields over
+ * the copies in `root.props`. Those can be older, or in another language when Payload filled
+ * in the blocks of a fallback. Opening a page and restoring a version both use this.
+ */
+export function editorData(page: Record<string, unknown>, customMappings?: RootPropsMapping[]): Data {
+  const stored = (page.puckData || { content: [], root: { props: {} } }) as Data
+  const fields = mapPayloadFieldsToRootProps(page, customMappings)
+  // Populated, the page-tree's folder is a document. The editor works with its id.
+  const folder = page.folder as { id?: unknown } | null | undefined
+  if (folder === null) fields.folder = null
+  else if (typeof folder === 'object' && !Array.isArray(folder)) fields.folder = folder.id ?? null
+  return { ...stored, root: { ...stored.root, props: { ...stored.root?.props, ...fields } } }
 }

@@ -31,7 +31,7 @@
  * ```
  */
 
-import type { Condition, CollectionConfig, Field } from 'payload'
+import type { Condition, CollectionConfig, Field, JSONField } from 'payload'
 import type { GetPuckFieldsOptions, GetPuckCollectionConfigOptions, ConversionTypeOption } from './types.js'
 import { createIsHomepageUniqueHook } from '../hooks/isHomepageUnique.js'
 import type { LayoutDefinition } from '../../layouts/types.js'
@@ -46,7 +46,7 @@ import { layoutsToPayloadOptions } from '../../layouts/utils.js'
  * Puck data field - stores the visual editor JSON data.
  * This field is always hidden in the admin UI as it's managed via the visual editor.
  */
-export const puckDataField: Field = {
+export const puckDataField: JSONField = {
   name: 'puckData',
   type: 'json',
   admin: {

@@ -14,6 +14,7 @@ import { collectionHasDrafts, requireLanguagesOfOtherHomepages, unsetOtherHomepa
 import { documentId } from '../utils/documentId.js'
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
 import { languageReport } from '../api/utils/languages.js'
+import { editorData } from '../api/utils/mapRootProps.js'
 import { payloadErrorStatus, writeConflictResponse } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
 import { isLive, languageOf, mayBePublished, mayPublish, readAllLanguages, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
@@ -432,7 +433,7 @@ export function createVersionsHandler(options: PuckEndpointOptions): PayloadHand
  * and the user may publish; otherwise it comes back as a draft (see `restorePage`).
  */
 export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandler {
-  const { collections } = options
+  const { collections, rootPropsMapping } = options
 
   return async (req) => {
     try {
@@ -470,7 +471,7 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
         return Response.json({ error: 'This page has no such version' }, { status: 404 })
       }
 
-      return Response.json({ doc, languages: await languageReport(req, collection, id, locale) })
+      return Response.json({ doc, data: editorData(doc as Record<string, unknown>, rootPropsMapping), languages: await languageReport(req, collection, id, locale) })
     } catch (error) {
       console.error('[payload-puck] Restore error:', error)
       const conflict = writeConflictResponse(error)

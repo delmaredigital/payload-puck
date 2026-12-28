@@ -555,7 +555,8 @@ export function PuckEditorImpl({
       setWasPublished(report.isPublic)
       return
     }
-    setContentFrom(undefined)
+    // An unpublish stores no content, so what is on the screen is still the other language's
+    if (operation !== 'unpublish') setContentFrom(undefined)
     if (operation === 'unpublish') setWasPublished(false)
     else if (status === 'published') setWasPublished(true)
     setLanguages((before) => before?.map((language) => {
@@ -779,7 +780,8 @@ export function PuckEditorImpl({
     async () => {
       setIsSaving(true)
       try {
-        const response = await fetch(`${apiEndpoint}/${pageId}`, {
+        // The page goes offline in every language. This one is for what the answer says about it
+        const response = await fetch(`${apiEndpoint}/${pageId}${currentLocale ? `?locale=${currentLocale}` : ''}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -813,7 +815,7 @@ export function PuckEditorImpl({
         setIsSaving(false)
       }
     },
-    [apiEndpoint, pageId, reportSave, applyWrite]
+    [apiEndpoint, pageId, reportSave, applyWrite, currentLocale]
   )
 
   const handleUnpublish = useCallback(() => {

@@ -43,8 +43,8 @@
 }
 
 @media (min-width: 638px) and (max-width: 760px) {
-  [data-payload-puck-editor]:has([data-payload-puck-language]) [class*='_PuckHeader-tools_'] {
-    gap: 8px;
+  [data-payload-puck-editor]:has([data-payload-puck-language]) :is([class*='_PuckHeader-tools_'], [class*='_MenuBar-inner_']) {
+    column-gap: 8px;
   }
 
   [data-payload-puck-editor] [data-payload-puck-language-code] {
