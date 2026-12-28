@@ -1,3 +1,4 @@
+import type { FlattenedField } from 'payload'
 import type { Data } from '@puckeditor/core'
 import type { RootPropsMapping } from '../types.js'
 
@@ -257,13 +258,19 @@ export function mapPayloadFieldsToRootProps(
  * What the editor shows for a page: its stored blocks, with the document's own fields over
  * the copies in `root.props`. Those can be older, or in another language when Payload filled
  * in the blocks of a fallback. Opening a page and restoring a version both use this.
+ *
+ * Populated, the page-tree's folder is a document, and the editor works with its id. A site
+ * can have a field of its own by that name, so pass the collection's `fields` to tell. Without
+ * them an object is left out, and the copy stored with the blocks stays.
  */
-export function editorData(page: Record<string, unknown>, customMappings?: RootPropsMapping[]): Data {
+export function editorData(page: Record<string, unknown>, customMappings?: RootPropsMapping[], collectionFields?: FlattenedField[]): Data {
   const stored = (page.puckData || { content: [], root: { props: {} } }) as Data
   const fields = mapPayloadFieldsToRootProps(page, customMappings)
-  // Populated, the page-tree's folder is a document. The editor works with its id.
-  const folder = page.folder as { id?: unknown } | null | undefined
-  if (folder === null) fields.folder = null
-  else if (typeof folder === 'object' && !Array.isArray(folder)) fields.folder = folder.id ?? null
+  const folder = page.folder
+  if (typeof folder === 'object' && folder !== null) {
+    const field = collectionFields?.find(({ name }) => name === 'folder')
+    if (!collectionFields) delete fields.folder
+    else if (field?.type === 'relationship' && !field.hasMany && !Array.isArray(field.relationTo)) fields.folder = (folder as { id?: unknown }).id ?? null
+  }
   return { ...stored, root: { ...stored.root, props: { ...stored.root?.props, ...fields } } }
 }

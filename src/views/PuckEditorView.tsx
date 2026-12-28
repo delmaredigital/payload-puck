@@ -191,7 +191,7 @@ export async function PuckEditorView({
 
   // The document's fields (title, slug, isHomepage, pageLayout and the configured custom
   // ones) over the stored root.props, mirroring what the save endpoints write
-  const initialData = editorData(page ?? {}, rootPropsMapping)
+  const initialData = editorData(page ?? {}, rootPropsMapping, payload.collections[collection]?.config.flattenedFields ?? [])
 
   if (error) {
     return (

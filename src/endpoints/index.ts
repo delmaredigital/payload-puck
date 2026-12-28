@@ -471,7 +471,7 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
         return Response.json({ error: 'This page has no such version' }, { status: 404 })
       }
 
-      return Response.json({ doc, data: editorData(doc as Record<string, unknown>, rootPropsMapping), languages: await languageReport(req, collection, id, locale) })
+      return Response.json({ doc, data: editorData(doc as Record<string, unknown>, rootPropsMapping, req.payload.collections[collection]?.config.flattenedFields ?? []), languages: await languageReport(req, collection, id, locale) })
     } catch (error) {
       console.error('[payload-puck] Restore error:', error)
       const conflict = writeConflictResponse(error)
