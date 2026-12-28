@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.0] - 2026-12-28
+
+### Added
+
+- **A language menu in the editor's header**, for sites with several languages and localized fields in the collection. It shows the language you're editing and opens the page in another one. For each language it says whether the page is published, has unpublished changes, is a draft, or has no content yet. The browser asks first if you have unsaved changes. [Pages in several languages](https://plugins.delmaredigital.com/docs/puck/guides/languages) also shows how to give pages their own content per language. ([#92](https://github.com/delmaredigital/payload-puck/issues/92))
+- **`previewUrl` gets the language**: `previewUrl: (page, { locale }) => `/${locale}`` lets **View page** open an address such as `/fr/about`.
+- `PuckEditor` takes `locale`, `languages` and `contentFrom`, and `HeaderActions` takes `languages`, `language`, `isUnstored` and `onLanguageChange`. The admin view sets them. If you mount the editor yourself, outside the Payload admin, pass `locale` to save in that language.
+- The answers of the plugin's own endpoints to a save, publish, unpublish and restore have `languages`, which says how the page stands in each. The route factories don't send it.
+
+### Changed
+
+- **A language without content says so.** The editor opens it with the content of its fallback language, as before, but now tells you whose content you see. **Save** stores it for the new language, also without a change.
+- **Unpublish** names the languages it takes offline.
+- In a narrow window with the language menu, the header leaves out the status, which is in the menu too.
+
+### Fixed
+
+- **The status in the header is about the language you're editing.** It said "Unpublished changes" or "Published" for a language that was never published.
+- **Restoring a version that has nothing in the language you're editing** left the old blocks on the screen, and the next save wrote them back.
+- The editor ignores a language in its address that the site doesn't have.
+
 ## [0.17.0] - 2026-12-27
 
 ### Added
