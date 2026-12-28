@@ -4,9 +4,9 @@
  * says the same on both unless a test says otherwise.
  */
 
-import { buildConfig, getPayload, handleEndpoints, type CollectionConfig, type Payload, type SanitizedConfig } from 'payload'
+import { buildConfig, getPayload, handleEndpoints, type CollectionConfig, type Field, type Payload, type SanitizedConfig } from 'payload'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createPuckPlugin } from '../../src/plugin/index.js'
+import { createPuckPlugin, puckDataField } from '../../src/plugin/index.js'
 import { localRequest } from '../../src/utils/localRequest.js'
 import { testDatabase } from '../database.js'
 
@@ -43,13 +43,23 @@ beforeAll(async () => {
     },
     collections: [
       { slug: 'users', auth: true, fields: [] },
+      { slug: 'media', fields: [] },
       collection('articles'),
+      // As in the guide: the plugin adds the rest to it
+      {
+        slug: 'pages',
+        fields: [
+          { name: 'title', type: 'text', required: true, localized: true },
+          { name: 'slug', type: 'text', required: true, unique: true, index: true },
+          { ...puckDataField, localized: true } as Field,
+        ],
+      },
       collection('notes', { versions: false }),
       collection('plain', {}, false),
       // The blocks are the same in every language, and only the title differs
       collection('shared', { fields: [{ name: 'title', type: 'text', localized: true }, { name: 'slug', type: 'text' }, { name: 'puckData', type: 'json' }] }),
     ],
-    plugins: [createPuckPlugin({ pagesCollection: 'articles', autoGenerateCollection: false, previewUrl: (_page, { locale }) => `/${locale}` })],
+    plugins: [createPuckPlugin(), createPuckPlugin({ pagesCollection: 'articles', autoGenerateCollection: false, previewUrl: (_page, { locale }) => `/${locale}` })],
   })
   payload = await getPayload({ config })
   const account = { email: 'admin@example.com', password: 'a-long-password' }
@@ -111,6 +121,13 @@ describe('opening a page', () => {
     const id = await page()
     expect((await open(id, 'de')).languages.map(({ label }: any) => label)).toEqual(['Deutsch', 'French', 'English', 'British'])
     expect((await open(id, 'de', 'articles', { only: ['de', 'fr'] })).languages.map(({ code }: any) => code)).toEqual(['de', 'fr'])
+  })
+
+  it('works with a pages collection set up as in the guide', async () => {
+    const id = await page('pages')
+    await write(id, 'en', 'Welcome', 'draft', 'pages')
+    expect(await states(id, 'pages')).toEqual({ de: 'published', fr: 'empty', en: 'draft', gb: 'empty' })
+    expect(await open(id, 'en', 'pages')).toMatchObject({ shows: 'Welcome' })
   })
 
   it('has nothing to say where a page is the same in every language', async () => {
