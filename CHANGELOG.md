@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **A language menu in the editor's header**, for sites with several languages and localized fields in the collection. It shows the language you're editing and opens the page in another one. For each language it says whether the page is published, has unpublished changes, is a draft, or has no content yet. The browser asks first if you have unsaved changes. [Pages in several languages](https://plugins.delmaredigital.com/docs/puck/guides/languages) also shows how to give pages their own content per language. ([#92](https://github.com/delmaredigital/payload-puck/issues/92))
-- **`previewUrl` gets the language**: `previewUrl: (page, { locale }) => `/${locale}`` lets **View page** open an address such as `/fr/about`.
+- **`previewUrl` gets the language**: ``previewUrl: (page, { locale }) => `/${locale}` `` lets **View page** open an address such as `/fr/about`.
 - `PuckEditor` takes `locale`, `languages` and `contentFrom`, and `HeaderActions` takes `languages`, `language`, `isUnstored` and `onLanguageChange`. The admin view sets them. If you mount the editor yourself, outside the Payload admin, pass `locale` to save in that language.
 - The answers of the plugin's own endpoints to a save, publish, unpublish and restore have `languages`, which says how the page stands in each. The route factories don't send it.
 
