@@ -9,9 +9,9 @@ import { APIError } from 'payload'
 import type { NextRequest } from 'next/server'
 
 /** The site's locale with this code, or undefined. Also undefined without localization. */
-function configuredLocale(payload: Payload, locale: string | undefined): string | undefined {
+export function configuredLocale(payload: Payload, locale: unknown): string | undefined {
   const { localization } = payload.config
-  return localization && localization.locales.some(({ code }) => code === locale) ? locale : undefined
+  return localization && localization.locales.some(({ code }) => code === locale) ? (locale as string) : undefined
 }
 
 function requestedLocale(req: Parameters<PayloadHandler>[0], bodyLocale: unknown): string | undefined {

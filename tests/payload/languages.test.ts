@@ -68,8 +68,8 @@ async function page(slug = 'articles', status: 'draft' | 'published' = 'publishe
 }
 
 /** What the editor is opened with. */
-async function open(id: string | number, locale: string, slug = 'articles', context: Record<string, unknown> = {}) {
-  const req = await localRequest(payload, { user, locale, context })
+async function open(id: string | number, locale: string, slug = 'articles', context: Record<string, unknown> = {}, own = locale) {
+  const req = await localRequest(payload, { user, locale: own, context })
   Object.assign(req, { i18n: { language: 'en' } })
   const view = await PuckEditorView({ initPageResult: { req } as never, params: Promise.resolve({ segments: ['puck-editor', slug, String(id)] }), searchParams: Promise.resolve({ locale }) } as never)
   const { props } = view.props.children[1]
@@ -131,6 +131,12 @@ describe('opening a page', () => {
 
   it('gives `previewUrl` the language', async () => {
     expect((await open(await page(), 'fr')).previewUrlPrefix).toBe('/fr')
+  })
+
+  it('takes no language from the address that the site does not have', async () => {
+    for (const made of ['/example.com', 'xx', 'all']) {
+      expect(await open(await page(), made, 'articles', {}, 'en')).toMatchObject({ previewUrlPrefix: '/en', contentFrom: 'de' })
+    }
   })
 })
 

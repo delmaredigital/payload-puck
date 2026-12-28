@@ -16,6 +16,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { AdminViewProps } from 'payload'
 import { PuckEditor } from '../editor/PuckEditor.js'
 import { documentId } from '../utils/documentId.js'
+import { configuredLocale } from '../utils/locale.js'
 import { isLive, mayPublish } from '../api/utils/liveDocument.js'
 import { languageShownInstead, languageStates, pageLanguages } from '../api/utils/languages.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
@@ -83,9 +84,10 @@ export async function PuckEditorView({
   let error: string | null = null
   const needsRelationships = typeof previewUrlConfig === 'function'
 
-  // Read locale from searchParams (e.g. ?locale=bg)
+  // Read locale from searchParams (e.g. ?locale=bg). Only one the site has: the address is
+  // anybody's to write, and `previewUrl` puts this into a link
   const resolvedSearch = await searchParams
-  const locale = (resolvedSearch?.locale as string | undefined) || req.locale
+  const locale = configuredLocale(payload, resolvedSearch?.locale) ?? configuredLocale(payload, req.locale)
 
   // Read as the signed-in admin user. Payload 3's Local API defaults to
   // `overrideAccess: true`, which would hand any admin user the draft of a page
@@ -118,7 +120,7 @@ export async function PuckEditorView({
   let previewUrlPrefix: string | undefined
   if (previewUrlConfig && page) {
     if (typeof previewUrlConfig === 'function') {
-      const result = previewUrlConfig(page, { locale: locale || undefined })
+      const result = previewUrlConfig(page, { locale })
       if (typeof result === 'string') {
         // Function returned a string prefix directly (e.g., '/acme')
         previewUrlPrefix = result
@@ -239,7 +241,7 @@ export async function PuckEditorView({
   // Of the language being edited: Payload fills in another one where it has nothing
   const states = await languageStates(req, collection, id)
   const languages = await pageLanguages(req, states)
-  const contentFrom = states && page?.puckData ? languageShownInstead(req, states, locale ?? undefined) : undefined
+  const contentFrom = states && page?.puckData ? languageShownInstead(req, states, locale) : undefined
   const initialStatus = states && locale && states[locale] === 'empty' && page?._status ? 'draft' : page?._status
 
   const pageTitle = page?.title || 'Untitled'
