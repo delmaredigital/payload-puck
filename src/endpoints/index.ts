@@ -13,7 +13,7 @@ import { APIError } from 'payload'
 import { collectionHasDrafts, requireLanguagesOfOtherHomepages, unsetOtherHomepages, HomepageConflictError } from '../plugin/hooks/isHomepageUnique.js'
 import { documentId } from '../utils/documentId.js'
 import { resolveLocale, resolveWriteLocale } from '../utils/locale.js'
-import { languageStates } from '../api/utils/languages.js'
+import { languageReport } from '../api/utils/languages.js'
 import { payloadErrorStatus, writeConflictResponse } from '../utils/payloadErrors.js'
 import { mapRootPropsToPayloadFields, deepMerge } from '../api/utils/mapRootProps.js'
 import { isLive, languageOf, mayBePublished, mayPublish, readAllLanguages, transactionOn, type TransactionAccess } from '../api/utils/liveDocument.js'
@@ -257,7 +257,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
         }
         keepHomepage(updateData, live, config, languageOf(req.payload, locale))
         const doc = await takeOffline({ payload: req.payload, transaction, collection, id, data: updateData, locale })
-        return Response.json({ doc, published: false, unpublished: true, languages: await languageStates(req, collection, id) })
+        return Response.json({ doc, published: false, unpublished: true, languages: await languageReport(req, collection, id, locale) })
       }
 
       // Homepage swap: this page becomes the homepage and the previous one is
@@ -303,7 +303,7 @@ export function createUpdateHandler(options: PuckEndpointOptions): PayloadHandle
           })
         : await save()
 
-      return Response.json({ doc, published: shouldPublish, languages: await languageStates(req, collection, id) })
+      return Response.json({ doc, published: shouldPublish, languages: await languageReport(req, collection, id, locale) })
     } catch (error) {
       console.error('[payload-puck] Update error:', error)
       const conflict = writeConflictResponse(error)
@@ -470,7 +470,7 @@ export function createRestoreHandler(options: PuckEndpointOptions): PayloadHandl
         return Response.json({ error: 'This page has no such version' }, { status: 404 })
       }
 
-      return Response.json({ doc, languages: await languageStates(req, collection, id) })
+      return Response.json({ doc, languages: await languageReport(req, collection, id, locale) })
     } catch (error) {
       console.error('[payload-puck] Restore error:', error)
       const conflict = writeConflictResponse(error)

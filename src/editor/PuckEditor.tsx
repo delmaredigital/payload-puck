@@ -169,6 +169,12 @@ export interface PuckEditorProps {
    */
   contentFrom?: string
   /**
+   * Code of the language that `initialData` is in, and that is saved.
+   * Automatically populated by the admin view.
+   * @default the language chosen in the Payload admin
+   */
+  locale?: string
+  /**
    * Theme configuration for customizing component styles
    * When provided, components will use themed styles
    */
@@ -433,6 +439,7 @@ export function PuckEditor({
   initialPublished,
   languages,
   contentFrom,
+  locale,
   theme: themeProp,
   // Page-tree props
   hasPageTree = false,
@@ -698,6 +705,7 @@ export function PuckEditor({
       initialPublished={initialPublished}
       languages={languages}
       contentFrom={contentFrom}
+      locale={locale}
       theme={theme}
       editorStylesheets={editorStylesheets}
       editorCss={editorCss}

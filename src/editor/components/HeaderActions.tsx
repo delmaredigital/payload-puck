@@ -91,6 +91,10 @@ export interface HeaderActionsProps {
    */
   language?: string
   /**
+   * What is on the screen isn't stored for this language yet, so it can be saved as it is
+   */
+  isUnstored?: boolean
+  /**
    * Handler for choosing another language in the menu
    */
   onLanguageChange?: (code: string) => void
@@ -436,6 +440,7 @@ export const HeaderActions = memo(function HeaderActions({
   wasPublished,
   languages,
   language,
+  isUnstored,
   onLanguageChange,
   actionsStart,
   actionsEnd,
@@ -482,10 +487,10 @@ export const HeaderActions = memo(function HeaderActions({
 
   // A page has a status only with drafts. Without a language of its own, it is the page's.
   const pageState = documentStatus === 'draft' && wasPublished ? 'changed' : documentStatus
-  const state = documentStatus && (languages?.find(({ code }) => code === language)?.state ?? pageState)
+  const ownState = languages?.find(({ code }) => code === language)?.state
+  const state = ownState === 'empty' ? ownState : documentStatus && (ownState ?? pageState)
 
-  // Nothing is stored for an empty language, so what is on the screen can be saved as it is
-  const canSave = !isSaving && (hasUnsavedChanges || state === 'empty')
+  const canSave = !isSaving && (hasUnsavedChanges || isUnstored || state === 'empty')
 
   return (
     <>
@@ -503,7 +508,8 @@ export const HeaderActions = memo(function HeaderActions({
         <span className={WIDE_ONLY}>Back</span>
       </button>
 
-      {languages && languages.length > 1 && onLanguageChange && (
+      {/* Without knowing the language being edited, a save could go to another one */}
+      {language && languages && languages.length > 1 && onLanguageChange && (
         <LanguageMenu
           languages={languages}
           language={language}
@@ -653,9 +659,9 @@ export const HeaderActions = memo(function HeaderActions({
           }}
         >
           {isSaving ? (
-            <Loader2 style={{ ...styles.icon, animation: 'spin 1s linear infinite' }} />
+            <Loader2 className="payload-puck-button-icon" style={{ ...styles.icon, animation: 'spin 1s linear infinite' }} />
           ) : (
-            <Save style={styles.icon} />
+            <Save className="payload-puck-button-icon" style={styles.icon} />
           )}
           Save
         </button>
@@ -674,9 +680,9 @@ export const HeaderActions = memo(function HeaderActions({
           }}
         >
           {isSaving ? (
-            <Loader2 style={{ ...styles.icon, animation: 'spin 1s linear infinite' }} />
+            <Loader2 className="payload-puck-button-icon" style={{ ...styles.icon, animation: 'spin 1s linear infinite' }} />
           ) : (
-            <Upload style={styles.icon} />
+            <Upload className="payload-puck-button-icon" style={styles.icon} />
           )}
           Publish
         </button>

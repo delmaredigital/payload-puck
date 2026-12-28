@@ -1,11 +1,13 @@
 'use client'
 
-import { useState, useCallback, useEffect, memo, type CSSProperties } from 'react'
+import { useState, useCallback, useContext, useEffect, memo, type CSSProperties } from 'react'
 import { createUsePuck, type Data } from '@puckeditor/core'
 import { onPuckSave } from '../saveEvents.js'
+import { EditorLocale } from '../integration.js'
+import { mapPayloadFieldsToRootProps } from '../../api/utils/mapRootProps.js'
 import { sanitizeRichTextData } from '../../sanitize/data.js'
 import { Loader2, Check, RotateCcw, AlertCircle } from 'lucide-react'
-import type { LanguageState } from '../../types/languages.js'
+import type { LanguageReport } from '../../types/languages.js'
 import { useLocale } from '@payloadcms/ui';
 
 // Create usePuck hook for accessing editor state and dispatch
@@ -49,7 +51,7 @@ export interface VersionHistoryPanelProps {
    * has already persisted it server-side. `status` is the document's status
    * after the restore.
    */
-  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published', languages?: Record<string, LanguageState>) => void
+  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published', languages?: LanguageReport) => void
 }
 
 // Panel styles using Puck's CSS variables
@@ -224,7 +226,8 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   // Without localization, Payload 3 returns {} here and Payload 4 returns null
-  const currentLocale = useLocale()?.code
+  const adminLocale = useLocale()?.code
+  const currentLocale = useContext(EditorLocale) ?? adminLocale
 
   // Fetch versions. The list that is there stays until the new one arrives
   const fetchVersions = useCallback(async () => {
@@ -288,11 +291,14 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
         const restoredDoc = result.doc
 
         // Update Puck editor state with restored data
-        if (restoredDoc?.puckData) {
+        // The version can have nothing in this language: then the page is empty, as when it is opened
+        const restoredData: Data | undefined = restoredDoc && (restoredDoc.puckData
+          || { content: [], root: { props: mapPayloadFieldsToRootProps(restoredDoc) } })
+        if (restoredData) {
           dispatch({
             type: 'setData',
             // Stored data: sanitize its rich text before Puck renders it
-            data: sanitizeRichTextData(restoredDoc.puckData, config),
+            data: sanitizeRichTextData(restoredData, config),
             // Puck leaves setData out of Undo: the next Undo would skip the restored version
             recordHistory: true,
           })
@@ -304,7 +310,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
 
         // Notify parent to mark as clean, handing over the restored data so it
         // becomes the new saved baseline (the restore already persisted it).
-        onRestoreSuccess?.(restoredDoc?.puckData, restoredDoc?._status, result.languages)
+        onRestoreSuccess?.(restoredData, restoredDoc?._status, result.languages)
 
         // Refresh version list
         fetchVersions()

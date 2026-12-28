@@ -201,3 +201,27 @@ it('goes back to the restored version with Undo after the next edit', async () =
   await act(async () => history.back())
   expect(title).toBe('Before the restore')
 })
+
+it('shows an empty page, and not the one from before, when the version has nothing in this language', async () => {
+  const text = (value: string) => ({ content: [{ type: 'Text', props: { id: 'text', value } }], root: { props: { title: 'Now' } } })
+  const saved: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') { saved.push(String(init.body)); return Response.json({ doc: { _status: 'draft' } }) }
+    return Response.json(init?.method === 'POST'
+      ? { doc: { title: 'Before', slug: 'home', puckData: null, _status: 'draft' }, languages: { states: { en: 'empty', de: 'published' }, isPublic: true } }
+      : { docs: [version('2', 'Now', 'draft'), version('1', 'Before', 'draft')] })
+  }))
+  await act(async () => {
+    root.render(createElement(PuckEditor, {
+      pageId: '1', pageTitle: 'Home', pageSlug: 'home', initialData: text('Old blocks'), initialStatus: 'draft', initialPublished: true,
+      config: { components: { Text: { fields: { value: { type: 'text' } }, render: ({ value }: any) => createElement('p', null, value) } } } as Config,
+      languages: [{ code: 'en', label: 'English', state: 'draft' }, { code: 'de', label: 'Deutsch', state: 'published' }],
+    }))
+  })
+  await vi.waitFor(() => expect(button('Restore')).toBeDefined(), { timeout: 4000 })
+  await act(async () => { button('Restore')!.click() })
+  await vi.waitFor(() => expect(status()).toBe('No content yet'))
+  await act(async () => { button('Save')!.click() })
+  await vi.waitFor(() => expect(saved).toHaveLength(1))
+  expect(JSON.parse(saved[0]!).puckData).toMatchObject({ content: [], root: { props: { title: 'Before' } } })
+})

@@ -17,8 +17,9 @@ vi.mock('next/dynamic', () => ({
   },
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), back: vi.fn() }) }))
-vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: 'fr' }), useAuth: () => ({ user: null }) }))
+vi.mock('@payloadcms/ui', () => ({ useLocale: () => adminLocale, useAuth: () => ({ user: null }) }))
 
+let adminLocale: { code?: string } = { code: 'fr' }
 const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
 
 const config: Config = { components: {} }
@@ -40,6 +41,8 @@ const status = () => container.querySelector('[data-payload-puck-status]')?.text
 const menuButton = () => container.querySelector<HTMLButtonElement>('header button[aria-label^="Language:"]')
 const openMenu = () => act(async () => { menuButton()!.click() })
 const entries = () => [...document.querySelectorAll('[data-payload-puck-languages] button')].map((entry) => [...entry.querySelectorAll('span')].map((part) => part.textContent))
+const addresses = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PATCH').map(([url]) => String(url))
+const openMore = () => act(async () => { container.querySelector<HTMLElement>('[aria-label="More actions"]')!.click() })
 const notice = () => document.querySelector('[data-payload-puck-borrowed-content]')
 const languages = (de: string, fr: string, en: string) => [{ code: 'de', label: 'Deutsch', state: de }, { code: 'fr', label: 'Français', state: fr }, { code: 'en', label: 'English', state: en }]
 
@@ -55,6 +58,7 @@ async function mount(props: object = {}) {
 }
 
 beforeEach(() => {
+  adminLocale = { code: 'fr' }
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('confirm', () => true)
   answer = () => Response.json({ doc: { _status: 'draft' } })
@@ -105,7 +109,7 @@ describe('the language menu', () => {
     await mount({ initialStatus: 'draft', initialPublished: true, languages: languages('published', 'empty', 'draft') })
     // The page is public in German, so it can be taken offline, but this language never was.
     expect(status()).toBe('No content yet')
-    answer = () => Response.json({ doc: { _status: 'draft' }, languages: { de: 'changed', fr: 'draft', en: 'draft' } })
+    answer = () => Response.json({ doc: { _status: 'draft' }, languages: { states: { de: 'changed', fr: 'draft', en: 'draft' }, isPublic: true } })
     await click('Edit')
     await click('Save')
     await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
@@ -126,13 +130,55 @@ describe('the language menu', () => {
     expect(entries().map(([, state]) => state)).toEqual(['Draft', after, 'No content yet'])
   })
 
-  it('has no public language left after Unpublish', async () => {
+  it('has no public language left after Unpublish, which names those it takes offline', async () => {
+    const ask = vi.fn((_: string) => true)
+    vi.stubGlobal('confirm', ask)
     await mount({ languages: languages('published', 'changed', 'empty') })
     await act(async () => { container.querySelector<HTMLElement>('[aria-label="More actions"]')!.click() })
     await click('Unpublish')
+    expect(ask.mock.calls[0]![0]).toContain('in every language (Deutsch, Français)')
     await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
     await openMenu()
     expect(entries().map(([, state]) => state)).toEqual(['Draft', 'Draft', 'No content yet'])
+  })
+})
+
+describe('what someone else did meanwhile', () => {
+  it('shows after a save: the page is public now, and can be taken offline', async () => {
+    await mount({ initialStatus: 'draft', languages: languages('draft', 'draft', 'empty') })
+    answer = () => Response.json({ doc: { _status: 'draft' }, languages: { states: { de: 'published', fr: 'draft', en: 'empty' }, isPublic: true } })
+    await click('Edit')
+    await click('Save')
+    await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
+    await openMore()
+    expect(button('Unpublish')).toBeDefined()
+  })
+
+  it('shows after an unpublish', async () => {
+    await mount({ languages: languages('published', 'published', 'empty') })
+    answer = () => Response.json({ published: false, unpublished: true, languages: { states: { de: 'draft', fr: 'draft', en: 'draft' }, isPublic: false } })
+    await openMore()
+    await click('Unpublish')
+    await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
+    await openMenu()
+    expect(entries().map(([, state]) => state)).toEqual(['Draft', 'Draft', 'Draft'])
+  })
+})
+
+describe('outside the Payload admin', () => {
+  it('saves in the language it was given', async () => {
+    adminLocale = {}
+    await mount({ initialStatus: 'draft', locale: 'fr', languages: languages('draft', 'draft', 'empty') })
+    expect(menuButton()!.textContent).toBe('FR')
+    await click('Edit')
+    await click('Save')
+    await vi.waitFor(() => expect(addresses()).toEqual(['/api/puck/pages/1?locale=fr']))
+  })
+
+  it('has no menu while the language is unknown', async () => {
+    adminLocale = {}
+    await mount({ initialStatus: 'draft', languages: languages('draft', 'draft', 'empty') })
+    expect(menuButton()).toBeNull()
   })
 })
 
@@ -154,6 +200,12 @@ describe('the notice about content in another language', () => {
     await click('Save')
     await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
     expect(button('Save')!.disabled).toBe(true)
+  })
+
+  it('and can be saved without drafts, where a page has no status', async () => {
+    await mount({ ...borrowed, initialStatus: undefined, initialPublished: false })
+    expect(status()).toBe('No content yet')
+    expect(button('Save')!.disabled).toBe(false)
   })
 
   it('can be closed', async () => {

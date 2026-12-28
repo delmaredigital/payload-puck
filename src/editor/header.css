@@ -41,3 +41,17 @@
     display: none;
   }
 }
+
+@media (min-width: 638px) and (max-width: 760px) {
+  [data-payload-puck-editor]:has([data-payload-puck-language]) [class*='_PuckHeader-tools_'] {
+    gap: 8px;
+  }
+
+  [data-payload-puck-editor] [data-payload-puck-language-code] {
+    max-width: 32px !important;
+  }
+
+  [data-payload-puck-editor]:has([data-payload-puck-language]) .payload-puck-button-icon {
+    display: none;
+  }
+}

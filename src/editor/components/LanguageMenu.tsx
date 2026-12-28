@@ -33,7 +33,7 @@ const item: CSSProperties = {
 /** The language being edited, and the page's others with what there is in each. */
 export function LanguageMenu({ languages, language, onChange, disabled, buttonStyle }: {
   languages: PageLanguage[]
-  language: string | undefined
+  language: string
   onChange: (code: string) => void
   disabled: boolean
   buttonStyle: CSSProperties
@@ -49,13 +49,13 @@ export function LanguageMenu({ languages, language, onChange, disabled, buttonSt
         <button
           type="button"
           data-payload-puck-language=""
-          aria-label={`Language: ${current?.label ?? language ?? 'none'}`}
+          aria-label={`Language: ${current?.label ?? language}`}
           title={current?.label}
           disabled={disabled}
           style={buttonStyle}
         >
           {/* Codes can be long, such as zh-Hant-HK */}
-          <span style={{ maxWidth: '64px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{(language ?? '').toUpperCase()}</span>
+          <span data-payload-puck-language-code="" style={{ maxWidth: '64px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{language.toUpperCase()}</span>
           <ChevronDown style={{ width: '14px', height: '14px', marginLeft: '4px', flexShrink: 0 }} />
         </button>
       }

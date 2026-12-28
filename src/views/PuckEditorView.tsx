@@ -18,7 +18,7 @@ import { PuckEditor } from '../editor/PuckEditor.js'
 import { documentId } from '../utils/documentId.js'
 import { configuredLocale } from '../utils/locale.js'
 import { isLive, mayPublish } from '../api/utils/liveDocument.js'
-import { languageShownInstead, languageStates, pageLanguages } from '../api/utils/languages.js'
+import { languageReport, pageLanguages } from '../api/utils/languages.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { ThemeConfig } from '../theme/types.js'
@@ -239,10 +239,9 @@ export async function PuckEditorView({
   const initialPublished = await isLive(payload, () => ({ req, overrideAccess: false }) as never, collection, id)
 
   // Of the language being edited: Payload fills in another one where it has nothing
-  const states = await languageStates(req, collection, id)
-  const languages = await pageLanguages(req, states)
-  const contentFrom = states && page?.puckData ? languageShownInstead(req, states, locale) : undefined
-  const initialStatus = states && locale && states[locale] === 'empty' && page?._status ? 'draft' : page?._status
+  const report = await languageReport(req, collection, id, locale)
+  const languages = await pageLanguages(req, report?.states)
+  const initialStatus = page?._status && locale && report?.states[locale] === 'empty' ? 'draft' : page?._status
 
   const pageTitle = page?.title || 'Untitled'
 
@@ -261,7 +260,8 @@ export async function PuckEditorView({
         initialStatus={initialStatus}
         initialPublished={initialPublished}
         languages={languages}
-        contentFrom={contentFrom}
+        contentFrom={report?.contentFrom}
+        locale={locale}
         copyPaste={copyPaste ?? true}
         showPreviewDarkModeToggle={showPreviewDarkModeToggle ?? true}
         backUrl={backUrl}

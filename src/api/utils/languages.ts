@@ -1,9 +1,9 @@
 /** What the editor says about each language of a page. */
 
-import type { CollectionSlug, FlattenedField, PayloadRequest } from 'payload'
+import type { CollectionSlug, FlattenedField, PayloadRequest, SanitizedLocalizationConfig } from 'payload'
 import { isDataEqual } from '../../editor/utils/isDataEqual.js'
-import type { LanguageState, PageLanguage } from '../../types/languages.js'
-import { publishedLanguages, readAllLanguages, type TransactionAccess } from './liveDocument.js'
+import type { LanguageReport, LanguageState, PageLanguage } from '../../types/languages.js'
+import { mayBePublished, publishedLanguages, readAllLanguages, type TransactionAccess } from './liveDocument.js'
 
 type Doc = Record<string, unknown>
 
@@ -33,9 +33,16 @@ function inOneLanguage(fields: FlattenedField[], doc: Doc, code: string): Doc {
   }))
 }
 
+/** Where Payload looks for the text of a language that has none: its own fallback, or else the default language. */
+function fallbacksOf(localization: SanitizedLocalizationConfig, code: string): string[] {
+  if (!localization.fallback) return []
+  return [localization.locales.find((locale) => locale.code === code)?.fallbackLocale ?? localization.defaultLocale].flat()
+}
+
 /**
- * The state of the page in each language, as far as this user may read it. Undefined if
- * there is nothing to tell apart: one language, or a collection without localized fields.
+ * The state of the page in each language, as far as this user may read it, and whose content
+ * the language `editing` shows. Undefined if there is nothing to tell apart: one language, or
+ * a collection without localized fields.
  *
  * Payload 4 keeps a status per language. Payload 3 has one for the page, so there a
  * language is public if the live page has content in it.
@@ -44,7 +51,7 @@ function inOneLanguage(fields: FlattenedField[], doc: Doc, code: string): Doc {
  * Payload 4 (seen in beta 15) makes every language a draft when someone else than the last
  * editor saves one, so what the newest draft says is compared too.
  */
-export async function languageStates(req: PayloadRequest, collection: string, id: string | number): Promise<Record<string, LanguageState> | undefined> {
+export async function languageReport(req: PayloadRequest, collection: string, id: string | number, editing: string | undefined): Promise<LanguageReport | undefined> {
   const { localization } = req.payload.config
   const config = req.payload.collections?.[collection as CollectionSlug]?.config
   const fields = config?.flattenedFields
@@ -73,7 +80,11 @@ export async function languageStates(req: PayloadRequest, collection: string, id
       if (!isPublic(code)) return 'draft'
       return hasChanges(code) ? 'changed' : 'published'
     }
-    return Object.fromEntries(localization.locales.map(({ code }) => [code, stateOf(code)]))
+    return {
+      states: Object.fromEntries(localization.locales.map(({ code }) => [code, stateOf(code)])),
+      contentFrom: editing && !hasContent(newest, editing) ? fallbacksOf(localization, editing).find((code) => hasContent(newest, code)) : undefined,
+      isPublic: Boolean(live && config.versions?.drafts) && mayBePublished(live),
+    }
   } catch (error) {
     // Only what the header says depends on this, never whether a page is saved
     console.error('[payload-puck] Could not look up the languages of the page:', error)
@@ -82,7 +93,7 @@ export async function languageStates(req: PayloadRequest, collection: string, id
 }
 
 /** The languages this user may choose, for the menu in the header. */
-export async function pageLanguages(req: PayloadRequest, states: Record<string, LanguageState> | undefined): Promise<PageLanguage[] | undefined> {
+export async function pageLanguages(req: PayloadRequest, states: LanguageReport['states'] | undefined): Promise<PageLanguage[] | undefined> {
   const { localization } = req.payload.config
   if (!localization || !states) return undefined
   const locales = (await localization.filterAvailableLocales?.({ locales: localization.locales, req })) ?? localization.locales
@@ -92,15 +103,4 @@ export async function pageLanguages(req: PayloadRequest, states: Record<string, 
     const name = labels ? (own && labels[own]) || labels[code] || Object.values(labels)[0] : label
     return { code, label: typeof name === 'string' && name ? name : code, state: states[code] ?? 'draft' }
   })
-}
-
-/**
- * Whose content Payload answers with for a language that has none: that of its own
- * fallback languages, or without any of the default language.
- */
-export function languageShownInstead(req: PayloadRequest, states: Record<string, LanguageState>, code: string | undefined): string | undefined {
-  const { localization } = req.payload.config
-  if (!localization || !code || states[code] !== 'empty') return undefined
-  const fallback = localization.locales.find((locale) => locale.code === code)?.fallbackLocale ?? localization.defaultLocale
-  return [fallback].flat().find((other) => states[other] && states[other] !== 'empty')
 }

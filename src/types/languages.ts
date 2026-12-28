@@ -8,6 +8,19 @@
  */
 export type LanguageState = 'published' | 'changed' | 'draft' | 'empty'
 
+/** How a page stands in its languages. Every write of the plugin's endpoints answers with it. */
+export interface LanguageReport {
+  /** By language code */
+  states: Record<string, LanguageState>
+  /**
+   * The language whose content Payload shows for the one asked for, if the newest draft
+   * has none of its own in it
+   */
+  contentFrom?: string
+  /** Whether there is a published page, in any language, that can be taken offline */
+  isPublic: boolean
+}
+
 /** One language in the menu of the editor's header. */
 export interface PageLanguage {
   /** The locale's code in Payload */

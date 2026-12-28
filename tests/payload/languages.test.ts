@@ -117,6 +117,15 @@ describe('opening a page', () => {
     expect(await open(id, 'gb')).toMatchObject({ shows: 'Welcome', contentFrom: 'en' })
   })
 
+  it('says so too when only the newest draft has nothing in it', async () => {
+    const id = await page()
+    await write(id, 'fr', 'Bonjour', 'published')
+    await payload.update({ ...all, collection: 'articles' as never, id, locale: 'fr' as never, draft: true, data: { puckData: null, _status: 'draft' } as never })
+    const editor = await open(id, 'fr')
+    expect(editor).toMatchObject({ shows: 'Willkommen', contentFrom: 'de' })
+    expect(editor.states.fr).toBe('changed')
+  })
+
   it('offers the languages the site offers this user, named for them', async () => {
     const id = await page()
     expect((await open(id, 'de')).languages.map(({ label }: any) => label)).toEqual(['Deutsch', 'French', 'English', 'British'])
@@ -143,7 +152,9 @@ describe('opening a page', () => {
   })
 
   it('has no drafts in a collection without them', async () => {
-    expect(await states(await page('notes'), 'notes')).toEqual({ de: 'published', fr: 'empty', en: 'empty', gb: 'empty' })
+    const id = await page('notes')
+    expect(await states(id, 'notes')).toEqual({ de: 'published', fr: 'empty', en: 'empty', gb: 'empty' })
+    expect(await open(id, 'fr', 'notes')).toMatchObject({ contentFrom: 'de', initialStatus: undefined, initialPublished: false })
   })
 
   it('gives `previewUrl` the language', async () => {
@@ -163,29 +174,48 @@ describe('the answer to', () => {
   it('a save and a publish says what there is in each language now', async () => {
     const id = await page()
     const draft = await send(id, save('Bonjour', { draft: true }), '?locale=fr')
-    expect(draft).toMatchObject({ status: 200, body: { languages: { de: 'published', fr: 'draft', en: 'empty' } } })
+    expect(draft).toMatchObject({ status: 200, body: { languages: { states: { de: 'published', fr: 'draft', en: 'empty' }, isPublic: true } } })
     const published = await send(id, save('Bonjour', { _status: 'published' }), '?locale=fr')
-    expect(published.body.languages).toMatchObject({ de: 'published', fr: 'published', en: 'empty' })
-    expect((await send(id, save('Salut', { draft: true }), '?locale=fr')).body.languages).toMatchObject({ de: 'published', fr: 'changed' })
+    expect(published.body.languages.states).toMatchObject({ de: 'published', fr: 'published', en: 'empty' })
+    expect((await send(id, save('Salut', { draft: true }), '?locale=fr')).body.languages.states).toMatchObject({ de: 'published', fr: 'changed' })
   })
 
   it('a save counts a change to what the languages share for each of them', async () => {
     const id = await page()
     await write(id, 'en', 'Welcome', 'published')
-    expect((await send(id, { slug: 'start', draft: true }, '?locale=en')).body.languages).toEqual({ de: 'changed', fr: 'empty', en: 'changed', gb: 'empty' })
+    expect((await send(id, { slug: 'start', draft: true }, '?locale=en')).body.languages.states).toEqual({ de: 'changed', fr: 'empty', en: 'changed', gb: 'empty' })
   })
 
   it('an unpublish has no language left that is public', async () => {
     const id = await page()
     await write(id, 'en', 'Welcome', 'published')
-    expect((await send(id, { _status: 'draft', unpublish: true })).body.languages).toEqual({ de: 'draft', fr: 'empty', en: 'draft', gb: 'empty' })
+    expect((await send(id, { _status: 'draft', unpublish: true })).body.languages).toEqual({ states: { de: 'draft', fr: 'empty', en: 'draft', gb: 'empty' }, isPublic: false })
   })
+
+  /** Restores the oldest version, which has German only. */
+  const restore = async (id: string | number, locale: string) => {
+    const { docs } = await payload.findVersions({ ...all, collection: 'articles' as never, where: { parent: { equals: id } }, sort: 'updatedAt' } as never)
+    const response = await handleEndpoints({ config, request: new Request(`http://localhost/api/puck/articles/${id}/restore`, { method: 'POST', headers, body: JSON.stringify({ versionId: (docs[0] as { id: unknown }).id, locale }) }) })
+    return response.json()
+  }
 
   it('a restore too', async () => {
     const id = await page()
     await write(id, 'de', 'Hallo', 'published')
-    const { docs } = await payload.findVersions({ ...all, collection: 'articles' as never, where: { parent: { equals: id } }, sort: 'updatedAt' } as never)
-    const response = await handleEndpoints({ config, request: new Request(`http://localhost/api/puck/articles/${id}/restore`, { method: 'POST', headers, body: JSON.stringify({ versionId: (docs[0] as { id: unknown }).id, locale: 'de' }) }) })
-    expect((await response.json()).languages).toEqual({ de: 'published', fr: 'empty', en: 'empty', gb: 'empty' })
+    expect((await restore(id, 'de')).languages).toEqual({ states: { de: 'published', fr: 'empty', en: 'empty', gb: 'empty' }, isPublic: true })
+  })
+
+  it('a restore that leaves this language empty says whose content came back', async () => {
+    const id = await page()
+    await write(id, 'fr', 'Bonjour', 'draft')
+    const french = await restore(id, 'fr')
+    expect(french.languages).toMatchObject({ states: { fr: 'empty' }, contentFrom: 'de' })
+    expect(french.doc.puckData.content[0].props.text).toBe('Willkommen')
+    // This one falls back to English, which has nothing.
+    await write(id, 'gb', 'Hello', 'draft')
+    const british = await restore(id, 'gb')
+    expect(british.languages.states.gb).toBe('empty')
+    expect(british.languages.contentFrom).toBeUndefined()
+    expect(british.doc.puckData ?? null).toBeNull()
   })
 })
