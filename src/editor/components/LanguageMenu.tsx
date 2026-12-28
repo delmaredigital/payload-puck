@@ -114,7 +114,7 @@ export function BorrowedContentNotice({ language, from }: { language: string; fr
       }}
     >
       <span>
-        This page has no content in {language} yet, so you see the content in {from}. When you save, it is stored for {language}.
+        There is no content in {language} yet. You see the content in {from}, and saving stores it for {language}.
       </span>
       <button
         type="button"

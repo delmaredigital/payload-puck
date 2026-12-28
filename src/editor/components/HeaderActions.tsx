@@ -362,7 +362,7 @@ function PageStatus({ state, isSaving, hasUnsavedChanges, lastSaved }: Pick<
     >
       {state && <div style={state === 'changed' ? styles.statusAttention : undefined}>{LANGUAGE_STATES[state]}</div>}
       <div style={unsaved ? styles.statusAttention : undefined}>
-        {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Unsaved changes' : 'Saved'}
+        {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Unsaved changes' : state === 'empty' ? null : 'Saved'}
       </div>
     </div>
   )
@@ -483,6 +483,9 @@ export const HeaderActions = memo(function HeaderActions({
   // A page has a status only with drafts. Without a language of its own, it is the page's.
   const pageState = documentStatus === 'draft' && wasPublished ? 'changed' : documentStatus
   const state = documentStatus && (languages?.find(({ code }) => code === language)?.state ?? pageState)
+
+  // Nothing is stored for an empty language, so what is on the screen can be saved as it is
+  const canSave = !isSaving && (hasUnsavedChanges || state === 'empty')
 
   return (
     <>
@@ -642,11 +645,11 @@ export const HeaderActions = memo(function HeaderActions({
         <button
           type="button"
           onClick={handleSaveClick}
-          disabled={isSaving || !hasUnsavedChanges}
+          disabled={!canSave}
           style={{
             ...styles.buttonBase,
             ...styles.buttonSecondary,
-            ...((isSaving || !hasUnsavedChanges) ? styles.buttonDisabled : {}),
+            ...(canSave ? {} : styles.buttonDisabled),
           }}
         >
           {isSaving ? (

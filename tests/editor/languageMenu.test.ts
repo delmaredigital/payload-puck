@@ -104,7 +104,7 @@ describe('the language menu', () => {
   it('takes what there is now from the answer to a save', async () => {
     await mount({ initialStatus: 'draft', initialPublished: true, languages: languages('published', 'empty', 'draft') })
     // The page is public in German, so it can be taken offline, but this language never was.
-    expect(status()).toBe('No content yetSaved')
+    expect(status()).toBe('No content yet')
     answer = () => Response.json({ doc: { _status: 'draft' }, languages: { de: 'changed', fr: 'draft', en: 'draft' } })
     await click('Edit')
     await click('Save')
@@ -141,11 +141,19 @@ describe('the notice about content in another language', () => {
 
   it('says whose it is until it is stored for this one', async () => {
     await mount(borrowed)
-    expect(notice()!.textContent).toContain('This page has no content in Français yet, so you see the content in Deutsch.')
+    expect(notice()!.textContent).toContain('There is no content in Français yet. You see the content in Deutsch, and saving stores it for Français.')
     await click('Edit')
     expect(notice()).not.toBeNull()
     await click('Save')
     await vi.waitFor(() => expect(notice()).toBeNull())
+  })
+
+  it('can be saved as it is, because nothing is stored yet', async () => {
+    await mount(borrowed)
+    expect(button('Save')!.disabled).toBe(false)
+    await click('Save')
+    await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
+    expect(button('Save')!.disabled).toBe(true)
   })
 
   it('can be closed', async () => {
