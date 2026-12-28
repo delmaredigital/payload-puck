@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { VersionHistory } from './VersionHistory.js'
 import { PreviewModeToggle } from './PreviewModeToggle.js'
+import { LANGUAGE_STATES, LanguageMenu } from './LanguageMenu.js'
+import type { LanguageState, PageLanguage } from '../../types/languages.js'
 import { overlayColors } from '../overlayColors.js'
 import { Dropdown } from '../../fields/richtext/controls/DropdownPortal.js'
 
@@ -79,6 +81,19 @@ export interface HeaderActionsProps {
    * Then the header says "Unpublished changes" and offers Unpublish
    */
   wasPublished?: boolean
+  /**
+   * The languages of the page and what there is in each. With two or more, the header
+   * has a menu for them, and its status is about the one in `language`
+   */
+  languages?: PageLanguage[]
+  /**
+   * Code of the language being edited
+   */
+  language?: string
+  /**
+   * Handler for choosing another language in the menu
+   */
+  onLanguageChange?: (code: string) => void
   /**
    * Custom actions to render at the start of the header
    */
@@ -334,10 +349,9 @@ const styles = {
 }
 
 /** Whether the page is public, and under it whether the changes are saved */
-function PageStatus({ documentStatus, wasPublished, isSaving, hasUnsavedChanges, lastSaved }: Pick<
-  HeaderActionsProps, 'documentStatus' | 'wasPublished' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved'
->) {
-  const hasUnpublishedChanges = documentStatus === 'draft' && wasPublished
+function PageStatus({ state, isSaving, hasUnsavedChanges, lastSaved }: Pick<
+  HeaderActionsProps, 'isSaving' | 'hasUnsavedChanges' | 'lastSaved'
+> & { state: LanguageState | undefined }) {
   const unsaved = hasUnsavedChanges && !isSaving
   return (
     <div
@@ -346,11 +360,7 @@ function PageStatus({ documentStatus, wasPublished, isSaving, hasUnsavedChanges,
       style={styles.status}
       title={lastSaved ? `Last saved at ${lastSaved.toLocaleTimeString()}` : undefined}
     >
-      {documentStatus && (
-        <div style={hasUnpublishedChanges ? styles.statusAttention : undefined}>
-          {documentStatus === 'published' ? 'Published' : hasUnpublishedChanges ? 'Unpublished changes' : 'Draft'}
-        </div>
-      )}
+      {state && <div style={state === 'changed' ? styles.statusAttention : undefined}>{LANGUAGE_STATES[state]}</div>}
       <div style={unsaved ? styles.statusAttention : undefined}>
         {isSaving ? 'Saving…' : hasUnsavedChanges ? 'Unsaved changes' : 'Saved'}
       </div>
@@ -424,6 +434,9 @@ export const HeaderActions = memo(function HeaderActions({
   lastSaved,
   documentStatus,
   wasPublished,
+  languages,
+  language,
+  onLanguageChange,
   actionsStart,
   actionsEnd,
   showSaveDraft = true,
@@ -467,6 +480,10 @@ export const HeaderActions = memo(function HeaderActions({
     }
   }, [onPublish, appState.data])
 
+  // A page has a status only with drafts. Without a language of its own, it is the page's.
+  const pageState = documentStatus === 'draft' && wasPublished ? 'changed' : documentStatus
+  const state = documentStatus && (languages?.find(({ code }) => code === language)?.state ?? pageState)
+
   return (
     <>
       {/* Custom actions at start */}
@@ -483,9 +500,18 @@ export const HeaderActions = memo(function HeaderActions({
         <span className={WIDE_ONLY}>Back</span>
       </button>
 
+      {languages && languages.length > 1 && onLanguageChange && (
+        <LanguageMenu
+          languages={languages}
+          language={language}
+          onChange={onLanguageChange}
+          disabled={isSaving}
+          buttonStyle={{ ...styles.buttonBase, ...styles.buttonSecondary, ...(isSaving ? styles.buttonDisabled : {}) }}
+        />
+      )}
+
       <PageStatus
-        documentStatus={documentStatus}
-        wasPublished={wasPublished}
+        state={state}
         isSaving={isSaving}
         hasUnsavedChanges={hasUnsavedChanges}
         lastSaved={lastSaved}

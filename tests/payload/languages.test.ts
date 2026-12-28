@@ -1,0 +1,168 @@
+/**
+ * What the editor says about each language of a page, through the real view and the real
+ * endpoints. Payload 4 keeps a status per language, Payload 3 one for the page: the editor
+ * says the same on both unless a test says otherwise.
+ */
+
+import { buildConfig, getPayload, handleEndpoints, type CollectionConfig, type Payload, type SanitizedConfig } from 'payload'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createPuckPlugin } from '../../src/plugin/index.js'
+import { localRequest } from '../../src/utils/localRequest.js'
+import { testDatabase } from '../database.js'
+
+const PuckEditorStub = vi.fn(() => null)
+vi.mock('../../src/editor/PuckEditor.js', () => ({ PuckEditor: PuckEditorStub }))
+const { PuckEditorView } = await import('../../src/views/PuckEditorView.js')
+
+const payload4 = process.env.PAYLOAD_MAJOR === '4'
+const all = { overrideAccess: true } as const
+const blocks = (text: string) => ({ content: [{ type: 'Text', props: { id: 'text', text } }], root: { props: {} } })
+
+const collection = (slug: string, more: Partial<CollectionConfig> = {}, localized = true): CollectionConfig => ({
+  slug, versions: { drafts: true }, access: { read: () => true, update: ({ req }) => Boolean(req.user) },
+  fields: [
+    { name: 'title', type: 'text', localized },
+    { name: 'slug', type: 'text' },
+    { name: 'puckData', type: 'json', localized },
+  ],
+  ...more,
+})
+
+let config: SanitizedConfig
+let payload: Payload
+let user: Record<string, unknown>
+let headers: Record<string, string>
+
+beforeAll(async () => {
+  config = await buildConfig({
+    secret: 'languages-secret', telemetry: false, typescript: { autoGenerate: false }, db: await testDatabase(),
+    localization: {
+      defaultLocale: 'de',
+      locales: [{ code: 'de', label: 'Deutsch' }, { code: 'fr', label: { de: 'Französisch', en: 'French' } }, { code: 'en', label: 'English' }, { code: 'gb', label: 'British', fallbackLocale: 'en' }],
+      filterAvailableLocales: ({ locales, req }) => (req.context?.only ? locales.filter(({ code }) => (req.context.only as string[]).includes(code)) : locales),
+    },
+    collections: [
+      { slug: 'users', auth: true, fields: [] },
+      collection('articles'),
+      collection('notes', { versions: false }),
+      collection('plain', {}, false),
+      // The blocks are the same in every language, and only the title differs
+      collection('shared', { fields: [{ name: 'title', type: 'text', localized: true }, { name: 'slug', type: 'text' }, { name: 'puckData', type: 'json' }] }),
+    ],
+    plugins: [createPuckPlugin({ pagesCollection: 'articles', autoGenerateCollection: false, previewUrl: (_page, { locale }) => `/${locale}` })],
+  })
+  payload = await getPayload({ config })
+  const account = { email: 'admin@example.com', password: 'a-long-password' }
+  user = { ...(await payload.create({ ...all, collection: 'users', data: account as never })), collection: 'users' }
+  headers = { 'Content-Type': 'application/json', Authorization: `JWT ${(await payload.login({ collection: 'users', data: account })).token}` }
+}, 60_000)
+
+afterAll(async () => { await payload?.destroy() })
+
+const write = (id: string | number, locale: string, text: string, status: 'draft' | 'published', slug = 'articles') =>
+  payload.update({ ...all, collection: slug as never, id, locale: locale as never, draft: status === 'draft', data: { title: text, puckData: blocks(text), _status: status } as never })
+
+async function page(slug = 'articles', status: 'draft' | 'published' = 'published') {
+  const { id } = await payload.create({ ...all, collection: slug as never, locale: 'de' as never, draft: status === 'draft', data: { title: 'Willkommen', slug: 'home', puckData: blocks('Willkommen'), ...(slug !== 'notes' && { _status: status }) } as never })
+  return id
+}
+
+/** What the editor is opened with. */
+async function open(id: string | number, locale: string, slug = 'articles', context: Record<string, unknown> = {}) {
+  const req = await localRequest(payload, { user, locale, context })
+  Object.assign(req, { i18n: { language: 'en' } })
+  const view = await PuckEditorView({ initPageResult: { req } as never, params: Promise.resolve({ segments: ['puck-editor', slug, String(id)] }), searchParams: Promise.resolve({ locale }) } as never)
+  const { props } = view.props.children[1]
+  return { ...props, shows: props.initialData.content[0]?.props.text, states: props.languages && Object.fromEntries(props.languages.map(({ code, state }: any) => [code, state])) }
+}
+const states = async (id: string | number, slug?: string) => (await open(id, 'de', slug)).states
+
+const send = async (id: string | number, body: object, query = '') => {
+  const response = await handleEndpoints({ config, request: new Request(`http://localhost/api/puck/articles/${id}${query}`, { method: 'PATCH', headers, body: JSON.stringify(body) }) })
+  return { status: response.status, body: await response.json() }
+}
+
+describe('opening a page', () => {
+  it('tells the languages apart', async () => {
+    const id = await page()
+    expect(await states(id)).toEqual({ de: 'published', fr: 'empty', en: 'empty', gb: 'empty' })
+    await write(id, 'en', 'Welcome', 'draft')
+    expect(await states(id)).toEqual({ de: 'published', fr: 'empty', en: 'draft', gb: 'empty' })
+    await write(id, 'en', 'Welcome', 'published')
+    await write(id, 'de', 'Hallo', 'draft')
+    expect(await states(id)).toEqual({ de: 'changed', fr: 'empty', en: 'published', gb: 'empty' })
+  })
+
+  it('has only drafts in a page that was never published', async () => {
+    expect(await states(await page('articles', 'draft'))).toEqual({ de: 'draft', fr: 'empty', en: 'empty', gb: 'empty' })
+  })
+
+  it('says whose content it shows for a language without any', async () => {
+    const id = await page()
+    expect(await open(id, 'fr')).toMatchObject({ shows: 'Willkommen', contentFrom: 'de', initialStatus: 'draft', initialPublished: true })
+    expect((await open(id, 'de')).contentFrom).toBeUndefined()
+    // This one falls back to English only, which has nothing either.
+    expect(await open(id, 'gb')).toMatchObject({ shows: undefined, contentFrom: undefined, initialStatus: 'draft' })
+    await write(id, 'en', 'Welcome', 'draft')
+    expect(await open(id, 'gb')).toMatchObject({ shows: 'Welcome', contentFrom: 'en' })
+  })
+
+  it('offers the languages the site offers this user, named for them', async () => {
+    const id = await page()
+    expect((await open(id, 'de')).languages.map(({ label }: any) => label)).toEqual(['Deutsch', 'French', 'English', 'British'])
+    expect((await open(id, 'de', 'articles', { only: ['de', 'fr'] })).languages.map(({ code }: any) => code)).toEqual(['de', 'fr'])
+  })
+
+  it('has nothing to say where a page is the same in every language', async () => {
+    expect(await open(await page('plain'), 'fr', 'plain')).toMatchObject({ languages: undefined, contentFrom: undefined, initialStatus: 'published' })
+  })
+
+  it('never calls a language empty if all share the blocks', async () => {
+    const id = await page('shared')
+    expect(await open(id, 'fr', 'shared')).toMatchObject({ shows: 'Willkommen', contentFrom: undefined })
+    expect(await states(id, 'shared')).toEqual(payload4
+      ? { de: 'published', fr: 'draft', en: 'draft', gb: 'draft' }
+      : { de: 'published', fr: 'published', en: 'published', gb: 'published' })
+  })
+
+  it('has no drafts in a collection without them', async () => {
+    expect(await states(await page('notes'), 'notes')).toEqual({ de: 'published', fr: 'empty', en: 'empty', gb: 'empty' })
+  })
+
+  it('gives `previewUrl` the language', async () => {
+    expect((await open(await page(), 'fr')).previewUrlPrefix).toBe('/fr')
+  })
+})
+
+describe('the answer to', () => {
+  const save = (text: string, more: object = {}) => ({ puckData: blocks(text), title: text, ...more })
+
+  it('a save and a publish says what there is in each language now', async () => {
+    const id = await page()
+    const draft = await send(id, save('Bonjour', { draft: true }), '?locale=fr')
+    expect(draft).toMatchObject({ status: 200, body: { languages: { de: 'published', fr: 'draft', en: 'empty' } } })
+    const published = await send(id, save('Bonjour', { _status: 'published' }), '?locale=fr')
+    expect(published.body.languages).toMatchObject({ de: 'published', fr: 'published', en: 'empty' })
+    expect((await send(id, save('Salut', { draft: true }), '?locale=fr')).body.languages).toMatchObject({ de: 'published', fr: 'changed' })
+  })
+
+  it('a save counts a change to what the languages share for each of them', async () => {
+    const id = await page()
+    await write(id, 'en', 'Welcome', 'published')
+    expect((await send(id, { slug: 'start', draft: true }, '?locale=en')).body.languages).toEqual({ de: 'changed', fr: 'empty', en: 'changed', gb: 'empty' })
+  })
+
+  it('an unpublish has no language left that is public', async () => {
+    const id = await page()
+    await write(id, 'en', 'Welcome', 'published')
+    expect((await send(id, { _status: 'draft', unpublish: true })).body.languages).toEqual({ de: 'draft', fr: 'empty', en: 'draft', gb: 'empty' })
+  })
+
+  it('a restore too', async () => {
+    const id = await page()
+    await write(id, 'de', 'Hallo', 'published')
+    const { docs } = await payload.findVersions({ ...all, collection: 'articles' as never, where: { parent: { equals: id } }, sort: 'updatedAt' } as never)
+    const response = await handleEndpoints({ config, request: new Request(`http://localhost/api/puck/articles/${id}/restore`, { method: 'POST', headers, body: JSON.stringify({ versionId: (docs[0] as { id: unknown }).id, locale: 'de' }) }) })
+    expect((await response.json()).languages).toEqual({ de: 'published', fr: 'empty', en: 'empty', gb: 'empty' })
+  })
+})

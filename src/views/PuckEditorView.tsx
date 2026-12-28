@@ -17,6 +17,7 @@ import type { AdminViewProps } from 'payload'
 import { PuckEditor } from '../editor/PuckEditor.js'
 import { documentId } from '../utils/documentId.js'
 import { isLive, mayPublish } from '../api/utils/liveDocument.js'
+import { languageShownInstead, languageStates, pageLanguages } from '../api/utils/languages.js'
 import { mapPayloadFieldsToRootProps } from '../api/utils/mapRootProps.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { ThemeConfig } from '../theme/types.js'
@@ -67,7 +68,7 @@ export async function PuckEditorView({
   const editorStylesheets = (payload.config as any).custom?.puck?.editorStylesheets as string[] | undefined
   const previewUrlConfig = (payload.config as any).custom?.puck?.previewUrl as
     | string
-    | ((page: any) => string | ((slug: string) => string))
+    | ((page: any, options: { locale?: string }) => string | ((slug: string) => string))
     | undefined
   const copyPaste = (payload.config as any).custom?.puck?.copyPaste as boolean | { scope?: string } | undefined
   const showPreviewDarkModeToggle = (payload.config as any).custom?.puck?.showPreviewDarkModeToggle as boolean | undefined
@@ -117,7 +118,7 @@ export async function PuckEditorView({
   let previewUrlPrefix: string | undefined
   if (previewUrlConfig && page) {
     if (typeof previewUrlConfig === 'function') {
-      const result = previewUrlConfig(page)
+      const result = previewUrlConfig(page, { locale: locale || undefined })
       if (typeof result === 'string') {
         // Function returned a string prefix directly (e.g., '/acme')
         previewUrlPrefix = result
@@ -235,6 +236,12 @@ export async function PuckEditorView({
   // the language of `req` for a moment.
   const initialPublished = await isLive(payload, () => ({ req, overrideAccess: false }) as never, collection, id)
 
+  // Of the language being edited: Payload fills in another one where it has nothing
+  const states = await languageStates(req, collection, id)
+  const languages = await pageLanguages(req, states)
+  const contentFrom = states && page?.puckData ? languageShownInstead(req, states, locale ?? undefined) : undefined
+  const initialStatus = states && locale && states[locale] === 'empty' && page?._status ? 'draft' : page?._status
+
   const pageTitle = page?.title || 'Untitled'
 
   return (
@@ -249,8 +256,10 @@ export async function PuckEditorView({
         pageTitle={pageTitle}
         pageSlug={page?.slug || ''}
         apiEndpoint={`/api/puck/${collection}`}
-        initialStatus={page?._status}
+        initialStatus={initialStatus}
         initialPublished={initialPublished}
+        languages={languages}
+        contentFrom={contentFrom}
         copyPaste={copyPaste ?? true}
         showPreviewDarkModeToggle={showPreviewDarkModeToggle ?? true}
         backUrl={backUrl}

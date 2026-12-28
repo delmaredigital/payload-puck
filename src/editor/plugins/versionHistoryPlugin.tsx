@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { History } from 'lucide-react'
 import type { Data, Plugin } from '@puckeditor/core'
 import { VersionHistoryPanel } from './VersionHistoryPanel.js'
+import type { LanguageState } from '../../types/languages.js'
 
 export interface VersionHistoryPluginOptions {
   /**
@@ -18,9 +19,10 @@ export interface VersionHistoryPluginOptions {
   /**
    * Callback after successful restore (e.g., to mark editor as clean).
    * Receives the restored data that was dispatched into the editor, and the
-   * document's status after the restore.
+   * document's status after the restore. The plugin's own endpoint also says what there
+   * is in each language now.
    */
-  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published') => void
+  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published', languages?: Record<string, LanguageState>) => void
 }
 
 /**

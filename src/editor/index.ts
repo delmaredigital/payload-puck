@@ -46,6 +46,7 @@
 
 // Main editor component
 export { PuckEditor, type PuckEditorProps } from './PuckEditor.js'
+export type { LanguageState, PageLanguage } from '../types/languages.js'
 export type {
   BlockClipboardComponentOptions,
   CanPasteArgs,

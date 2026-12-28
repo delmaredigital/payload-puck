@@ -18,6 +18,7 @@ import { warnOnce, type PuckIntegration } from '../config/merge.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
 import { setupIntegrations } from './integration.js'
 import type { PuckSaveResult } from './saveEvents.js'
+import type { PageLanguage } from '../types/languages.js'
 
 // Dynamic import with ssr: false to prevent hydration mismatch
 // Puck generates random IDs for drag-and-drop that differ between server/client
@@ -155,6 +156,18 @@ export interface PuckEditorProps {
    * @default initialStatus === 'published'
    */
   initialPublished?: boolean
+  /**
+   * The languages of the page and what there is in each, for the menu in the header.
+   * Choosing one loads the current address again with `?locale=`.
+   * Automatically populated by the admin view.
+   */
+  languages?: PageLanguage[]
+  /**
+   * Code of the language whose content `initialData` holds, if the page has none in
+   * the one being edited. The editor then says so.
+   * Automatically populated by the admin view.
+   */
+  contentFrom?: string
   /**
    * Theme configuration for customizing component styles
    * When provided, components will use themed styles
@@ -418,6 +431,8 @@ export function PuckEditor({
   onChange,
   initialStatus,
   initialPublished,
+  languages,
+  contentFrom,
   theme: themeProp,
   // Page-tree props
   hasPageTree = false,
@@ -681,6 +696,8 @@ export function PuckEditor({
       onChange={onChange}
       initialStatus={initialStatus}
       initialPublished={initialPublished}
+      languages={languages}
+      contentFrom={contentFrom}
       theme={theme}
       editorStylesheets={editorStylesheets}
       editorCss={editorCss}

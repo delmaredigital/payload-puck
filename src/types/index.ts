@@ -263,9 +263,12 @@ export interface PuckPluginOptions {
    *
    * // Or return the prefix string directly
    * previewUrl: (page) => `/${page.organization?.slug || 'default'}`
+   *
+   * // An address per language (/en/about, /fr/about)
+   * previewUrl: (page, { locale }) => `/${locale}`
    * ```
    */
-  previewUrl?: string | ((page: any) => string | ((slug: string) => string))
+  previewUrl?: string | ((page: any, options: { locale?: string }) => string | ((slug: string) => string))
 
   /**
    * Block copy and paste in the admin editor (on by default). `false` turns it

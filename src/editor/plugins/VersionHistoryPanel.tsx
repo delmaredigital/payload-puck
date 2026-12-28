@@ -5,6 +5,7 @@ import { createUsePuck, type Data } from '@puckeditor/core'
 import { onPuckSave } from '../saveEvents.js'
 import { sanitizeRichTextData } from '../../sanitize/data.js'
 import { Loader2, Check, RotateCcw, AlertCircle } from 'lucide-react'
+import type { LanguageState } from '../../types/languages.js'
 import { useLocale } from '@payloadcms/ui';
 
 // Create usePuck hook for accessing editor state and dispatch
@@ -48,7 +49,7 @@ export interface VersionHistoryPanelProps {
    * has already persisted it server-side. `status` is the document's status
    * after the restore.
    */
-  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published') => void
+  onRestoreSuccess?: (restoredData?: Data, status?: 'draft' | 'published', languages?: Record<string, LanguageState>) => void
 }
 
 // Panel styles using Puck's CSS variables
@@ -303,7 +304,7 @@ export const VersionHistoryPanel = memo(function VersionHistoryPanel({
 
         // Notify parent to mark as clean, handing over the restored data so it
         // becomes the new saved baseline (the restore already persisted it).
-        onRestoreSuccess?.(restoredDoc?.puckData, restoredDoc?._status)
+        onRestoreSuccess?.(restoredDoc?.puckData, restoredDoc?._status, result.languages)
 
         // Refresh version list
         fetchVersions()

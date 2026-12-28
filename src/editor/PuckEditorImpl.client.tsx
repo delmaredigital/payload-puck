@@ -18,6 +18,7 @@ import { HeaderActions, type HeaderActionsProps } from './components/HeaderActio
 import { IframeWrapper, useCanvasLayout, type IframeWrapperProps, type LayoutStyle } from './components/IframeWrapper.js'
 import { EditorLocale } from './integration.js'
 import { PreviewModal } from './components/PreviewModal.js'
+import { BorrowedContentNotice } from './components/LanguageMenu.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
 import { usePayload4Tokens } from './hooks/usePayload4Tokens.js'
 import { useUnsavedChanges } from './hooks/useUnsavedChanges.js'
@@ -31,6 +32,7 @@ import { ThemeProvider, type ThemeConfig } from '../theme/index.js'
 import { usePuckConfig } from '../views/PuckConfigContext.js'
 import type { LayoutDefinition } from '../layouts/index.js'
 import type { AiExamplePrompt } from '../ai/types.js'
+import type { LanguageState, PageLanguage } from '../types/languages.js'
 import { useAiPrompts } from '../ai/hooks/useAiPrompts.js'
 import { emitPuckSaveResult, PUCK_EDITOR_ROOT_ATTRIBUTE, type PuckSaveOperation, type PuckSaveResult } from './saveEvents.js'
 
@@ -122,7 +124,7 @@ function withEditorBlockActions(
  */
 type EditorSaveState = Pick<
   HeaderActionsProps,
-  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'saveError' | 'saveErrorTitle' | 'onRetry'
+  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'languages' | 'language' | 'saveError' | 'saveErrorTitle' | 'onRetry'
 >
 
 /** A save, publish or unpublish that failed */
@@ -289,6 +291,18 @@ export interface PuckEditorImplProps {
    * @default initialStatus === 'published'
    */
   initialPublished?: boolean
+  /**
+   * The languages of the page and what there is in each, for the menu in the header.
+   * Choosing one loads the current address again with `?locale=`.
+   * Automatically populated by the admin view.
+   */
+  languages?: PageLanguage[]
+  /**
+   * Code of the language whose content `initialData` holds, if the page has none in
+   * the one being edited. The editor then says so.
+   * Automatically populated by the admin view.
+   */
+  contentFrom?: string
 
   /**
    * Theme configuration for customizing component styles
@@ -442,6 +456,8 @@ export function PuckEditorImpl({
   onChange: onChangeProp,
   initialStatus,
   initialPublished = initialStatus === 'published',
+  languages: initialLanguages,
+  contentFrom,
   theme,
   editorStylesheets: editorStylesheetsProp,
   editorCss: editorCssProp,
@@ -513,6 +529,26 @@ export function PuckEditorImpl({
       window.location.reload();
     }
   }, [currentLocale]);
+
+  // What there is in each language. Every write answers with it. An endpoint that doesn't,
+  // such as an older one, leaves the other languages as they were.
+  const [languages, setLanguages] = useState(initialLanguages)
+  const updateLanguages = useCallback((states: Record<string, LanguageState> | undefined, status: 'draft' | 'published') => {
+    setLanguages((before) => before?.map((language) => {
+      if (states) return { ...language, state: states[language.code] ?? language.state }
+      if (language.code !== currentLocale) return language
+      const wasPublic = language.state === 'published' || language.state === 'changed'
+      return { ...language, state: status === 'published' ? status : wasPublic ? 'changed' : 'draft' }
+    }))
+  }, [currentLocale])
+  // The editor asks first when there are unsaved changes (see useUnsavedChanges)
+  const openLanguage = useCallback((code: string) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set('locale', code)
+    window.location.assign(url.href)
+  }, [])
+  const nameOf = (code: string | undefined) => languages?.find((language) => language.code === code)?.label
+  const isBorrowed = Boolean(contentFrom) && languages?.find(({ code }) => code === currentLocale)?.state === 'empty'
 
   // Preview modal state
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
@@ -593,12 +629,12 @@ export function PuckEditorImpl({
       existingHomepage: { id: string; title: string; slug: string },
       data: Data,
       publish: boolean
-    ): Promise<boolean> => {
+    ): Promise<Response | null> => {
       const confirmed = confirm(
         `"${existingHomepage.title}" (/${existingHomepage.slug}) is currently set as the homepage.\n\nDo you want to make this page the homepage instead?`
       )
       if (!confirmed) {
-        return false
+        return null
       }
 
       // Retry with swapHomepage flag
@@ -606,7 +642,7 @@ export function PuckEditorImpl({
       if (!response.ok) {
         throw await responseError(response, 'Failed to swap homepage')
       }
-      return true
+      return response
     },
     [makeSaveRequest, currentLocale]
   )
@@ -617,7 +653,7 @@ export function PuckEditorImpl({
       setIsSaving(true)
       const typedData = data as PuckDataWithMeta
       try {
-        const response = await makeSaveRequest(data, { publish: false, currentLocale})
+        let response = await makeSaveRequest(data, { publish: false, currentLocale})
 
         if (!response.ok) {
           const { data: conflict } = await response.clone().json()
@@ -635,15 +671,18 @@ export function PuckEditorImpl({
               return
             }
             // Successfully swapped - continue to success handling below
+            response = swapped
           } else {
             throw await responseError(response, 'Failed to save page')
           }
         }
+        const result = await response.json().catch(() => null)
 
         setLastSaved(new Date())
         setFailure(null) // Clear any previous error
         // After saving as draft, update status to draft (shows "Unpublished Changes" if was published)
         setDocumentStatus('draft')
+        updateLanguages(result?.languages, 'draft')
         savedDataRef.current = typedData
         markClean()
         onSaveSuccess?.(data)
@@ -657,7 +696,7 @@ export function PuckEditorImpl({
         setIsSaving(false)
       }
     },
-    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale]
+    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale, updateLanguages]
   )
 
   // Handle publish
@@ -666,7 +705,7 @@ export function PuckEditorImpl({
       setIsSaving(true)
       const typedData = data as PuckDataWithMeta
       try {
-        const response = await makeSaveRequest(data, { publish: true })
+        let response = await makeSaveRequest(data, { publish: true })
 
         if (!response.ok) {
           const { data: conflict } = await response.clone().json()
@@ -684,18 +723,19 @@ export function PuckEditorImpl({
               return
             }
             // Successfully swapped - continue to success handling below
+            response = swapped
           } else {
             throw await responseError(response, 'Failed to publish page')
           }
-        } else {
-          const saved = (await response.json().catch(() => null))?.doc
-          if (saved) setHasDrafts('_status' in saved)
         }
+        const result = await response.json().catch(() => null)
+        if (result?.doc) setHasDrafts('_status' in result.doc)
 
         setLastSaved(new Date())
         setFailure(null) // Clear any previous error
         setDocumentStatus('published') // Update status after successful publish
         setWasPublished(true) // Mark as having been published
+        updateLanguages(result?.languages, 'published')
         savedDataRef.current = typedData
         markClean()
         onSaveSuccess?.(data)
@@ -709,7 +749,7 @@ export function PuckEditorImpl({
         setIsSaving(false)
       }
     },
-    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale]
+    [makeSaveRequest, handleHomepageConflict, markClean, onSaveSuccess, onSaveError, reportSave, currentLocale, updateLanguages]
   )
 
   // Handle unpublish (revert to draft)
@@ -742,6 +782,8 @@ export function PuckEditorImpl({
         setFailure(null)
         setDocumentStatus('draft')
         setWasPublished(false) // Nothing is live anymore, so later edits are not "Unpublished Changes"
+        // That takes every language offline
+        setLanguages((before) => before?.map((language) => ({ ...language, state: language.state === 'empty' ? 'empty' : 'draft' })))
         reportSave('unpublish', { status: 'draft' })
       } catch (error) {
         console.error('Error unpublishing page:', error)
@@ -828,7 +870,7 @@ export function PuckEditorImpl({
   // Read by EditorHeaderActions; kept out of the overrides below
   const saveState = useMemo<EditorSaveState>(
     () => ({
-      onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished,
+      onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, languages, language: currentLocale,
       saveError: failure?.message,
       saveErrorTitle: failure ? FAILURE_TITLES[failure.operation] : undefined,
       onRetry: failure?.retry && (() => {
@@ -836,7 +878,7 @@ export function PuckEditorImpl({
         failure.retry!()
       }),
     }),
-    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, failure],
+    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, languages, currentLocale, failure],
   )
 
   // Memoized overrides. Puck remounts what an override renders whenever the
@@ -851,6 +893,7 @@ export function PuckEditorImpl({
           onPublish={handlePublish}
           onUnpublish={hasDrafts ? handleUnpublish : undefined}
           onOpenPreview={handleOpenPreview}
+          onLanguageChange={openLanguage}
           actionsStart={headerActionsStart}
           actionsEnd={headerActionsEnd}
           pageId={pageId}
@@ -891,6 +934,7 @@ export function PuckEditorImpl({
       handleUnpublish,
       hasDrafts,
       handleOpenPreview,
+      openLanguage,
       headerActionsStart,
       headerActionsEnd,
       pageId,
@@ -915,7 +959,7 @@ export function PuckEditorImpl({
   // restore performs fires an onChange that diffs against the pre-restore
   // baseline and immediately re-flags the (already saved) document as dirty.
   const handleRestoreSuccess = useCallback(
-    (restoredData?: Data, status?: 'draft' | 'published') => {
+    (restoredData?: Data, status?: 'draft' | 'published', states?: Record<string, LanguageState>) => {
       if (restoredData) {
         const typedData = restoredData as PuckDataWithMeta
         savedDataRef.current = typedData
@@ -923,9 +967,10 @@ export function PuckEditorImpl({
       }
       if (status) setDocumentStatus(status)
       if (status === 'published') setWasPublished(true)
+      if (status) updateLanguages(states, status)
       markClean()
     },
-    [markClean]
+    [markClean, updateLanguages]
   )
 
   // Version history plugin for the plugin rail
@@ -1083,6 +1128,7 @@ export function PuckEditorImpl({
         </PreviewModeContext.Provider>
         </EditorSaveStateContext.Provider>
       </div>
+      {isBorrowed && <BorrowedContentNotice language={nameOf(currentLocale) ?? currentLocale!} from={nameOf(contentFrom) ?? contentFrom!} />}
       <PreviewModal
         isOpen={isPreviewOpen}
         onClose={() => setIsPreviewOpen(false)}
