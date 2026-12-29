@@ -179,14 +179,14 @@ describe('blocks this language lacks', () => {
   it('are counted for the others, and offered for the one being edited', async () => {
     await mount(lacking())
     await openMenu()
-    expect(entries()).toEqual([['Deutsch', 'Published'], ['Français', 'Draft'], ['English', 'Draft2 blocks only in Deutsch'], []])
-    expect(addButton()!.textContent).toBe('Add 1 block from Deutsch')
+    expect(entries()).toEqual([['Deutsch', 'Published'], ['Français', 'Draft'], ['English', 'Draft2 blocks only in Deutsch'], ['Add 1 block from DeutschYour translations stay as they are', 'Your translations stay as they are']])
+    expect(addButton()!.textContent).toBe('Add 1 block from DeutschYour translations stay as they are')
   })
 
   it('are added in one step that can be undone, and stored only by a save', async () => {
     await mount(lacking([{ blocks: [text('last')], order: ['a', 'new', 'b', 'last'] }], 2))
     await openMenu()
-    expect(addButton()!.textContent).toBe('Add 2 blocks from Deutsch')
+    expect(addButton()!.textContent).toBe('Add 2 blocks from DeutschYour translations stay as they are')
     await add()
     expect(shown.content.map(({ props }) => props.said)).toEqual(['a fr', 'new de', 'b fr', 'last de'])
     expect(selected).toBe('new')
@@ -233,7 +233,7 @@ describe('blocks this language lacks', () => {
     await click('Save')
     await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
     await openMenu()
-    expect(addButton()!.textContent).toBe('Add 1 block from Deutsch')
+    expect(addButton()!.textContent).toBe('Add 1 block from DeutschYour translations stay as they are')
   })
 })
 

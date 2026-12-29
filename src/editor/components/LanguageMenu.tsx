@@ -52,7 +52,6 @@ function AddBlocks({ blocks, from, onAdd }: { blocks: NewBlocks[]; from: string;
       <button
         type="button"
         data-payload-puck-add-blocks=""
-        title={`They are in ${from} and not here. What you have here stays as it is.`}
         onClick={() => {
           onAdd()
           addNewBlocks(getPuck, blocks)
@@ -61,7 +60,10 @@ function AddBlocks({ blocks, from, onAdd }: { blocks: NewBlocks[]; from: string;
         style={item}
       >
         <Plus style={{ width: '16px', height: '16px', flexShrink: 0 }} />
-        Add {countOf(length)} from {from}
+        <span>
+          Add {countOf(length)} from {from}
+          <span style={{ display: 'block', fontSize: '12px', lineHeight: '16px', color: overlayColors.mutedText }}>Your translations stay as they are</span>
+        </span>
       </button>
     </div>
   )
