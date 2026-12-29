@@ -170,7 +170,7 @@ describe('blocks this language lacks', () => {
       { code: 'fr', label: 'Français', state: 'draft', missing: { count, from: 'de' } },
       { code: 'en', label: 'English', state: 'draft', missing: { count: 2, from: 'de' } },
     ],
-    newBlocks: [{ block: text('new'), siblings: ['a', 'new', 'b'] }, ...more],
+    newBlocks: [{ blocks: [text('new')], order: ['a', 'new', 'b'] }, ...more],
   })
   const ids = () => shown.content.map(({ props }) => props.id)
   const addButton = () => document.querySelector<HTMLButtonElement>('[data-payload-puck-add-blocks]')
@@ -184,7 +184,7 @@ describe('blocks this language lacks', () => {
   })
 
   it('are added in one step that can be undone, and stored only by a save', async () => {
-    await mount(lacking([{ block: text('last'), siblings: ['a', 'new', 'b', 'last'] }], 2))
+    await mount(lacking([{ blocks: [text('last')], order: ['a', 'new', 'b', 'last'] }], 2))
     await openMenu()
     expect(addButton()!.textContent).toBe('Add 2 blocks from Deutsch')
     await add()
@@ -205,17 +205,17 @@ describe('blocks this language lacks', () => {
 
   it('look up their data like a block that is pasted', async () => {
     resolveData.mockClear()
-    await mount({ ...lacking(), newBlocks: [{ block: { type: 'Looked', props: { id: 'looked' } }, siblings: ['a', 'looked'] }] })
+    await mount({ ...lacking(), newBlocks: [{ blocks: [{ type: 'Looked', props: { id: 'looked' } }], order: ['a', 'looked'] }] })
     await openMenu()
     await add()
     await vi.waitFor(() => expect(resolveData).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ id: 'looked' }) }), expect.objectContaining({ trigger: 'insert' })))
   })
 
   it('are left out where they could not be pasted either', async () => {
-    const siblings = ['a']
+    const order = ['a']
     await mount({ ...lacking(), newBlocks: [
-      { block: { type: 'Gone', props: { id: '1' } }, siblings }, { block: { type: 'Fixed', props: { id: '2' } }, siblings }, { block: { type: 'Picky', props: { id: '3' } }, siblings },
-      { block: text('4'), siblings, parent: 'gone', slot: 'content' }, { block: text('5'), siblings, parent: 'a', slot: 'said' },
+      { blocks: [{ type: 'Gone', props: { id: '1' } }], order }, { blocks: [{ type: 'Fixed', props: { id: '2' } }], order }, { blocks: [{ type: 'Picky', props: { id: '3' } }], order },
+      { blocks: [text('4')], order, parent: 'gone', slot: 'content' }, { blocks: [text('5')], order, parent: 'a', slot: 'said' },
     ] })
     await openMenu()
     expect(addButton()).toBeNull()

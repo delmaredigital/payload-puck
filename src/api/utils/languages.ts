@@ -3,7 +3,7 @@
 import type { Data } from '@puckeditor/core'
 import type { CollectionSlug, FlattenedField, PayloadRequest, SanitizedLocalizationConfig } from 'payload'
 import { isDataEqual } from '../../editor/utils/isDataEqual.js'
-import type { LanguageReport, LanguageState, NewBlock, PageLanguage } from '../../types/languages.js'
+import type { LanguageReport, LanguageState, NewBlocks, PageLanguage } from '../../types/languages.js'
 import { findNewBlocks } from '../../utils/newBlocks.js'
 import { mayBePublished, publishedLanguages, readAllLanguages, type TransactionAccess } from './liveDocument.js'
 
@@ -55,7 +55,7 @@ const availableLocales = async (req: PayloadRequest, localization: SanitizedLoca
  */
 async function newBlocksOf(req: PayloadRequest, localization: SanitizedLocalizationConfig, newest: Doc) {
   const content = isRecord(newest.puckData) ? newest.puckData as Record<string, Partial<Data> | null | undefined> : {}
-  const result: Record<string, { from: string; blocks: NewBlock[] }> = {}
+  const result: Record<string, { from: string; blocks: NewBlocks[] }> = {}
   const offered = (await availableLocales(req, localization)).map(({ code }) => code)
   for (const code of offered) {
     if (code === localization.defaultLocale || !content[code]) continue
@@ -109,7 +109,7 @@ export async function languageReport(req: PayloadRequest, collection: string, id
       return hasChanges(code) ? 'changed' : 'published'
     }
     const added = ownContent ? await newBlocksOf(req, localization, newest) : {}
-    const missing = Object.entries(added).map(([code, { from, blocks }]) => [code, { from, count: blocks.length }] as const)
+    const missing = Object.entries(added).map(([code, { from, blocks }]) => [code, { from, count: blocks.reduce((count, place) => count + place.blocks.length, 0) }] as const)
     return {
       states: Object.fromEntries(localization.locales.map(({ code }) => [code, stateOf(code)])),
       contentFrom: editing && !hasContent(newest, editing) ? fallbacksOf(localization, editing).find((code) => hasContent(newest, code)) : undefined,

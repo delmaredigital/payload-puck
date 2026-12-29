@@ -2,7 +2,7 @@
 
 import type { ComponentData, Config, Data } from '@puckeditor/core'
 import { describe, expect, it } from 'vitest'
-import { withNewBlocks } from '../../src/editor/utils/addNewBlocks.js'
+import { planNewBlocks } from '../../src/editor/utils/addNewBlocks.js'
 import { findNewBlocks } from '../../src/utils/newBlocks.js'
 
 const slot = { type: 'slot' } as const
@@ -20,6 +20,11 @@ const text = (id: string, value = `${id} de`) => block('Text', id, { text: value
 const section = (id: string, ...content: ComponentData[]) => block('Section', id, { content })
 const page = (...content: ComponentData[]): Data => ({ content, root: { props: {} } })
 
+/** The French page after adding what it lacks. */
+const plan = (french: Data, places: ReturnType<typeof findNewBlocks>, more: object = config) =>
+  planNewBlocks({ config: more, getPermissions: () => ({}), getSelectorForId: () => undefined, appState: { data: french } } as never, places)
+const count = (places: ReturnType<typeof findNewBlocks>) => places.flatMap(({ blocks }) => blocks).length
+
 /** The page as short text, such as `a Section(b c)`. */
 const outline = (value: unknown): string => {
   if (Array.isArray(value)) return value.map(outline).join(' ')
@@ -30,8 +35,10 @@ const outline = (value: unknown): string => {
 }
 /** What French looks like with the new German blocks in it, and how many there were. */
 const add = (german: Data, french: Data) => {
-  const blocks = findNewBlocks(german, french)
-  return [blocks.length, outline(withNewBlocks(french, blocks, config).content)]
+  const places = findNewBlocks(german, french)
+  const { data, ids } = plan(french, places)
+  expect(ids).toHaveLength(count(places))
+  return [ids.length, outline(data.content)]
 }
 const fr = (id: string) => text(id, `${id} fr`)
 
@@ -53,9 +60,13 @@ describe('new blocks', () => {
     expect(add(page(aside(text('a'), text('new'))), page(aside(fr('a'))))).toEqual([1, 'tabs(a* new)'])
   })
 
-  it('are not guessed into a list with another number of items', () => {
-    const tabs = (...bodies: ComponentData[][]) => block('Tabs', 'tabs', { tabs: bodies.map((body) => ({ body })) })
-    expect(findNewBlocks(page(tabs([text('new')], [text('a')])), page(tabs([fr('a')])))).toEqual([])
+  it('go into an item of a list only next to a block they are next to', () => {
+    const tabs = (...bodies: ComponentData[][]) => page(block('Tabs', 'tabs', { tabs: bodies.map((body) => ({ body })) }))
+    expect(add(tabs([text('a'), text('new')], [text('b')], [text('c')]), tabs([fr('a')], [fr('b')]))).toEqual([1, 'tabs(a* new b*)'])
+    // A tab came first in German, and a new one has nothing to know it by
+    expect(findNewBlocks(tabs([text('new')], [text('a')]), tabs([fr('a')]))).toEqual([])
+    // French took the first tab out after the page was opened
+    expect(plan(tabs([fr('b')]), findNewBlocks(tabs([text('a'), text('new')], [text('b')]), tabs([fr('a')], [fr('b')]))).ids).toEqual([])
   })
 
   it('count once with everything new inside them', () => {
@@ -71,7 +82,26 @@ describe('new blocks', () => {
     expect(add(page(section('new', text('a'), text('x')), text('b')), page(fr('a'), fr('b')))).toEqual([1, 'a* new(x) b*'])
     // Something new inside what was moved
     expect(add(page(section('new', section('s', text('x'))), text('b')), page(section('s'), fr('b')))).toEqual([1, 's(x) b*'])
+    // In a slot of the page itself
+    const banner = (...blocks: ComponentData[]) => ({ props: { banner: blocks } }) as Data['root']
+    expect(findNewBlocks(page(text('a'), text('b')), { ...page(fr('a')), root: banner(fr('b')) })).toEqual([])
+    const { data } = plan({ ...page(fr('a')), root: banner(section('s')) }, findNewBlocks(page(text('a'), section('s', text('new'))), { ...page(fr('a')), root: banner(section('s')) }))
+    expect(outline((data.root.props as Record<string, unknown>).banner)).toBe('s(new)')
+  })
+
+  it('never bring an id twice, or a block without one', () => {
     expect(add(page(text('a'), text('twice'), text('twice')), page(fr('a')))).toEqual([1, 'a* twice'])
+    expect(add(page(text('a'), section('s', text('x'), text('x'))), page(fr('a')))).toEqual([0, 'a*'])
+    const nameless = findNewBlocks(page(text('a'), section('s', { type: 'Text', props: {} } as ComponentData)), page(fr('a')))
+    expect(plan(page(fr('a')), nameless).ids).toEqual([])
+  })
+
+  it('ask what may be pasted about the place they really go to', () => {
+    const asked: number[] = []
+    const First = { ...config.components.Text, blockClipboard: { canPaste: ({ destination }: any) => { asked.push(destination.index); return destination.index === 0 } } }
+    const places = findNewBlocks(page(text('x'), block('First', 'f'), text('a')), page(fr('a')))
+    expect(plan(page(fr('a')), places, { components: { ...config.components, First } }).ids).toEqual(['x'])
+    expect(asked).toEqual([1])
   })
 
   it('are none where the pages were written separately, or one has nothing', () => {
@@ -84,12 +114,12 @@ describe('new blocks', () => {
   it('find their place in a legacy zone too', () => {
     const french = { ...page(fr('a')), zones: { 'a:zone': [section('s')] } }
     const german = page(text('a'), section('s', text('new')))
-    expect(outline(withNewBlocks(french, findNewBlocks(german, french), config).zones!['a:zone'])).toBe('s(new)')
+    expect(outline(plan(french, findNewBlocks(german, french)).data.zones!['a:zone'])).toBe('s(new)')
   })
 
   it('come without the script someone stored in them', () => {
     const german = page(text('a'), block('Rich', 'rich', { body: '<p>Hi<img src=x onerror=alert(1)></p>' }))
-    const added = withNewBlocks(page(fr('a')), findNewBlocks(german, page(fr('a'))), config).content[1]
+    const added = plan(page(fr('a')), findNewBlocks(german, page(fr('a')))).data.content[1]
     expect(added.props.body).toContain('Hi')
     expect(added.props.body).not.toContain('onerror')
   })
@@ -98,5 +128,7 @@ describe('new blocks', () => {
     const odd = { content: [null, 'x', { type: 'Text' }, text('a'), { type: 'Text', props: { id: 'b', list: [1, null, [text('c')]] } }] } as unknown as Data
     expect(() => findNewBlocks(odd, odd)).not.toThrow()
     expect(findNewBlocks({ content: 'x' } as never, { content: {} } as never)).toEqual([])
+    expect(findNewBlocks({ content: text('a') } as never, page(fr('a')))).toEqual([])
+    expect(findNewBlocks(page(text('a')), { content: fr('a') } as never)).toEqual([])
   })
 })

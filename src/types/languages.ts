@@ -23,8 +23,8 @@ export interface LanguageReport {
   isPublic: boolean
   /** By language code, for languages that lack blocks of the language they fall back to */
   missing?: Record<string, MissingBlocks>
-  /** The blocks that the language asked for lacks, in the order to add them */
-  newBlocks?: NewBlock[]
+  /** The blocks that the language asked for lacks */
+  newBlocks?: NewBlocks[]
 }
 
 /** How many blocks a language lacks, and the code of the language that has them. */
@@ -33,16 +33,16 @@ export interface MissingBlocks {
   from: string
 }
 
-/** A block that the page has in another language, and where it goes in this one. */
-export interface NewBlock {
-  /** As it is in the other language, with the same id */
-  block: ComponentData
-  /** Id of the block it goes in. Without one it goes in the page itself */
+/** Blocks that the page has in another language, and the place in this one where they go. */
+export interface NewBlocks {
+  /** As they are in the other language, with the same ids */
+  blocks: ComponentData[]
+  /** Id of the block they go in. Without one they go in the page itself */
   parent?: string
   /** The slot of `parent`, as Puck writes it in a zone: `content`, `tabs[0].body` */
   slot?: string
-  /** Ids of the blocks next to it in the other language, in order and with its own */
-  siblings: string[]
+  /** Ids of all blocks in that place in the other language, in order */
+  order: string[]
 }
 
 /** One language in the menu of the editor's header. */

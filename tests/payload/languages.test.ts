@@ -184,7 +184,7 @@ describe('blocks a language lacks', () => {
     const french = await open(id, 'fr')
     // English shares no block with German, so it was written on its own
     expect(missing(french)).toEqual({ fr: { count: 1, from: 'de' } })
-    expect(french.newBlocks).toEqual([{ block: list('new').content[0], siblings: ['a', 'new', 'b'] }])
+    expect(french.newBlocks).toEqual([{ blocks: [list('new').content[0]], order: ['a', 'new', 'b'] }])
     const german = await open(id, 'de')
     expect(missing(german)).toEqual({ fr: { count: 1, from: 'de' } })
     expect(german.newBlocks).toBeUndefined()
@@ -195,7 +195,7 @@ describe('blocks a language lacks', () => {
     await set(id, 'de', ['a', 'german'])
     await set(id, 'en', ['a', 'english'])
     await set(id, 'gb', ['a'])
-    expect((await open(id, 'gb')).newBlocks).toMatchObject([{ block: { props: { id: 'english' } } }])
+    expect((await open(id, 'gb')).newBlocks).toMatchObject([{ blocks: [{ props: { id: 'english' } }] }])
     expect(await open(id, 'gb', 'articles', { only: ['de', 'gb'] })).toMatchObject({ newBlocks: undefined })
     // Without anything in English there is nothing to compare with
     await set(id, 'en', null)

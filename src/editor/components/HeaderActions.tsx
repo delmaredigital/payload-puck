@@ -19,7 +19,7 @@ import {
 import { VersionHistory } from './VersionHistory.js'
 import { PreviewModeToggle } from './PreviewModeToggle.js'
 import { LANGUAGE_STATES, LanguageMenu } from './LanguageMenu.js'
-import type { LanguageState, NewBlock, PageLanguage } from '../../types/languages.js'
+import type { LanguageState, NewBlocks, PageLanguage } from '../../types/languages.js'
 import { overlayColors } from '../overlayColors.js'
 import { Dropdown } from '../../fields/richtext/controls/DropdownPortal.js'
 
@@ -98,7 +98,7 @@ export interface HeaderActionsProps {
    * The blocks that `language` lacks and the one it is translated from has. The menu
    * then offers to add them
    */
-  newBlocks?: NewBlock[]
+  newBlocks?: NewBlocks[]
   /**
    * Handler for choosing another language in the menu
    */

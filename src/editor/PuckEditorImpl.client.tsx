@@ -32,7 +32,7 @@ import { ThemeProvider, type ThemeConfig } from '../theme/index.js'
 import { usePuckConfig } from '../views/PuckConfigContext.js'
 import type { LayoutDefinition } from '../layouts/index.js'
 import type { AiExamplePrompt } from '../ai/types.js'
-import type { LanguageReport, NewBlock, PageLanguage } from '../types/languages.js'
+import type { LanguageReport, NewBlocks, PageLanguage } from '../types/languages.js'
 import { useAiPrompts } from '../ai/hooks/useAiPrompts.js'
 import { emitPuckSaveResult, PUCK_EDITOR_ROOT_ATTRIBUTE, type PuckSaveOperation, type PuckSaveResult } from './saveEvents.js'
 
@@ -308,7 +308,7 @@ export interface PuckEditorImplProps {
    * for the languages then offers to add them.
    * Automatically populated by the admin view.
    */
-  newBlocks?: NewBlock[]
+  newBlocks?: NewBlocks[]
   /**
    * Code of the language that `initialData` is in, and that is saved.
    * Automatically populated by the admin view.

@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom'
 import { createUsePuck, useGetPuck } from '@puckeditor/core'
 import { Check, ChevronDown, Plus } from 'lucide-react'
 import { Dropdown } from '../../fields/richtext/controls/DropdownPortal.js'
-import type { LanguageState, NewBlock, PageLanguage } from '../../types/languages.js'
+import type { LanguageState, NewBlocks, PageLanguage } from '../../types/languages.js'
 import { overlayColors } from '../overlayColors.js'
-import { addableBlocks, addNewBlocks } from '../utils/addNewBlocks.js'
+import { addNewBlocks, planNewBlocks } from '../utils/addNewBlocks.js'
 
 const usePuck = createUsePuck()
 
@@ -42,10 +42,10 @@ const highlight = {
 const countOf = (count: number) => `${count} ${count === 1 ? 'block' : 'blocks'}`
 
 /** Adds the blocks this language lacks. Rendered while the menu is open, so it counts what is on the screen. */
-function AddBlocks({ blocks, from, onAdd }: { blocks: NewBlock[]; from: string; onAdd: () => void }) {
+function AddBlocks({ blocks, from, onAdd }: { blocks: NewBlocks[]; from: string; onAdd: () => void }) {
   usePuck((state) => state.appState.data)
   const getPuck = useGetPuck()
-  const { length } = addableBlocks(getPuck(), blocks)
+  const { length } = planNewBlocks(getPuck(), blocks).ids
   if (!length) return null
   return (
     <div style={{ marginTop: '4px', paddingTop: '4px', borderTop: `1px solid ${overlayColors.border}` }}>
@@ -72,7 +72,7 @@ export function LanguageMenu({ languages, language, newBlocks, onChange, disable
   languages: PageLanguage[]
   language: string
   /** What this language lacks */
-  newBlocks?: NewBlock[]
+  newBlocks?: NewBlocks[]
   onChange: (code: string) => void
   disabled: boolean
   buttonStyle: CSSProperties
