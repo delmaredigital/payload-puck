@@ -55,7 +55,7 @@ function AddBlocks({ blocks, from, onAdd }: { blocks: NewBlock[]; from: string; 
         title={`They are in ${from} and not here. What you have here stays as it is.`}
         onClick={() => {
           onAdd()
-          addNewBlocks(getPuck(), blocks)
+          addNewBlocks(getPuck, blocks)
         }}
         {...highlight}
         style={item}

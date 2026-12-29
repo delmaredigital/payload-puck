@@ -78,14 +78,24 @@ export function withNewBlocks(data: Data, blocks: NewBlock[], config: Config): D
   }, data)
 }
 
+/** Selecting a block doesn't scroll to it, and Puck keeps its own way to do that to itself. */
+function scrollToBlock(id: string) {
+  // After Puck has drawn it
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const canvas = document.querySelector<HTMLIFrameElement>('iframe#preview-frame')?.contentDocument
+    canvas?.querySelector(`[data-puck-component="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }))
+}
+
 /** Adds them as one change and one undo step, and selects the first. */
-export function addNewBlocks(puck: PuckApi, blocks: NewBlock[]): void {
-  const added = addableBlocks(puck, blocks)
+export function addNewBlocks(getPuck: () => PuckApi, blocks: NewBlock[]): void {
+  const added = addableBlocks(getPuck(), blocks)
   if (!added.length) return
-  const { dispatch, config, getSelectorForId, resolveDataById } = puck
+  const { dispatch, config, resolveDataById } = getPuck()
   dispatch({ type: 'setData', data: (data: Data) => withNewBlocks(data, added, config), recordHistory: true })
   const ids = added.map(({ block }) => idOf(block))
-  dispatch({ type: 'setUi', ui: { itemSelector: getSelectorForId(ids[0]) ?? null } })
+  dispatch({ type: 'setUi', ui: { itemSelector: getPuck().getSelectorForId(ids[0]) ?? null } })
+  scrollToBlock(ids[0])
   // As after a paste: a block can look up its data, here in this language
   for (const id of ids) void resolveDataById(id, 'insert')
 }

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0] - 2026-12-29
+
+### Added
+
+- **Blocks that a translation doesn't have yet.** If you add a block in German, the language menu says "1 block only in Deutsch" next to French. While you edit French, **Add 1 block from Deutsch** puts it in the same place, with its German text for you to translate. What is already there stays as it is, one undo takes the blocks out again, and nothing is stored until you save. This works for translations that were started from the other language's content. [Blocks added later](https://plugins.delmaredigital.com/docs/puck/guides/languages#blocks-added-later) has the details. ([#92](https://github.com/delmaredigital/payload-puck/issues/92))
+- `PuckEditor` and `HeaderActions` take `newBlocks`, and an entry of `languages` can have `missing`. The admin view sets them, and the answers of the plugin's own endpoints have both in `languages`.
+
 ## [0.18.0] - 2026-12-28
 
 ### Added

@@ -155,9 +155,11 @@ describe('blocks this language lacks', () => {
   } } as Config
   let shown: Data
   let undo: () => void
+  let selected: unknown
   function Watch() {
     shown = usePuck((state) => state.appState.data)
     undo = usePuck((state) => state.history.back)
+    selected = usePuck((state) => state.selectedItem?.props.id)
     return null
   }
   const lacking = (more: object[] = [], count = 1) => ({
@@ -187,6 +189,7 @@ describe('blocks this language lacks', () => {
     expect(addButton()!.textContent).toBe('Add 2 blocks from Deutsch')
     await add()
     expect(shown.content.map(({ props }) => props.said)).toEqual(['a fr', 'new de', 'b fr', 'last de'])
+    expect(selected).toBe('new')
     expect(document.querySelector('[data-payload-puck-languages]')).toBeNull()
     expect(status()).toBe('DraftUnsaved changes')
     expect(addresses()).toEqual([])
