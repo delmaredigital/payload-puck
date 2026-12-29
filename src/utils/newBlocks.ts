@@ -38,6 +38,12 @@ function* allBlocks(value: unknown): Generator<ComponentData> {
   else if (isPlain(value)) for (const item of Object.values(value)) yield* allBlocks(item)
 }
 
+/** Ids that more than one block in there has. A page shouldn't have any, but stored data can. */
+export function repeatedIds(value: unknown): Set<string> {
+  const seen = new Set<string>()
+  return new Set([...allBlocks(value)].map(idOf).filter((id) => seen.has(id) || !seen.add(id)))
+}
+
 /** `value` without the blocks that `known` has. */
 function without(value: unknown, known: ReadonlyMap<string, unknown>): unknown {
   if (Array.isArray(value)) return value.filter((item) => !isBlock(item) || !known.has(idOf(item))).map((item) => without(item, known))
@@ -47,7 +53,7 @@ function without(value: unknown, known: ReadonlyMap<string, unknown>): unknown {
 
 /**
  * A block with only what is new in it. Undefined if it is there already, holds only blocks
- * that are, or has an id twice, which a page may not.
+ * that are, or has an id that a page can't: one that is there twice, or Puck's own `root`.
  */
 export function onlyNew(block: ComponentData, known: ReadonlyMap<string, unknown>): ComponentData | undefined {
   if (known.has(idOf(block))) return undefined
@@ -55,7 +61,8 @@ export function onlyNew(block: ComponentData, known: ReadonlyMap<string, unknown
   const rest = inside.some((other) => known.has(idOf(other))) ? (without(block, known) as ComponentData) : block
   const left = rest === block ? inside : [...allBlocks(rest.props)]
   if (inside.length && !left.length) return undefined
-  return new Set([block, ...left].map(idOf)).size === left.length + 1 ? rest : undefined
+  const ids = new Set([block, ...left].map(idOf))
+  return ids.size === left.length + 1 && !ids.has('root') ? rest : undefined
 }
 
 /**
@@ -76,13 +83,15 @@ export const isSamePlace = (slot: string, blocks: unknown, order: string[]) =>
 export function findNewBlocks(source: Partial<Data> | null | undefined, target: Partial<Data> | null | undefined): NewBlocks[] {
   const known = blocksById(target)
   if (![...blocksById(source).keys()].some((id) => known.has(id))) return []
+  const repeated = repeatedIds(target)
   const found: NewBlocks[] = []
 
   /** `place` is where these blocks go in `target`, if it has that place. */
   const visitBlocks = (blocks: ComponentData[], place: Pick<NewBlocks, 'parent' | 'slot'> | undefined) => {
     const added: ComponentData[] = []
     for (const block of blocks) {
-      const same = known.get(idOf(block))
+      // Two blocks with this id: it can't be told which one is meant
+      const same = repeated.has(idOf(block)) ? undefined : known.get(idOf(block))
       const only = place && onlyNew(block, known)
       if (only) {
         added.push(only)

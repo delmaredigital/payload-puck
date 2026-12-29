@@ -7,7 +7,7 @@ import { checkPaste, vetoPaste } from '../../clipboard/core.js'
 import { pasteAncestors } from '../../clipboard/editor.js'
 import { sanitizeRichTextBlock } from '../../sanitize/data.js'
 import type { NewBlocks } from '../../types/languages.js'
-import { blocksById, idOf, isBlock, isPlain, isSamePlace, onlyNew } from '../../utils/newBlocks.js'
+import { blocksById, idOf, isBlock, isPlain, isSamePlace, onlyNew, repeatedIds } from '../../utils/newBlocks.js'
 import { slotsInBlock } from '../../utils/slots.js'
 
 type PuckApi = ReturnType<ReturnType<typeof useGetPuck>>
@@ -52,7 +52,7 @@ export function planNewBlocks(puck: PuckApi, places: NewBlocks[]): { data: Data;
     const known = blocksById(data)
     const parent = parentId === undefined ? undefined : known.get(parentId)
     const slot = parent && slotsInBlock(parent, config).find(({ path }) => path === slotPath)
-    if (parentId !== undefined && !(slot && isSamePlace(slotPath, slot.value, order))) continue
+    if (parentId !== undefined && !(slot && isSamePlace(slotPath, slot.value, order) && !repeatedIds(data).has(parentId))) continue
 
     const zone = slot ? `${parentId}:${slotPath}` : 'root:default-zone'
     const list = [...((slot ? slot.value ?? [] : data.content) as ComponentData[])]

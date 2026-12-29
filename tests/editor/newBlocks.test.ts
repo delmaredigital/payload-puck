@@ -96,6 +96,18 @@ describe('new blocks', () => {
     expect(plan(page(fr('a')), nameless).ids).toEqual([])
   })
 
+  it('leave blocks alone that share an id, as they can in stored data', () => {
+    const german = page(section('s', text('b'), text('new')))
+    const french = page(section('s', fr('a')), section('s', fr('b')))
+    expect(findNewBlocks(german, french)).toEqual([])
+    // They came to share it after the page was opened
+    expect(plan(french, findNewBlocks(german, page(section('s', fr('b')))))).toEqual({ data: french, ids: [] })
+  })
+
+  it('never have the id that Puck keeps for the page', () => {
+    expect(add(page(text('a'), text('root'), section('s', text('root'))), page(fr('a')))).toEqual([0, 'a*'])
+  })
+
   it('ask what may be pasted about the place they really go to', () => {
     const asked: number[] = []
     const First = { ...config.components.Text, blockClipboard: { canPaste: ({ destination }: any) => { asked.push(destination.index); return destination.index === 0 } } }
