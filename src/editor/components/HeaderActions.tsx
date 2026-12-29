@@ -19,7 +19,7 @@ import {
 import { VersionHistory } from './VersionHistory.js'
 import { PreviewModeToggle } from './PreviewModeToggle.js'
 import { LANGUAGE_STATES, LanguageMenu } from './LanguageMenu.js'
-import type { LanguageState, PageLanguage } from '../../types/languages.js'
+import type { LanguageState, NewBlock, PageLanguage } from '../../types/languages.js'
 import { overlayColors } from '../overlayColors.js'
 import { Dropdown } from '../../fields/richtext/controls/DropdownPortal.js'
 
@@ -94,6 +94,11 @@ export interface HeaderActionsProps {
    * What is on the screen isn't stored for this language yet, so it can be saved as it is
    */
   isUnstored?: boolean
+  /**
+   * The blocks that `language` lacks and the one it is translated from has. The menu
+   * then offers to add them
+   */
+  newBlocks?: NewBlock[]
   /**
    * Handler for choosing another language in the menu
    */
@@ -441,6 +446,7 @@ export const HeaderActions = memo(function HeaderActions({
   languages,
   language,
   isUnstored,
+  newBlocks,
   onLanguageChange,
   actionsStart,
   actionsEnd,
@@ -513,6 +519,7 @@ export const HeaderActions = memo(function HeaderActions({
         <LanguageMenu
           languages={languages}
           language={language}
+          newBlocks={newBlocks}
           onChange={onLanguageChange}
           disabled={isSaving}
           buttonStyle={{ ...styles.buttonBase, ...styles.buttonSecondary, ...(isSaving ? styles.buttonDisabled : {}) }}

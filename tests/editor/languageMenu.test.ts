@@ -143,6 +143,97 @@ describe('the language menu', () => {
   })
 })
 
+describe('blocks this language lacks', () => {
+  const text = (id: string, said = `${id} de`) => ({ type: 'Text', props: { id, said } })
+  const fields = { said: { type: 'text' as const } }
+  const resolveData = vi.fn((data: any) => data)
+  const blocks: Config = { components: {
+    Text: { fields, render: ({ id, said }: any) => createElement('p', { id }, said) },
+    Fixed: { fields, permissions: { insert: false }, render: () => createElement('p') },
+    Picky: { fields: {}, blockClipboard: { canPaste: () => 'Not here' }, render: () => createElement('p') },
+    Looked: { fields, resolveData, render: () => createElement('p') },
+  } } as Config
+  let shown: Data
+  let undo: () => void
+  function Watch() {
+    shown = usePuck((state) => state.appState.data)
+    undo = usePuck((state) => state.history.back)
+    return null
+  }
+  const lacking = (more: object[] = [], count = 1) => ({
+    config: blocks, headerActionsEnd: createElement(Watch), initialStatus: 'draft',
+    initialData: { content: [text('a', 'a fr'), text('b', 'b fr')], root: { props: { title: 'Now' } } },
+    languages: [
+      { code: 'de', label: 'Deutsch', state: 'published' },
+      { code: 'fr', label: 'Français', state: 'draft', missing: { count, from: 'de' } },
+      { code: 'en', label: 'English', state: 'draft', missing: { count: 2, from: 'de' } },
+    ],
+    newBlocks: [{ block: text('new'), siblings: ['a', 'new', 'b'] }, ...more],
+  })
+  const ids = () => shown.content.map(({ props }) => props.id)
+  const addButton = () => document.querySelector<HTMLButtonElement>('[data-payload-puck-add-blocks]')
+  const add = () => act(async () => { addButton()!.click() })
+
+  it('are counted for the others, and offered for the one being edited', async () => {
+    await mount(lacking())
+    await openMenu()
+    expect(entries()).toEqual([['Deutsch', 'Published'], ['Français', 'Draft'], ['English', 'Draft2 blocks only in Deutsch'], []])
+    expect(addButton()!.textContent).toBe('Add 1 block from Deutsch')
+  })
+
+  it('are added in one step that can be undone, and stored only by a save', async () => {
+    await mount(lacking([{ block: text('last'), siblings: ['a', 'new', 'b', 'last'] }], 2))
+    await openMenu()
+    expect(addButton()!.textContent).toBe('Add 2 blocks from Deutsch')
+    await add()
+    expect(shown.content.map(({ props }) => props.said)).toEqual(['a fr', 'new de', 'b fr', 'last de'])
+    expect(document.querySelector('[data-payload-puck-languages]')).toBeNull()
+    expect(status()).toBe('DraftUnsaved changes')
+    expect(addresses()).toEqual([])
+    await openMenu()
+    expect(addButton()).toBeNull()
+
+    // Puck records a change a moment after it
+    await act(async () => { await new Promise((done) => setTimeout(done, 400)) })
+    await act(async () => { undo() })
+    expect(ids()).toEqual(['a', 'b'])
+    expect(addButton()).not.toBeNull()
+  })
+
+  it('look up their data like a block that is pasted', async () => {
+    resolveData.mockClear()
+    await mount({ ...lacking(), newBlocks: [{ block: { type: 'Looked', props: { id: 'looked' } }, siblings: ['a', 'looked'] }] })
+    await openMenu()
+    await add()
+    await vi.waitFor(() => expect(resolveData).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ id: 'looked' }) }), expect.objectContaining({ trigger: 'insert' })))
+  })
+
+  it('are left out where they could not be pasted either', async () => {
+    const siblings = ['a']
+    await mount({ ...lacking(), newBlocks: [
+      { block: { type: 'Gone', props: { id: '1' } }, siblings }, { block: { type: 'Fixed', props: { id: '2' } }, siblings }, { block: { type: 'Picky', props: { id: '3' } }, siblings },
+      { block: text('4'), siblings, parent: 'gone', slot: 'content' }, { block: text('5'), siblings, parent: 'a', slot: 'said' },
+    ] })
+    await openMenu()
+    expect(addButton()).toBeNull()
+  })
+
+  it('follow the answer to a save', async () => {
+    await mount({ ...lacking(), newBlocks: undefined, languages: languages('published', 'draft', 'draft') })
+    await openMenu()
+    expect(addButton()).toBeNull()
+    await act(async () => { menuButton()!.click() })
+    answer = () => Response.json({ doc: { _status: 'draft' }, languages: {
+      states: { de: 'published', fr: 'draft', en: 'draft' }, isPublic: true, missing: { fr: { count: 1, from: 'de' } }, newBlocks: lacking().newBlocks,
+    } })
+    await click('Edit')
+    await click('Save')
+    await vi.waitFor(() => expect(status()).toBe('DraftSaved'))
+    await openMenu()
+    expect(addButton()!.textContent).toBe('Add 1 block from Deutsch')
+  })
+})
+
 describe('what someone else did meanwhile', () => {
   it('shows after a save: the page is public now, and can be taken offline', async () => {
     await mount({ initialStatus: 'draft', languages: languages('draft', 'draft', 'empty') })

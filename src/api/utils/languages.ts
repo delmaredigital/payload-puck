@@ -1,8 +1,10 @@
 /** What the editor says about each language of a page. */
 
+import type { Data } from '@puckeditor/core'
 import type { CollectionSlug, FlattenedField, PayloadRequest, SanitizedLocalizationConfig } from 'payload'
 import { isDataEqual } from '../../editor/utils/isDataEqual.js'
-import type { LanguageReport, LanguageState, PageLanguage } from '../../types/languages.js'
+import type { LanguageReport, LanguageState, NewBlock, PageLanguage } from '../../types/languages.js'
+import { findNewBlocks } from '../../utils/newBlocks.js'
 import { mayBePublished, publishedLanguages, readAllLanguages, type TransactionAccess } from './liveDocument.js'
 
 type Doc = Record<string, unknown>
@@ -35,8 +37,34 @@ function inOneLanguage(fields: FlattenedField[], doc: Doc, code: string): Doc {
 
 /** Where Payload looks for the text of a language that has none: its own fallback, or else the default language. */
 function fallbacksOf(localization: SanitizedLocalizationConfig, code: string): string[] {
-  if (!localization.fallback) return []
+  return localization.fallback ? originalsOf(localization, code) : []
+}
+
+function originalsOf(localization: SanitizedLocalizationConfig, code: string): string[] {
   return [localization.locales.find((locale) => locale.code === code)?.fallbackLocale ?? localization.defaultLocale].flat()
+}
+
+/** The languages the site offers this user. */
+const availableLocales = async (req: PayloadRequest, localization: SanitizedLocalizationConfig) =>
+  (await localization.filterAvailableLocales?.({ locales: localization.locales, req })) ?? localization.locales
+
+/**
+ * The blocks each language lacks that the one it is translated from has, both as in the
+ * newest draft. That is the language it falls back to, also where the site turned showing
+ * the fallback off. The default language is the original, and lacks nothing.
+ */
+async function newBlocksOf(req: PayloadRequest, localization: SanitizedLocalizationConfig, newest: Doc) {
+  const content = isRecord(newest.puckData) ? newest.puckData as Record<string, Partial<Data> | null | undefined> : {}
+  const result: Record<string, { from: string; blocks: NewBlock[] }> = {}
+  const offered = (await availableLocales(req, localization)).map(({ code }) => code)
+  for (const code of offered) {
+    if (code === localization.defaultLocale || !content[code]) continue
+    const from = originalsOf(localization, code).find((other) => other !== code && content[other])
+    if (!from || !offered.includes(from)) continue
+    const blocks = findNewBlocks(content[from], content[code])
+    if (blocks.length) result[code] = { from, blocks }
+  }
+  return result
 }
 
 /**
@@ -80,10 +108,14 @@ export async function languageReport(req: PayloadRequest, collection: string, id
       if (!isPublic(code)) return 'draft'
       return hasChanges(code) ? 'changed' : 'published'
     }
+    const added = ownContent ? await newBlocksOf(req, localization, newest) : {}
+    const missing = Object.entries(added).map(([code, { from, blocks }]) => [code, { from, count: blocks.length }] as const)
     return {
       states: Object.fromEntries(localization.locales.map(({ code }) => [code, stateOf(code)])),
       contentFrom: editing && !hasContent(newest, editing) ? fallbacksOf(localization, editing).find((code) => hasContent(newest, code)) : undefined,
       isPublic: Boolean(live && config.versions?.drafts) && mayBePublished(live),
+      missing: missing.length ? Object.fromEntries(missing) : undefined,
+      newBlocks: editing ? added[editing]?.blocks : undefined,
     }
   } catch (error) {
     // Only what the header says depends on this, never whether a page is saved
@@ -93,14 +125,13 @@ export async function languageReport(req: PayloadRequest, collection: string, id
 }
 
 /** The languages this user may choose, for the menu in the header. */
-export async function pageLanguages(req: PayloadRequest, states: LanguageReport['states'] | undefined): Promise<PageLanguage[] | undefined> {
+export async function pageLanguages(req: PayloadRequest, report: LanguageReport | undefined): Promise<PageLanguage[] | undefined> {
   const { localization } = req.payload.config
-  if (!localization || !states) return undefined
-  const locales = (await localization.filterAvailableLocales?.({ locales: localization.locales, req })) ?? localization.locales
+  if (!localization || !report) return undefined
   const own = req.i18n?.language
-  return locales.map(({ code, label }) => {
+  return (await availableLocales(req, localization)).map(({ code, label }) => {
     const labels = isRecord(label) ? label : undefined
     const name = labels ? (own && labels[own]) || labels[code] || Object.values(labels)[0] : label
-    return { code, label: typeof name === 'string' && name ? name : code, state: states[code] ?? 'draft' }
+    return { code, label: typeof name === 'string' && name ? name : code, state: report.states[code] ?? 'draft', missing: report.missing?.[code] }
   })
 }

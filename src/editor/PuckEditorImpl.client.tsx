@@ -32,7 +32,7 @@ import { ThemeProvider, type ThemeConfig } from '../theme/index.js'
 import { usePuckConfig } from '../views/PuckConfigContext.js'
 import type { LayoutDefinition } from '../layouts/index.js'
 import type { AiExamplePrompt } from '../ai/types.js'
-import type { LanguageReport, PageLanguage } from '../types/languages.js'
+import type { LanguageReport, NewBlock, PageLanguage } from '../types/languages.js'
 import { useAiPrompts } from '../ai/hooks/useAiPrompts.js'
 import { emitPuckSaveResult, PUCK_EDITOR_ROOT_ATTRIBUTE, type PuckSaveOperation, type PuckSaveResult } from './saveEvents.js'
 
@@ -124,7 +124,7 @@ function withEditorBlockActions(
  */
 type EditorSaveState = Pick<
   HeaderActionsProps,
-  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'languages' | 'language' | 'isUnstored' | 'saveError' | 'saveErrorTitle' | 'onRetry'
+  'onBack' | 'isSaving' | 'hasUnsavedChanges' | 'lastSaved' | 'documentStatus' | 'wasPublished' | 'languages' | 'language' | 'isUnstored' | 'newBlocks' | 'saveError' | 'saveErrorTitle' | 'onRetry'
 >
 
 /** A save, publish or unpublish that failed */
@@ -304,6 +304,12 @@ export interface PuckEditorImplProps {
    */
   contentFrom?: string
   /**
+   * The blocks that this language lacks and the one it is translated from has. The menu
+   * for the languages then offers to add them.
+   * Automatically populated by the admin view.
+   */
+  newBlocks?: NewBlock[]
+  /**
    * Code of the language that `initialData` is in, and that is saved.
    * Automatically populated by the admin view.
    * @default the language chosen in the Payload admin
@@ -464,6 +470,7 @@ export function PuckEditorImpl({
   initialPublished = initialStatus === 'published',
   languages: initialLanguages,
   contentFrom: initialContentFrom,
+  newBlocks: initialNewBlocks,
   locale: loadedLocale,
   theme,
   editorStylesheets: editorStylesheetsProp,
@@ -543,6 +550,7 @@ export function PuckEditorImpl({
   // How the page stands in its languages, and whose content is on the screen
   const [languages, setLanguages] = useState(initialLanguages)
   const [contentFrom, setContentFrom] = useState(initialContentFrom)
+  const [newBlocks, setNewBlocks] = useState(initialNewBlocks)
   /**
    * Take over what a write answered. `status` is what it did to this language. An endpoint
    * that reports no languages, such as an older one, leaves the others as they were.
@@ -550,8 +558,9 @@ export function PuckEditorImpl({
   const applyWrite = useCallback((operation: PuckSaveOperation | 'restore', status: 'draft' | 'published' | undefined, report?: LanguageReport) => {
     if (status) setDocumentStatus(status)
     if (report) {
-      setLanguages((before) => before?.map((language) => ({ ...language, state: report.states[language.code] ?? language.state })))
+      setLanguages((before) => before?.map((language) => ({ ...language, state: report.states[language.code] ?? language.state, missing: report.missing?.[language.code] })))
       setContentFrom(report.contentFrom)
+      setNewBlocks(report.newBlocks)
       setWasPublished(report.isPublic)
       return
     }
@@ -895,7 +904,7 @@ export function PuckEditorImpl({
   // Read by EditorHeaderActions; kept out of the overrides below
   const saveState = useMemo<EditorSaveState>(
     () => ({
-      onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, languages, language: currentLocale, isUnstored: Boolean(contentFrom),
+      onBack: handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, languages, language: currentLocale, isUnstored: Boolean(contentFrom), newBlocks,
       saveError: failure?.message,
       saveErrorTitle: failure ? FAILURE_TITLES[failure.operation] : undefined,
       onRetry: failure?.retry && (() => {
@@ -903,7 +912,7 @@ export function PuckEditorImpl({
         failure.retry!()
       }),
     }),
-    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, languages, currentLocale, contentFrom, failure],
+    [handleBack, isSaving, hasUnsavedChanges, lastSaved, documentStatus, wasPublished, languages, currentLocale, contentFrom, newBlocks, failure],
   )
 
   // Memoized overrides. Puck remounts what an override renders whenever the

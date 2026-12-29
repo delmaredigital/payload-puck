@@ -168,6 +168,60 @@ describe('opening a page', () => {
   })
 })
 
+describe('blocks a language lacks', () => {
+  const list = (...ids: string[]) => ({ content: ids.map((id) => ({ type: 'Text', props: { id, text: id } })), root: { props: {} } })
+  const set = (id: string | number, locale: string, ids: string[] | null, status: 'draft' | 'published' = 'draft') =>
+    payload.update({ ...all, collection: 'articles' as never, id, locale: locale as never, draft: status === 'draft', data: { puckData: ids && list(...ids), _status: status } as never })
+  const missing = (editor: any) => Object.fromEntries(editor.languages.filter((language: any) => language.missing).map(({ code, missing }: any) => [code, missing]))
+
+  it('are those of the newest draft it is translated from', async () => {
+    const id = await page()
+    await set(id, 'de', ['a', 'b'], 'published')
+    await set(id, 'fr', ['a', 'b'], 'published')
+    await set(id, 'en', ['x'], 'published')
+    expect(missing(await open(id, 'fr'))).toEqual({})
+    await set(id, 'de', ['a', 'new', 'b'])
+    const french = await open(id, 'fr')
+    // English shares no block with German, so it was written on its own
+    expect(missing(french)).toEqual({ fr: { count: 1, from: 'de' } })
+    expect(french.newBlocks).toEqual([{ block: list('new').content[0], siblings: ['a', 'new', 'b'] }])
+    const german = await open(id, 'de')
+    expect(missing(german)).toEqual({ fr: { count: 1, from: 'de' } })
+    expect(german.newBlocks).toBeUndefined()
+  })
+
+  it('come from the language it falls back to, and only if the user may choose that one', async () => {
+    const id = await page()
+    await set(id, 'de', ['a', 'german'])
+    await set(id, 'en', ['a', 'english'])
+    await set(id, 'gb', ['a'])
+    expect((await open(id, 'gb')).newBlocks).toMatchObject([{ block: { props: { id: 'english' } } }])
+    expect(await open(id, 'gb', 'articles', { only: ['de', 'gb'] })).toMatchObject({ newBlocks: undefined })
+    // Without anything in English there is nothing to compare with
+    await set(id, 'en', null)
+    expect((await open(id, 'gb')).newBlocks).toBeUndefined()
+  })
+
+  it('are in the answer to a save, until they are there', async () => {
+    const id = await page()
+    await set(id, 'de', ['a'])
+    await set(id, 'fr', ['a'])
+    const german = await send(id, { puckData: list('a', 'new'), draft: true }, '?locale=de')
+    expect(german.body.languages).toMatchObject({ missing: { fr: { count: 1, from: 'de' } } })
+    expect(german.body.languages.newBlocks).toBeUndefined()
+    const french = await send(id, { puckData: list('a', 'own'), draft: true }, '?locale=fr')
+    expect(french.body.languages.newBlocks).toHaveLength(1)
+    const { languages } = (await send(id, { puckData: list('a', 'new', 'own'), draft: true }, '?locale=fr')).body
+    expect([languages.missing, languages.newBlocks]).toEqual([undefined, undefined])
+  })
+
+  it('are none where all languages share the blocks, or one shows those of another', async () => {
+    expect(await open(await page('shared'), 'fr', 'shared')).toMatchObject({ newBlocks: undefined })
+    const editor = await open(await page(), 'fr')
+    expect([editor.contentFrom, editor.newBlocks, missing(editor)]).toEqual(['de', undefined, {}])
+  })
+})
+
 describe('the answer to', () => {
   const save = (text: string, more: object = {}) => ({ puckData: blocks(text), title: text, ...more })
 

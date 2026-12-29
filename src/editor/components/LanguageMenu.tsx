@@ -1,11 +1,15 @@
 'use client'
 
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { createUsePuck, useGetPuck } from '@puckeditor/core'
+import { Check, ChevronDown, Plus } from 'lucide-react'
 import { Dropdown } from '../../fields/richtext/controls/DropdownPortal.js'
-import type { LanguageState, PageLanguage } from '../../types/languages.js'
+import type { LanguageState, NewBlock, PageLanguage } from '../../types/languages.js'
 import { overlayColors } from '../overlayColors.js'
+import { addableBlocks, addNewBlocks } from '../utils/addNewBlocks.js'
+
+const usePuck = createUsePuck()
 
 export const LANGUAGE_STATES: Record<LanguageState, string> = {
   published: 'Published',
@@ -30,16 +34,52 @@ const item: CSSProperties = {
   cursor: 'pointer',
 }
 
+const highlight = {
+  onMouseEnter: (e: MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.backgroundColor = overlayColors.hover },
+  onMouseLeave: (e: MouseEvent<HTMLButtonElement>) => { e.currentTarget.style.backgroundColor = 'transparent' },
+}
+
+const countOf = (count: number) => `${count} ${count === 1 ? 'block' : 'blocks'}`
+
+/** Adds the blocks this language lacks. Rendered while the menu is open, so it counts what is on the screen. */
+function AddBlocks({ blocks, from, onAdd }: { blocks: NewBlock[]; from: string; onAdd: () => void }) {
+  usePuck((state) => state.appState.data)
+  const getPuck = useGetPuck()
+  const { length } = addableBlocks(getPuck(), blocks)
+  if (!length) return null
+  return (
+    <div style={{ marginTop: '4px', paddingTop: '4px', borderTop: `1px solid ${overlayColors.border}` }}>
+      <button
+        type="button"
+        data-payload-puck-add-blocks=""
+        title={`They are in ${from} and not here. What you have here stays as it is.`}
+        onClick={() => {
+          onAdd()
+          addNewBlocks(getPuck(), blocks)
+        }}
+        {...highlight}
+        style={item}
+      >
+        <Plus style={{ width: '16px', height: '16px', flexShrink: 0 }} />
+        Add {countOf(length)} from {from}
+      </button>
+    </div>
+  )
+}
+
 /** The language being edited, and the page's others with what there is in each. */
-export function LanguageMenu({ languages, language, onChange, disabled, buttonStyle }: {
+export function LanguageMenu({ languages, language, newBlocks, onChange, disabled, buttonStyle }: {
   languages: PageLanguage[]
   language: string
+  /** What this language lacks */
+  newBlocks?: NewBlock[]
   onChange: (code: string) => void
   disabled: boolean
   buttonStyle: CSSProperties
 }) {
   const [isOpen, setIsOpen] = useState(false)
   const current = languages.find(({ code }) => code === language)
+  const nameOf = (code: string) => languages.find((other) => other.code === code)?.label ?? code
 
   return (
     <Dropdown
@@ -61,7 +101,7 @@ export function LanguageMenu({ languages, language, onChange, disabled, buttonSt
       }
     >
       <div data-payload-puck-languages="" style={{ padding: '4px', maxHeight: 'min(60vh, 480px)', overflowY: 'auto' }}>
-        {languages.map(({ code, label, state }) => (
+        {languages.map(({ code, label, state, missing }) => (
           <button
             key={code}
             type="button"
@@ -71,15 +111,19 @@ export function LanguageMenu({ languages, language, onChange, disabled, buttonSt
               setIsOpen(false)
               if (code !== language) onChange(code)
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = overlayColors.hover }}
-            onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent' }}
+            {...highlight}
             style={item}
           >
             <Check style={{ width: '16px', height: '16px', flexShrink: 0, visibility: code === language ? 'visible' : 'hidden' }} />
             <span style={{ flex: 1, minWidth: '96px', fontWeight: code === language ? 600 : 400 }}>{label}</span>
-            <span lang="en" style={{ fontSize: '12px', color: overlayColors.mutedText }}>{LANGUAGE_STATES[state]}</span>
+            <span lang="en" style={{ fontSize: '12px', lineHeight: '16px', textAlign: 'right', color: overlayColors.mutedText }}>
+              {LANGUAGE_STATES[state]}
+              {/* The one being edited has a button for them below */}
+              {missing && code !== language && <><br />{countOf(missing.count)} only in {nameOf(missing.from)}</>}
+            </span>
           </button>
         ))}
+        {newBlocks && current?.missing && <AddBlocks blocks={newBlocks} from={nameOf(current.missing.from)} onAdd={() => setIsOpen(false)} />}
       </div>
     </Dropdown>
   )

@@ -213,7 +213,7 @@ export async function PuckEditorView({
 
   // Of the language being edited: Payload fills in another one where it has nothing
   const report = await languageReport(req, collection, id, locale)
-  const languages = await pageLanguages(req, report?.states)
+  const languages = await pageLanguages(req, report)
   const initialStatus = page?._status && locale && report?.states[locale] === 'empty' ? 'draft' : page?._status
 
   const pageTitle = page?.title || 'Untitled'
@@ -234,6 +234,7 @@ export async function PuckEditorView({
         initialPublished={initialPublished}
         languages={languages}
         contentFrom={report?.contentFrom}
+        newBlocks={report?.newBlocks}
         locale={locale}
         copyPaste={copyPaste ?? true}
         showPreviewDarkModeToggle={showPreviewDarkModeToggle ?? true}

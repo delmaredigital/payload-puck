@@ -18,7 +18,7 @@ import { warnOnce, type PuckIntegration } from '../config/merge.js'
 import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
 import { setupIntegrations } from './integration.js'
 import type { PuckSaveResult } from './saveEvents.js'
-import type { PageLanguage } from '../types/languages.js'
+import type { NewBlock, PageLanguage } from '../types/languages.js'
 
 // Dynamic import with ssr: false to prevent hydration mismatch
 // Puck generates random IDs for drag-and-drop that differ between server/client
@@ -168,6 +168,12 @@ export interface PuckEditorProps {
    * Automatically populated by the admin view.
    */
   contentFrom?: string
+  /**
+   * The blocks that this language lacks and the one it is translated from has. The menu
+   * for the languages then offers to add them.
+   * Automatically populated by the admin view.
+   */
+  newBlocks?: NewBlock[]
   /**
    * Code of the language that `initialData` is in, and that is saved.
    * Automatically populated by the admin view.
@@ -439,6 +445,7 @@ export function PuckEditor({
   initialPublished,
   languages,
   contentFrom,
+  newBlocks,
   locale,
   theme: themeProp,
   // Page-tree props
@@ -705,6 +712,7 @@ export function PuckEditor({
       initialPublished={initialPublished}
       languages={languages}
       contentFrom={contentFrom}
+      newBlocks={newBlocks}
       locale={locale}
       theme={theme}
       editorStylesheets={editorStylesheets}
