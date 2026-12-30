@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0] - 2026-12-30
+
+### Added
+
+- **One function on the server for your own blocks.** Some blocks store only a reference, such as which form or menu to show, and the server fills in the rest. A package or your site can now bring a single function for that. `resolvePuckData` runs all of them for the published page, and the editor's Preview runs the same code, so both show the same. You no longer write an endpoint and a loader for Preview. [Blocks filled in on the server](https://plugins.delmaredigital.com/docs/puck/guides/server-blocks) shows how. ([#97](https://github.com/delmaredigital/payload-puck/issues/97))
+- **`find` in that function reads as the visitor does:** published documents only, with your access rules, in the language of the page.
+- `createPuckPlugin` takes `renderConfig` and `serverIntegrations`. Preview uses the server once `renderConfig` is set. Without it nothing changes.
+- **Collection List works with it by itself.** One call to `resolvePuckData` takes the place of `resolveCollectionData`, which stays for sites that use it.
+- `PuckEditor` takes `serverPreview`, for sites that show the editor on a page of their own. The admin view sets it.
+
 ## [0.19.0] - 2026-12-29
 
 ### Added

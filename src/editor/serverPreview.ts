@@ -17,6 +17,7 @@ export interface PreviewStep {
 
 /** One of the server's integrations failed. */
 class ServerPreviewError extends Error {
+  override readonly name = 'ServerPreviewError'
   constructor(message: string, readonly integration?: string) { super(message) }
 }
 
