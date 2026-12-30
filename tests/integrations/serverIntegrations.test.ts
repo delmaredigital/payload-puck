@@ -53,7 +53,7 @@ beforeAll(async () => {
       // Anyone may read, drafts too: the published filter has to come from `find`.
       { slug: 'docs', ...drafts, access: { read: () => true }, fields },
       { slug: 'internal', access: { read: ({ req }) => Boolean(req.user) }, fields },
-      { slug: 'pages', ...drafts, access: { read: ({ req }) => (req.user ? { title: { not_equals: 'Private' } } : { _status: { equals: 'published' } }) }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }] },
+      { slug: 'pages', ...drafts, access: { read: ({ req }) => (req.user ? { title: { not_equals: 'Private' } } : { _status: { equals: 'published' } }) as never }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }] },
     ],
     plugins: [
       createCollectionDataPlugin({ sources: { docs: { token: 'doc', fields: { title: true } } } }),
