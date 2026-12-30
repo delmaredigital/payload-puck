@@ -17,6 +17,7 @@ export { applyIntegrations } from '../config/merge.js'
 export type { IntegrationPreview, IntegrationPreviewContext, PuckIntegration } from '../config/merge.js'
 
 export { PuckEditor } from '../editor/PuckEditor.js'
+export { useEditorPage, type EditorPage } from '../editor/integration.js'
 export type { PuckEditorProps } from '../editor/PuckEditor.js'
 
 // Save-completed signal (prop result type and DOM event)
