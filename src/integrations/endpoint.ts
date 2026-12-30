@@ -31,7 +31,7 @@ export function resolveEndpoint(): Endpoint {
         const stored = known && (typeof id === 'string' || typeof id === 'number') ? await documentId(payload, known, id) : null
         // The editor opens a page with the same read.
         const found = known && stored !== null && await payload.findByID({
-          collection: known as CollectionSlug, id: stored, draft: true, depth: 0, select: {}, req, overrideAccess: false, disableErrors: true,
+          collection: known as CollectionSlug, id: stored, draft: true, depth: 0, select: {}, locale: locale as never, req, overrideAccess: false, disableErrors: true,
         })
         if (!known || stored === null || !found) return errorResponse(404, 'Unknown page')
         page = { collection: known, id: stored }

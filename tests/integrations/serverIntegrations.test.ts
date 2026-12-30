@@ -53,7 +53,7 @@ beforeAll(async () => {
       // Anyone may read, drafts too: the published filter has to come from `find`.
       { slug: 'docs', ...drafts, access: { read: () => true }, fields },
       { slug: 'internal', access: { read: ({ req }) => Boolean(req.user) }, fields },
-      { slug: 'pages', ...drafts, access: { read: ({ req }) => (req.user ? { title: { not_equals: 'Private' } } : { _status: { equals: 'published' } }) as never }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }] },
+      { slug: 'pages', ...drafts, access: { read: ({ req }) => (req.user ? (req.locale === 'de' ? true : { title: { not_equals: 'Private' } }) : { _status: { equals: 'published' } }) as never }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }] },
     ],
     plugins: [
       createCollectionDataPlugin({ sources: { docs: { token: 'doc', fields: { title: true } } } }),
@@ -160,6 +160,8 @@ it('refuses a page the editor may not open, and one that does not exist', async 
   expect(await status({ collection: 'pages', id: typeof pageId === 'number' ? 99999 : 'f'.repeat(24) })).toBe(404)
   expect(await status({ collection: 'pages', id: ` ${pageId}` })).toBe(404)
   expect(await status({ collection: 'users', id: 1 })).toBe(404)
+  // A rule can depend on the language, and the editor opened the page in this one.
+  expect((await post({ data: page(Menu('docs')), page: { collection: 'pages', id: privatePage }, locale: 'de' })).status).toBe(200)
   expect(await status('pages')).toBe(404)
 })
 
@@ -195,23 +197,29 @@ it('fills lists first, wherever they are listed, so that every copy of a block i
   expect((await post({ data: page(list) })).body.data).toEqual(result)
 })
 
-it('leaves lists alone that were filled before, by either function', async () => {
-  const once = await resolveCollectionData(page(list), { payload, config: renderConfig })
-  expect(rows(await resolvePuckData(once, { payload }))[0].content[0].props.text).toBe('Live!')
+it('refuses a page that is filled in already, for whoever that was', async () => {
+  const drafts = await resolveCollectionData(page(list), { payload, config: renderConfig, preview: { user, draft: true } })
+  await expect(resolvePuckData(drafts, { payload })).rejects.toThrow('filled in already')
   const both = await resolvePuckData(page(list), { payload })
-  expect(await resolveCollectionData(both, { payload, config: renderConfig })).toBe(both)
-  // What a page has stored says nothing about that.
+  await expect(resolvePuckData(both, { payload })).rejects.toThrow('filled in already')
+  await expect(resolveCollectionData(both, { payload, config: renderConfig })).rejects.toThrow('filled in already')
+  // Nothing was done here, so the page can still be filled in.
+  const data = page(list)
+  await resolveCollectionData(data, { payload, config: baseConfig })
+  expect(rows(await resolvePuckData(data, { payload }))).toHaveLength(1)
+})
+
+it('takes no records from what a page has stored', async () => {
   const forged = page({ ...list, props: { ...list.props, rows: [{ content: [{ type: 'Heading', props: { id: 'x', text: 'Forged' } }] }] } })
   expect(JSON.stringify(await resolvePuckData(forged, { payload }))).not.toContain('Forged')
 })
 
-it('fills the same page again the next time, also when nothing changed the first time', async () => {
-  let open = false
-  const own = { ...payload, config: { custom: { puckServerIntegrations: [{ name: 'a', resolve: (data: Data) => (open ? page(Menu('open')) : data) }] } } } as unknown as Payload
-  const data = page()
-  await resolvePuckData(data, { payload: own, config: renderConfig })
-  open = true
-  expect((await resolvePuckData(data, { payload: own, config: renderConfig })).content).toHaveLength(1)
+it('never changes the page it is given, which can come from a cache', async () => {
+  const careless: PuckServerIntegration = { name: 'a', resolve: (data) => { (data.content[0].props as unknown as { text: string }).text += '!'; return data } }
+  const own = { config: { custom: { puckServerIntegrations: [careless] } } } as unknown as Payload
+  const data = page({ type: 'Heading', props: { id: 'h', text: 'hi' } })
+  for (const _ of [1, 2]) expect((await resolvePuckData(data, { payload: own, config: renderConfig })).content[0].props).toMatchObject({ text: 'hi!' })
+  expect(data.content[0].props).toMatchObject({ text: 'hi' })
 })
 
 it('reports a collection also when it shows nothing, and nothing for a draft view', async () => {

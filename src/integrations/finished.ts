@@ -1,7 +1,16 @@
-/** Which integrations a page went through. A second run would empty lists that are already filled. */
-const finished = new WeakMap<object, Set<string>>()
-export const isFinished = (data: object, name: string): boolean => finished.get(data)?.has(name) ?? false
-export function markFinished<T extends object>(data: T, names: Iterable<string>): T {
-  finished.set(data, new Set([...(finished.get(data) ?? []), ...names]))
+/**
+ * Pages that are filled in already. Their lists have no template any more, and what they show is for one reader,
+ * language and page. So they can't be filled in a second time, and that has to be said: it would leave the lists empty.
+ */
+const filled = new WeakSet<object>()
+
+export function markFilled<T extends object>(data: T): T {
+  filled.add(data)
   return data
+}
+
+export function refuseFilled(data: object, name: string): void {
+  if (filled.has(data)) {
+    throw new Error(`[payload-puck] ${name}: this page is filled in already. Pass the page as it is stored, and call only resolvePuckData(): it fills in Collection Lists too.`)
+  }
 }

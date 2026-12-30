@@ -2,7 +2,7 @@ import type { Config, Data } from '@puckeditor/core'
 import { Forbidden, type Payload, type Where } from 'payload'
 import { configuredLocale } from '../utils/locale.js'
 import { hasBlock } from './blocks.js'
-import { isFinished, markFinished } from './finished.js'
+import { markFilled, refuseFilled } from './finished.js'
 import { serverIntegrations, storedRenderConfig } from './registry.js'
 import type { PuckResolveContext, PuckServerIntegration, ResolvePage, ResolveUser } from './types.js'
 
@@ -68,9 +68,10 @@ export async function resolvePuckData<T extends Data | null | undefined>(data: T
   const { payload, preview } = options
   if (preview && !preview.user) throw new Error('[payload-puck] A draft view needs a signed-in user.')
   if (!data) return data
+  refuseFilled(data, 'resolvePuckData')
 
   const listed = serverIntegrations(payload)
-  const applies = (page: Data, { name, blocks }: PuckServerIntegration) => !isFinished(data, name) && (!blocks || hasBlock(page, blocks))
+  const applies = (page: Data, { blocks }: PuckServerIntegration) => !blocks || hasBlock(page, blocks)
   const collections = new Set<string>()
   let output: Data = data
   if (listed.some((integration) => applies(data, integration))) {
@@ -79,6 +80,8 @@ export async function resolvePuckData<T extends Data | null | undefined>(data: T
     const dependsOn = (...slugs: string[]) => { for (const slug of slugs) collections.add(slug) }
     const reader = { user: preview?.user ?? null, draft: !!preview?.draft, locale: configuredLocale(payload, options.locale) }
     const context: PuckResolveContext = { payload, config, page: options.page, ...reader, find: readerFind(payload, reader, dependsOn), dependsOn }
+    // `data` can come from a cache. An integration that changes it in place must not change it there.
+    output = structuredClone(data)
     for (const integration of listed) {
       // Looked at again each time: the one before can have copied or removed blocks.
       if (!applies(output, integration)) continue
@@ -89,8 +92,7 @@ export async function resolvePuckData<T extends Data | null | undefined>(data: T
         throw new PuckIntegrationError(integration.name, error)
       }
     }
-    // A new object: `data` itself can come again, and then has to be filled in again.
-    output = markFinished({ ...output }, listed.map(({ name }) => name))
+    markFilled(output)
   }
   if (!preview) options.onDependencies?.([...collections])
   return output as T
