@@ -4,6 +4,7 @@ import type { PuckIntegration } from '../config/merge.js'
 import { isSafeUrl } from '../sanitize/values.js'
 import { inlineDefaults, inlineFormat, inlineGaps, inlineStyle, type InlineFormat, type InlineStyleProps } from './inline.js'
 import { ListControls } from './ListControls.js'
+import { listBlock } from './listBlock.js'
 import { SHUFFLE } from './ordering.js'
 import { DEFAULT_LIMIT } from './limits.js'
 import type { CollectionQuery } from './expand.js'
@@ -40,8 +41,6 @@ const listDefaults = {
   source: '', preset: 'all', limit: DEFAULT_LIMIT, order: 'default', emptyText: '', content: [],
 }
 
-// A host may already own the same component name. Only expand our block.
-export const listBlock = Symbol('collection-data.list')
 export const CollectionList: ComponentConfig<CollectionListProps> & { [listBlock]: true } = {
   [listBlock]: true,
   label: 'Collection List',

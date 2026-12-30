@@ -27,6 +27,9 @@
       "@delmaredigital/payload-puck/rsc": [
         "./src/exports/rsc.ts"
       ],
+      "@delmaredigital/payload-puck/integrations": [
+        "./src/integrations/index.ts"
+      ],
       "@delmaredigital/payload-puck/layouts": [
         "./src/layouts/index.ts"
       ],

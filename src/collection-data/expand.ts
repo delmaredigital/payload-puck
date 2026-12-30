@@ -1,7 +1,7 @@
 /** Shared by the route and unsaved Preview. Never import Payload or editor code here. */
 import type { Config, Data } from '@puckeditor/core'
 import { inlineFormat } from './inline.js'
-import { listBlock } from './CollectionList.js'
+import { listBlock } from './listBlock.js'
 import { warnOnce } from '../config/merge.js'
 import { isSafeUrl } from '../sanitize/values.js'
 import { isBlockHidden } from '../visibility/core.js'

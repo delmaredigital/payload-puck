@@ -1,5 +1,6 @@
 import type { Config, Data } from '@puckeditor/core'
 import type { Payload } from 'payload'
+import { isFinished, markFinished } from '../integrations/finished.js'
 import { planCollectionData } from './expand.js'
 import { readCollectionDataConfig } from './plugin.js'
 import { loadBatch, sourceFields } from './query.js'
@@ -18,8 +19,17 @@ export interface ResolveCollectionDataOptions {
   now?: Date
 }
 
-/** Return a render-only copy. Save the original template, never this result. */
+/**
+ * Return a render-only copy. Save the original template, never this result.
+ * `resolvePuckData` does this too, together with the site's other integrations.
+ */
 export async function resolveCollectionData<T extends Data>(data: T, options: ResolveCollectionDataOptions): Promise<T> {
+  // Its lists hold their records already. Expanding them again would leave them empty.
+  if (isFinished(data, 'collection-data')) return data
+  return markFinished(await expandCollectionData(data, options), ['collection-data'])
+}
+
+export async function expandCollectionData<T extends Data>(data: T, options: ResolveCollectionDataOptions): Promise<T> {
   const { payload, config, contentLocale, preview, now = new Date() } = options
   if (preview && !preview.user) throw new Error('Collection previews require a signed-in user.')
   const { sources, ...format } = readCollectionDataConfig(payload)

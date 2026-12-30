@@ -33,6 +33,7 @@ import { usePuckConfig } from '../views/PuckConfigContext.js'
 import type { LayoutDefinition } from '../layouts/index.js'
 import type { AiExamplePrompt } from '../ai/types.js'
 import type { LanguageReport, NewBlocks, PageLanguage } from '../types/languages.js'
+import type { ServerPreview } from '../integrations/registry.js'
 import { useAiPrompts } from '../ai/hooks/useAiPrompts.js'
 import { emitPuckSaveResult, PUCK_EDITOR_ROOT_ATTRIBUTE, type PuckSaveOperation, type PuckSaveResult } from './saveEvents.js'
 
@@ -310,6 +311,13 @@ export interface PuckEditorImplProps {
    */
   newBlocks?: NewBlocks[]
   /**
+   * Has Preview prepared on the server by the site's integrations, as the page
+   * is for visitors. If you render the editor yourself, get it from
+   * `getServerPreview(payload)` in `/integrations`.
+   * Automatically populated by the admin view.
+   */
+  serverPreview?: ServerPreview
+  /**
    * Code of the language that `initialData` is in, and that is saved.
    * Automatically populated by the admin view.
    * @default the language chosen in the Payload admin
@@ -471,6 +479,7 @@ export function PuckEditorImpl({
   languages: initialLanguages,
   contentFrom: initialContentFrom,
   newBlocks: initialNewBlocks,
+  serverPreview,
   locale: loadedLocale,
   theme,
   editorStylesheets: editorStylesheetsProp,
@@ -1135,6 +1144,11 @@ export function PuckEditorImpl({
     return base
   }, [plugins, versionHistoryPlugin, aiPlugin, promptEditorPlugin, contextEditorPlugin])
 
+  const previewServer = useMemo(
+    () => serverPreview && { ...serverPreview, ...(collection ? { page: { collection, id: pageId } } : {}) },
+    [serverPreview, collection, pageId],
+  )
+
   const editorContent = (
     <EditorLocale.Provider value={currentLocale}>
       {/* Dark mode CSS injection - automatically detects PayloadCMS dark mode */}
@@ -1175,6 +1189,7 @@ export function PuckEditorImpl({
         editorStylesheets={baseStylesheets}
         editorCss={baseCss}
         config={config}
+        server={previewServer}
       />
     </EditorLocale.Provider>
   )

@@ -5,6 +5,8 @@ import type { LayoutDefinition, LayoutConfig } from '../layouts/types.js'
 import type { PuckPluginAiConfig, AiExamplePrompt } from '../ai/types.js'
 import type { RootPropsMapping } from '../api/types.js'
 import type { PuckIntegration } from '../config/merge.js'
+import type { LoadRenderConfig } from '../integrations/registry.js'
+import type { PuckServerIntegration } from '../integrations/types.js'
 
 // =============================================================================
 // Plugin Configuration Types
@@ -269,6 +271,23 @@ export interface PuckPluginOptions {
    * ```
    */
   previewUrl?: string | ((page: any, options: { locale?: string }) => string | ((slug: string) => string))
+
+  /**
+   * The config your site renders pages with. With it, the editor's Preview is
+   * prepared on the server by the same code as the page visitors see: see
+   * `resolvePuckData` in `/integrations`. A function, so that Payload's command
+   * line doesn't load React components.
+   *
+   * @example () => import('@/puck/config.server').then((m) => m.renderConfig)
+   */
+  renderConfig?: LoadRenderConfig
+
+  /**
+   * Integrations that fill in blocks on the server, for `resolvePuckData` and
+   * for Preview. List only those that don't bring a Payload plugin: such a
+   * plugin adds its own.
+   */
+  serverIntegrations?: readonly PuckServerIntegration[]
 
   /**
    * Block copy and paste in the admin editor (on by default). `false` turns it

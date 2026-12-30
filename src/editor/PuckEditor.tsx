@@ -19,6 +19,7 @@ import { withBlockVisibility } from '../visibility/withBlockVisibility.js'
 import { setupIntegrations } from './integration.js'
 import type { PuckSaveResult } from './saveEvents.js'
 import type { NewBlocks, PageLanguage } from '../types/languages.js'
+import type { ServerPreview } from '../integrations/registry.js'
 
 // Dynamic import with ssr: false to prevent hydration mismatch
 // Puck generates random IDs for drag-and-drop that differ between server/client
@@ -174,6 +175,13 @@ export interface PuckEditorProps {
    * Automatically populated by the admin view.
    */
   newBlocks?: NewBlocks[]
+  /**
+   * Has Preview prepared on the server by the site's integrations, as the page
+   * is for visitors. If you render the editor yourself, get it from
+   * `getServerPreview(payload)` in `/integrations`.
+   * Automatically populated by the admin view.
+   */
+  serverPreview?: ServerPreview
   /**
    * Code of the language that `initialData` is in, and that is saved.
    * Automatically populated by the admin view.
@@ -446,6 +454,7 @@ export function PuckEditor({
   languages,
   contentFrom,
   newBlocks,
+  serverPreview,
   locale,
   theme: themeProp,
   // Page-tree props
@@ -713,6 +722,7 @@ export function PuckEditor({
       languages={languages}
       contentFrom={contentFrom}
       newBlocks={newBlocks}
+      serverPreview={serverPreview}
       locale={locale}
       theme={theme}
       editorStylesheets={editorStylesheets}

@@ -47,6 +47,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { EditorLocale, previewLoaders, type PreviewConfig } from '../integration.js'
+import { previewSteps, type PreviewServer } from '../serverPreview.js'
 import { PageRenderer } from '../../render/PageRenderer.js'
 import type { LayoutDefinition } from '../../layouts/index.js'
 import { overlayColors } from '../overlayColors.js'
@@ -120,6 +121,8 @@ export interface PreviewModalProps {
    * Required for custom components to render correctly in the preview.
    */
   config?: PuckConfig
+  /** Has the page prepared on the server, by the same code as on the site */
+  server?: PreviewServer
 }
 
 // Styles
@@ -319,7 +322,7 @@ function FramedPage({ doc, layout, isDark, editorStylesheets, editorCss, childre
 }
 
 // Mount only while Preview is open. Keep rendered data out of Puck's save state.
-function PreviewContent({ data: edited, layouts, layoutKey, config, frame }: { data: PuckData; layouts?: LayoutDefinition[]; layoutKey?: string; config?: PreviewConfig; frame: FrameProps }) {
+function PreviewContent({ data: edited, layouts, layoutKey, config, server, frame }: { data: PuckData; layouts?: LayoutDefinition[]; layoutKey?: string; config?: PreviewConfig; server?: PreviewServer; frame: FrameProps }) {
   const data = useMemo(() => {
     const copy = stripEditorOnlyProps(edited)
     if (!layoutKey || layoutKey === 'pageLayout') return copy
@@ -331,25 +334,26 @@ function PreviewContent({ data: edited, layouts, layoutKey, config, frame }: { d
   const loaders = config?.[previewLoaders]
   const renderConfig = useMemo(() => loaders?.reduce<PreviewConfig | undefined>(
     (current, loader) => current && loader.renderConfig ? loader.renderConfig(current) : current, config) ?? config, [config, loaders])
+  const steps = useMemo(() => previewSteps(data, loaders, server), [data, loaders, server])
   // A new identity whenever the input changes, so an earlier result is never shown for it.
-  const run = useMemo(() => ({}), [loaders, data, config, locale, attempt])
+  const run = useMemo(() => ({}), [steps, config, locale, attempt])
   const [result, setResult] = useState<{ run: object; pending?: boolean; output?: PuckData; message?: string }>()
   useEffect(() => {
-    if (!loaders || !config) return
+    if (!steps.length || !config) return
     const controller = new AbortController()
     const { signal } = controller
     const load = async () => {
       // In order: an integration can hold blocks that a later one fills.
       let output = data
-      for (const loader of loaders) {
-        setResult({ run, pending: true, message: loader.loading })
+      for (const step of steps) {
+        setResult({ run, pending: true, message: step.loading })
         try {
-          output = await loader.load(stripEditorOnlyProps(output), config, locale, signal)
+          output = await step.run(stripEditorOnlyProps(output), config, locale, signal)
           if (!output) throw new Error('An integration returned no data for Preview')
         } catch (error) {
           if (signal.aborted) return
           console.error('[payload-puck] Preview could not load its data:', error)
-          setResult({ run, message: loader.failure })
+          setResult({ run, message: step.failure(error) })
           return
         }
         if (signal.aborted) return
@@ -358,10 +362,10 @@ function PreviewContent({ data: edited, layouts, layoutKey, config, frame }: { d
     }
     void load()
     return () => controller.abort()
-  }, [loaders, data, config, locale, run])
-  if (!loaders) return <PageFrame {...frame}><PageRenderer data={data} layouts={layouts} config={config} /></PageFrame>
+  }, [steps, data, config, locale, run])
+  if (!steps.length || !config) return <PageFrame {...frame}><PageRenderer data={data} layouts={layouts} config={renderConfig} /></PageFrame>
   if (result?.run !== run || result.pending) {
-    const message = result?.run === run ? result.message : loaders[0]?.loading
+    const message = result?.run === run ? result.message : steps[0]?.loading
     return <div role="status" style={styles.emptyState}>{message ?? 'Loading…'}</div>
   }
   if (!result.output) return <PreviewFailure message={result.message} onRetry={() => setAttempt(attempt + 1)} />
@@ -453,6 +457,7 @@ function PreviewOverlay({
   editorStylesheets,
   editorCss,
   config,
+  server,
 }: PreviewModalProps) {
   const value = layoutValue(data, layoutKey)
   const hasPageBackground = hasOwnBackground((data?.root?.props as { pageBackground?: BackgroundValue | null } | undefined)?.pageBackground)
@@ -506,6 +511,7 @@ function PreviewOverlay({
               layouts={layouts}
               layoutKey={layoutKey}
               config={config}
+              server={server}
               frame={{ layout, isDark: isDarkMode ?? layout.isDark, editorStylesheets, editorCss, onClose, onFocusLost: () => closeRef.current?.focus() }}
             />
           </PreviewBoundary>

@@ -1,6 +1,8 @@
 import { collectionLimits, MAX_QUERIES, type CollectionDataLimits } from './limits.js'
 import type { CollectionQuery } from './expand.js'
-import type { Config, Endpoint, Payload, PayloadRequest, Plugin } from 'payload'
+import type { Config, Endpoint, Payload, Plugin } from 'payload'
+import { addServerIntegration } from '../integrations/registry.js'
+import { checkEditor, errorResponse, NO_STORE } from '../utils/editorGate.js'
 import { definitionProblems, type CollectionSources } from './sources.js'
 import { withinBudget, describeCollectionSources, loadBatch, presetAndOrderProblems, sourceFields, type CollectionFormatOptions } from './query.js'
 
@@ -24,24 +26,6 @@ export function readCollectionDataConfig(payload: Payload): StoredCollectionData
   const stored = (payload.config.custom as Record<string, unknown> | undefined)?.[CUSTOM_KEY] as StoredCollectionDataConfig | undefined
   if (!stored) throw new Error('[payload-puck] collection-data: add createCollectionDataPlugin() to your Payload config before calling resolveCollectionData()')
   return stored
-}
-
-const NO_STORE = { 'Cache-Control': 'private, no-store' }
-
-function error(status: number, message: string) {
-  return Response.json({ error: message }, { status, headers: NO_STORE })
-}
-
-/** Match Payload's admin gate, including sites with several auth collections. */
-async function checkEditor(req: PayloadRequest) {
-  if (!req.user) return error(401, 'Unauthorized')
-  const { payload, user } = req
-  const admin = payload.collections[user.collection]?.config
-  const args = { req, slug: user.collection } // Payload 4 also passes `slug`; Payload 3 ignores it
-  if (!admin || user.collection !== payload.config.admin.user ||
-      (admin.access.admin && !await admin.access.admin(args))) {
-    return error(403, 'Forbidden')
-  }
 }
 
 function fieldsEndpoint(): Endpoint {
@@ -73,12 +57,12 @@ function rowsEndpoint(): Endpoint {
       const body = await req.json?.().catch(() => null)
       const config = readCollectionDataConfig(req.payload)
       if (!body || !validQueries(body.queries, config.limits) || !['editor', 'visitor'].includes(body.as)) {
-        return error(400, 'Invalid collection queries')
+        return errorResponse(400, 'Invalid collection queries')
       }
       const { localization } = req.payload.config
       const contentLocale = localization ? body.contentLocale ?? req.locale : undefined
       if (contentLocale !== undefined && localization && !localization.localeCodes.includes(contentLocale)) {
-        return error(400, 'Unknown content locale')
+        return errorResponse(400, 'Unknown content locale')
       }
       const rows = await loadBatch(body.queries, {
         ...config,
@@ -102,9 +86,21 @@ export function createCollectionDataPlugin(options: CollectionDataPluginOptions)
   return (incoming: Config): Config => {
     const stored: StoredCollectionDataConfig = { sources, limits, ...format }
     const previousOnInit = incoming.onInit
+    // Fills in lists for `resolvePuckData`, on the site and in Preview.
+    const config = addServerIntegration(incoming, {
+      name: 'collection-data',
+      blocks: ['CollectionList'],
+      phase: 'expand',
+      resolve: async (data, { payload, config, locale, user, draft, dependsOn }) => {
+        const { expandCollectionData } = await import('./resolve.js')
+        return expandCollectionData(data, {
+          payload, config, contentLocale: locale, onDependencies: (slugs) => dependsOn(...slugs), ...(user ? { preview: { user, draft } } : {}),
+        })
+      },
+    })
     return {
-      ...incoming,
-      custom: { ...incoming.custom, [CUSTOM_KEY]: stored },
+      ...config,
+      custom: { ...config.custom, [CUSTOM_KEY]: stored },
       endpoints: [...(incoming.endpoints ?? []), ...(endpoint ? [rowsEndpoint(), fieldsEndpoint()] : [])],
       onInit: async (payload) => {
         // Fields are only flattened once Payload has started: check them here,

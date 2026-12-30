@@ -16,6 +16,8 @@ import {
   createRestoreHandler,
 } from '../endpoints/index.js'
 import { createAiEndpointHandler } from '../endpoints/ai.js'
+import { resolveEndpoint } from '../integrations/endpoint.js'
+import { addServerIntegration, RESOLVE_PATH } from '../integrations/registry.js'
 import {
   createPromptsListHandler,
   createPromptsCreateHandler,
@@ -160,6 +162,8 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
     rootPropsMapping,
     copyPaste,
     showPreviewDarkModeToggle,
+    renderConfig,
+    serverIntegrations = [],
   } = options
 
   const { addEditButton = true } = pluginAdminConfig
@@ -367,6 +371,8 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
     const endpoints = enableEndpoints
       ? [
           ...incomingEndpoints,
+          // Prepares a page for Preview. Once, also with several plugin instances
+          ...(renderConfig && !incomingEndpoints.some(({ path }) => path === RESOLVE_PATH) ? [resolveEndpoint()] : []),
           // AI endpoint (exact match, before parameterized routes)
           ...(aiConfig?.enabled
             ? [
@@ -474,7 +480,7 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
       // Store options in custom for the view to access
       // Merge with existing puck config from prior plugin instances
       custom: {
-        ...incomingConfig.custom,
+        ...addServerIntegration(incomingConfig, ...serverIntegrations).custom,
         puck: {
           ...incomingConfig.custom?.puck,
           collections: puckCollections,
@@ -490,6 +496,7 @@ export function createPuckPlugin(options: PuckPluginOptions = {}): Plugin {
           // load view can hydrate root.props from the same mappings the save
           // endpoints use, keeping the round-trip symmetric for custom fields.
           rootPropsMapping: rootPropsMapping ?? incomingConfig.custom?.puck?.rootPropsMapping,
+          renderConfig: renderConfig ?? incomingConfig.custom?.puck?.renderConfig,
           copyPaste: resolvedCopyPaste,
           showPreviewDarkModeToggle:
             showPreviewDarkModeToggle ?? incomingConfig.custom?.puck?.showPreviewDarkModeToggle,

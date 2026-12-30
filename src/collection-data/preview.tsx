@@ -186,6 +186,7 @@ export function setupCollections(config: Config, options: EditorOptions): Previe
   const components = Object.fromEntries(Object.entries(config.components).map(([key, component]) =>
     [key, wrapComponent(component, options)]))
   return addPreviewLoader({ ...config, components }, {
+    name: 'collection-data',
     // The editor's TipTap schema can flatten sanitized record markup such
     // as tables. Preview built-in Rich Text with its public renderer.
     renderConfig(composed) {

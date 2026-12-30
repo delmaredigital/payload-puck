@@ -14,6 +14,7 @@
 
 import type { CSSProperties, ReactNode } from 'react'
 import type { AdminViewProps } from 'payload'
+import { getServerPreview } from '../integrations/registry.js'
 import { PuckEditor } from '../editor/PuckEditor.js'
 import { documentId } from '../utils/documentId.js'
 import { configuredLocale } from '../utils/locale.js'
@@ -235,6 +236,7 @@ export async function PuckEditorView({
         languages={languages}
         contentFrom={report?.contentFrom}
         newBlocks={report?.newBlocks}
+        serverPreview={getServerPreview(payload)}
         locale={locale}
         copyPaste={copyPaste ?? true}
         showPreviewDarkModeToggle={showPreviewDarkModeToggle ?? true}

@@ -44,6 +44,8 @@ const GUARDED_FILES = [
   'api/utils/unpublish.ts',
   'plugin/hooks/isHomepageUnique.ts',
   'collection-data/query.ts',
+  'integrations/resolve.ts',
+  'integrations/endpoint.ts',
 ]
 
 /**
