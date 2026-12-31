@@ -47,7 +47,7 @@ it('fills blocks from an add-on alongside Collection List, inside its records to
   vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/fields')
     ? { sources: {} }
     : { rows: [[{ id: '1', values: { 'show.title': 'Hamlet' } }, { id: '2', values: { 'show.title': 'Lear' } }]] }))
-  const load = vi.fn<IntegrationPreview['load']>(async (data) => append(data, 'Signup', ' open'))
+  const load = vi.fn<NonNullable<IntegrationPreview['load']>>(async (data) => append(data, 'Signup', ' open'))
   const config = setup(collectionDataPuckEditor(), addOn('Signup', load))
   const data = page(
     { type: 'CollectionList', props: { id: 'list', source: 'shows', content: [

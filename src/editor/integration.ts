@@ -11,7 +11,8 @@ export type EditorSetup = { [configureEditor]?: (config: Config) => Config }
 export interface PreviewLoader {
   /** The integration's name. The server's part of it, if there is one, goes first. */
   name?: string
-  load(data: Data, config: Config, locale: string | undefined, signal: AbortSignal): Data | Promise<Data>
+  /** Missing if only the server prepares the page. The texts below are then for that. */
+  load?(data: Data, config: Config, locale: string | undefined, signal: AbortSignal): Data | Promise<Data>
   renderConfig?: (config: Config) => Config
   loading?: string
   failure?: string
@@ -40,7 +41,7 @@ export function setupIntegrations(config: Config, integrations: readonly PuckInt
     if (preview && (suppliers.has(integration) || !Object.keys(integration.components ?? {}).length)) {
       result = addPreviewLoader(result, {
         name: integration.name,
-        load: (data, composed, locale, signal) => preview.load(data, { config: composed, locale, signal }),
+        load: preview.load && ((data, composed, locale, signal) => preview.load!(data, { config: composed, locale, signal })),
         loading: preview.loading,
         failure: preview.failure,
       })

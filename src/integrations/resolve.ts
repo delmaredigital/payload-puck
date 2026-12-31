@@ -32,8 +32,12 @@ export class PuckIntegrationError extends Error {
 }
 
 function readerFind(payload: Payload, { user, draft, locale }: Pick<PuckResolveContext, 'user' | 'draft' | 'locale'>, dependsOn: PuckResolveContext['dependsOn']): PuckResolveContext['find'] {
-  return async ({ collection, where, sort, limit, page, pagination, select }) => {
+  return async ({ collection, where, sort, limit, page, pagination, select, locale: other }) => {
     dependsOn(collection)
+    // Not `all` either: the published filter below holds for one language at a time.
+    if (other !== undefined && payload.config.localization && !configuredLocale(payload, other)) {
+      throw new Error(`This site has no language "${other}". \`find\` reads one language at a time.`)
+    }
     const versions = payload.collections[collection]?.config.versions
     // A draft that was never published is in the collection like any other document.
     const published: Where[] = !draft && versions && versions.drafts ? [{ _status: { equals: 'published' } }] : []
@@ -43,7 +47,7 @@ function readerFind(payload: Payload, { user, draft, locale }: Pick<PuckResolveC
         collection, sort, limit, page, pagination,
         select: select as never,
         where: conditions.length ? { and: conditions } : undefined,
-        locale: locale as never,
+        locale: (configuredLocale(payload, other) ?? locale) as never,
         depth: 0,
         overrideAccess: false,
         user,

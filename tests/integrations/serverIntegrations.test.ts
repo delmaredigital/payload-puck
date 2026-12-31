@@ -45,6 +45,7 @@ beforeAll(async () => {
     secret: 'integrations-secret', telemetry: false, typescript: { autoGenerate: false }, db: await testDatabase(),
     routes: { api: '/backend' },
     localization: { locales: ['en', 'de'], defaultLocale: 'en' },
+    experimental: { localizeStatus: true } as never,
     admin: { user: 'users' },
     collections: [
       { slug: 'users', auth: true, access: { admin: ({ req }) => (req.user as { email?: string } | null)?.email !== 'guest@example.com' }, fields: [] },
@@ -52,6 +53,8 @@ beforeAll(async () => {
       { slug: 'media', fields: [] },
       // Anyone may read, drafts too: the published filter has to come from `find`.
       { slug: 'docs', ...drafts, access: { read: () => true }, fields },
+      // Each language is published on its own
+      { slug: 'plays', versions: { drafts: { localizeStatus: true } as never }, access: { read: () => true }, fields },
       { slug: 'internal', access: { read: ({ req }) => Boolean(req.user) }, fields },
       { slug: 'pages', ...drafts, access: { read: ({ req }) => (req.user ? (req.locale === 'de' ? true : { title: { not_equals: 'Private' } }) : { _status: { equals: 'published' } }) as never }, fields: [{ name: 'title', type: 'text' }, { name: 'slug', type: 'text' }] },
     ],
@@ -78,6 +81,10 @@ beforeAll(async () => {
   const hidden = await doc('docs', 'Never published', 'draft')
   await payload.update({ ...all, collection: 'docs' as never, id: live, locale: 'de' as never, data: { title: 'Öffentlich', related: hidden, _status: 'published' } as never })
   await payload.update({ ...all, collection: 'docs' as never, id: live, draft: true, data: { title: 'Newer draft', _status: 'draft' } as never })
+  const both = await doc('plays', 'Hamlet', 'published')
+  await payload.update({ ...all, collection: 'plays' as never, id: both, locale: 'de' as never, data: { title: 'Hamlet auf Deutsch', _status: 'published' } as never })
+  const english = await doc('plays', 'Macbeth', 'published')
+  await payload.update({ ...all, collection: 'plays' as never, id: english, locale: 'de' as never, draft: true, data: { title: 'Noch geheim', _status: 'draft' } as never })
   await doc('internal', 'Internal')
   pageId = await doc('pages', 'Home', 'draft', { slug: 'home' })
   privatePage = await doc('pages', 'Private', 'draft', { slug: 'private' })
@@ -108,6 +115,15 @@ it('reads in the language of the page, and ignores one the site does not have', 
   const titles = async (locale: string) => entries(await resolvePuckData(page(Menu('docs')), { payload, locale }))
   expect(await titles('de')).toEqual(['Öffentlich'])
   expect(await titles('xx')).toEqual(['Live'])
+})
+
+it('reads in another language when asked, with what is published in that one', async () => {
+  await resolvePuckData(page(Menu('docs')), { payload, locale: 'en' })
+  const titles = async (locale?: string) => (await seen[0].find({ collection: 'plays' as never, sort: 'id', locale })).docs.map((doc) => (doc as unknown as { title: string }).title)
+  expect(await titles()).toEqual(['Hamlet', 'Macbeth'])
+  expect(await titles('en')).toEqual(['Hamlet', 'Macbeth'])
+  expect(await titles('de')).toEqual(['Hamlet auf Deutsch'])
+  for (const wrong of ['all', '*', 'xx', '']) await expect(titles(wrong)).rejects.toThrow('no language')
 })
 
 it('shows drafts only in the draft view of a signed-in user', async () => {

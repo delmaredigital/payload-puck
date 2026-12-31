@@ -30,12 +30,13 @@ export interface IntegrationPreview {
    * Returns the data to show. `data` is a copy of the page being edited, unsaved
    * changes included, after earlier integrations have prepared it. Return it as
    * it is when the page has none of your blocks. Runs in the browser, so the
-   * server must check what it sends back.
+   * server must check what it sends back. Leave it out if the integration has a
+   * server part of the same name, which then prepares Preview.
    */
-  load(data: Data, context: IntegrationPreviewContext): Data | Promise<Data>
+  load?(data: Data, context: IntegrationPreviewContext): Data | Promise<Data>
   /** Shown while the data loads. */
   loading?: string
-  /** Shown instead of the page when `load` throws or rejects. */
+  /** Shown instead of the page when `load`, or the server's part, fails. */
   failure?: string
 }
 

@@ -128,7 +128,7 @@ it('returns the same data from the route and the actual Preview batch handler fo
   const config: PreviewConfig = integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
   vi.stubGlobal('fetch', editorRequest({ payload, editor }))
   try {
-    const preview = await config[previewLoaders]![0].load(data, config, 'fr', new AbortController().signal)
+    const preview = await config[previewLoaders]![0].load!(data, config, 'fr', new AbortController().signal)
     expect(JSON.stringify(preview)).toContain('Théâtre')
     expect(JSON.stringify(preview)).not.toContain('Editor note')
     expect(preview).toEqual(published)

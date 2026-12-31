@@ -20,6 +20,12 @@ export interface ResolveFindOptions<TSlug extends CollectionSlug> {
   /** `false` with `limit: 0` reads all. */
   pagination?: boolean
   select?: SelectType
+  /**
+   * Another of the site's languages than the page's, for example to link to a
+   * page in each language it is published in. Only documents published in that
+   * language come back. A site without languages ignores it.
+   */
+  locale?: string
 }
 
 export interface PuckResolveContext {
@@ -37,7 +43,7 @@ export interface PuckResolveContext {
   draft: boolean
   /**
    * `payload.find` for whoever the page is for. It applies the collection's
-   * access rules, reads in the page's language, and gives a visitor published
+   * access rules, reads in the page's language unless you ask for another, and gives a visitor published
    * documents only, also where the read rule would allow drafts. A reader who
    * may not read the collection at all gets no documents.
    *

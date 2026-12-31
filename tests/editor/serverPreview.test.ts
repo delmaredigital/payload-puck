@@ -99,6 +99,21 @@ it('shows the words of the integration that failed, and tries again', async () =
   await vi.waitFor(() => expect(texts()).toEqual(['Menu']))
 })
 
+it('takes the words of an integration that has no loader of its own', async () => {
+  const words = addOn('menu', { loading: 'Loading menus', failure: 'No menus' })
+  let release = (_: Response) => {}
+  answer = () => new Promise((resolve) => { release = resolve })
+  await show(page(menu()), [words], server({ name: 'menu', blocks: ['menu'] }))
+  expect(document.querySelector('[role="status"]')?.textContent).toBe('Loading menus')
+  await act(async () => release(Response.json({ integration: 'menu' }, { status: 500 })))
+  await vi.waitFor(() => expect(alert()).toContain('No menus'))
+})
+
+it('shows the page as it is when neither the server nor the browser prepares it', async () => {
+  await show(page(menu()), [addOn('menu', { loading: 'Loading menus' })])
+  expect(texts()).toEqual(['Menu'])
+})
+
 it.each([
   ['an error page', () => new Response('<html>', { status: 502 })],
   ['an answer without a page', () => Response.json({})],

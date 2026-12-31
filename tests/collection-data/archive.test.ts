@@ -42,7 +42,7 @@ it('honors an archive of 113 records in public and Preview, with independent ser
     expect(html.match(/<h3/g)).toHaveLength(226)
     const integration = collectionDataPuckEditor() as PuckIntegration & EditorSetup
     const config: PreviewConfig = integration[configureEditor]!(applyIntegrations(editorConfig, [integration]))
-    expect(await config[previewLoaders]![0].load(data, config, 'en', new AbortController().signal)).toEqual(published)
+    expect(await config[previewLoaders]![0].load!(data, config, 'en', new AbortController().signal)).toEqual(published)
     for (const limits of [[121], [120, 120, 1]]) {
       const queries = limits.map((limit) => ({ source: 'shows', preset: 'all', order: 'default', limit }))
       const res = await request('/api/puck-collection-data/rows', { body: JSON.stringify({ as: 'visitor', queries, limits: { perList: 999 } }) })

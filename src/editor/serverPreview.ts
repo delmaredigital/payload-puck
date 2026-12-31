@@ -28,8 +28,8 @@ class ServerPreviewError extends Error {
  */
 export function previewSteps(data: Data, loaders: readonly PreviewLoader[] = [], server?: PreviewServer): PreviewStep[] {
   const onServer = new Set(server?.integrations.map(({ name }) => name))
-  const inBrowser = loaders.filter(({ name }) => !name || !onServer.has(name))
-  const steps: PreviewStep[] = inBrowser.map((loader) => ({ run: loader.load, loading: loader.loading, failure: () => loader.failure }))
+  const steps = loaders.flatMap(({ name, load, loading, failure }): PreviewStep[] =>
+    load && !(name && onServer.has(name)) ? [{ run: load, loading, failure: () => failure }] : [])
 
   const needed = server?.integrations.filter(({ blocks }) => !blocks || hasBlock(data, blocks))
   if (!server || !needed?.length) return steps
