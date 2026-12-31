@@ -104,8 +104,11 @@ it.runIf(process.env.POSTGRES_URL)('leaves one homepage when two pages replace i
     await page({ isHomepage: true })
     const rivals = [await page(), await page()]
     const statuses = await Promise.all(rivals.map(swap))
-    expect([...statuses].sort()).toEqual([200, 400])
-    expect(await homepages()).toEqual([rivals[statuses.indexOf(200)]])
+    // Both succeed if one is done before the other starts, and then the later one is the homepage
+    expect([[200, 200], [200, 400]]).toContainEqual([...statuses].sort())
+    const home = await homepages()
+    expect(home).toHaveLength(1)
+    expect(statuses[rivals.indexOf(home[0])]).toBe(200)
     await payload.delete({ overrideAccess: true, collection: 'pages', where: { id: { exists: true } } } as never)
   }
 })
