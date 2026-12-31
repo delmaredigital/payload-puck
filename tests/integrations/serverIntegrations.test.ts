@@ -45,7 +45,8 @@ beforeAll(async () => {
     secret: 'integrations-secret', telemetry: false, typescript: { autoGenerate: false }, db: await testDatabase(),
     routes: { api: '/backend' },
     localization: { locales: ['en', 'de'], defaultLocale: 'en' },
-    experimental: { localizeStatus: true } as never,
+    // Payload 3 needs this for `localizeStatus`, Payload 4 no longer has it
+    ...({ experimental: { localizeStatus: true } } as object),
     admin: { user: 'users' },
     collections: [
       { slug: 'users', auth: true, access: { admin: ({ req }) => (req.user as { email?: string } | null)?.email !== 'guest@example.com' }, fields: [] },
