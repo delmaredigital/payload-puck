@@ -27,7 +27,8 @@ export function addPreviewLoader(config: PreviewConfig, loader: PreviewLoader): 
 /**
  * Applies the integrations to the host's config, then runs their editor-only
  * setup in order. An integration whose blocks were all skipped (the host or an
- * earlier integration has them) gets no Preview data.
+ * earlier integration has them) loads no Preview data in the browser. Its texts
+ * stay, for the server's part of the same name.
  */
 export function setupIntegrations(config: Config, integrations: readonly PuckIntegration[]): PreviewConfig {
   const { config: merged, suppliers } = mergeIntegrations(config, integrations)
@@ -38,10 +39,11 @@ export function setupIntegrations(config: Config, integrations: readonly PuckInt
     if (setup) result = setup(result)
 
     const { preview } = integration
-    if (preview && (suppliers.has(integration) || !Object.keys(integration.components ?? {}).length)) {
+    if (preview) {
+      const loads = suppliers.has(integration) || !Object.keys(integration.components ?? {}).length
       result = addPreviewLoader(result, {
         name: integration.name,
-        load: preview.load && ((data, composed, locale, signal) => preview.load!(data, { config: composed, locale, signal })),
+        load: loads && preview.load ? (data, composed, locale, signal) => preview.load!(data, { config: composed, locale, signal }) : undefined,
         loading: preview.loading,
         failure: preview.failure,
       })

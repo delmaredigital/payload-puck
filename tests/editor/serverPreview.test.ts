@@ -109,6 +109,18 @@ it('takes the words of an integration that has no loader of its own', async () =
   await vi.waitFor(() => expect(alert()).toContain('No menus'))
 })
 
+it("keeps the integration's words when the site lists its block itself, and still does not load in the browser", async () => {
+  const load = vi.fn((data: Data) => data)
+  const menuAddOn = addOn('menu', { load, failure: 'No menus' })
+  const config = { ...baseConfig, components: { ...baseConfig.components, menu: block } }
+  answer = () => Response.json({ integration: 'menu' }, { status: 500 })
+  await show(page(menu()), [menuAddOn], server({ name: 'menu', blocks: ['menu'] }), config)
+  await vi.waitFor(() => expect(alert()).toContain('No menus'))
+  await show(page(menu('Own')), [menuAddOn], undefined, config)
+  await vi.waitFor(() => expect(texts()).toEqual(['Own']))
+  expect(load).not.toHaveBeenCalled()
+})
+
 it('shows the page as it is when neither the server nor the browser prepares it', async () => {
   await show(page(menu()), [addOn('menu', { loading: 'Loading menus' })])
   expect(texts()).toEqual(['Menu'])
