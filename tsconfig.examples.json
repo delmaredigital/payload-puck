@@ -51,6 +51,9 @@
       "@delmaredigital/payload-puck/editor": [
         "./src/editor/index.ts"
       ],
+      "@delmaredigital/payload-puck/editor-page": [
+        "./src/editor/editorPage.ts"
+      ],
       "@delmaredigital/payload-puck/ai": [
         "./src/ai/index.ts"
       ],

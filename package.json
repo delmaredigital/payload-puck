@@ -77,6 +77,11 @@
       "types": "./dist/editor/index.d.ts",
       "default": "./dist/editor/index.js"
     },
+    "./editor-page": {
+      "import": "./dist/editor/editorPage.js",
+      "types": "./dist/editor/editorPage.d.ts",
+      "default": "./dist/editor/editorPage.js"
+    },
     "./ai": {
       "import": "./dist/ai/index.js",
       "types": "./dist/ai/index.d.ts",

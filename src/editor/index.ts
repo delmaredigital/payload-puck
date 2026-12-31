@@ -46,7 +46,6 @@
 
 // Main editor component
 export { PuckEditor, type PuckEditorProps } from './PuckEditor.js'
-export { useEditorPage, type EditorPage } from './integration.js'
 export type { LanguageReport, LanguageState, MissingBlocks, NewBlocks, PageLanguage } from '../types/languages.js'
 export type {
   BlockClipboardComponentOptions,

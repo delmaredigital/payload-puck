@@ -7,12 +7,15 @@
  * hooks faked.
  */
 
+import { readFileSync } from 'node:fs'
 import { act, createElement, Fragment, lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Config } from '@puckeditor/core'
+import ts from 'typescript'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { EditorPage } from '../../src/editor/integration.js'
+import type { EditorPage } from '../../src/editor/editorPage.js'
+import { previewPage } from '../helpers/previewFrame.js'
 
 vi.mock('next/dynamic', () => ({
   default: (load: () => Promise<ComponentType<any>>) => {
@@ -26,13 +29,14 @@ const admin = vi.hoisted(() => ({ locale: 'de' as string | undefined }))
 vi.mock('@payloadcms/ui', () => ({ useLocale: () => ({ code: admin.locale }), useAuth: () => ({ user: null }) }))
 
 const { PuckEditor } = await import('../../src/editor/PuckEditor.js')
-const { useEditorPage } = await import('../../src/editor/index.js')
+const { useEditorPage } = await import('../../src/editor/editorPage.js')
 
 const seen: Record<string, EditorPage | undefined> = {}
 
 function Reader({ name }: { name: string }) {
-  seen[name] = useEditorPage()
-  return null
+  const page = useEditorPage()
+  seen[name] = page
+  return createElement('output', null, page && `${page.collection} ${page.id} ${page.locale}`)
 }
 
 const config: Config = {
@@ -83,6 +87,24 @@ it('leaves out what the editor was not told', async () => {
   admin.locale = undefined
   await mount()
   expect(seen.plugin).toEqual({ id: '42' })
+})
+
+it('gives blocks in Preview the same page', async () => {
+  await mount({ collection: 'pages' })
+  const button = [...document.querySelectorAll('button')].find((each) => each.textContent?.trim() === 'Preview')
+  await act(async () => { button!.click() })
+  await vi.waitFor(() => expect(previewPage().querySelector('output')?.textContent).toBe('pages 42 de'))
+})
+
+it('gives the ID as a string when the app passes on a number', async () => {
+  await mount({ collection: 'pages', pageId: 42 })
+  expect(seen.plugin?.id).toBe('42')
+})
+
+it('brings nothing but React to a site whose blocks import it', () => {
+  const source = readFileSync('src/editor/editorPage.ts', 'utf8')
+  const { importedFiles } = ts.preProcessFile(source)
+  expect(importedFiles.map(({ fileName }) => fileName)).toEqual(['react'])
 })
 
 it('is undefined outside the editor', () => {

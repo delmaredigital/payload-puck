@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext } from 'react'
 import type { Config, Data } from '@puckeditor/core'
 import { mergeIntegrations, type PuckIntegration } from '../config/merge.js'
 
@@ -6,25 +6,6 @@ import { mergeIntegrations, type PuckIntegration } from '../config/merge.js'
 export const configureEditor = Symbol('configureEditor')
 export const previewLoaders = Symbol('previewLoaders')
 export const EditorLocale = createContext<string | undefined>(undefined)
-
-/** The page open in the editor. */
-export interface EditorPage {
-  /** Its collection, if the editor was told. The admin's editor always is. */
-  collection?: string
-  id: string
-  /** The content locale being edited, if the page is localized. */
-  locale?: string
-}
-export const EditorPageContext = createContext<EditorPage | undefined>(undefined)
-
-/**
- * The page open in the editor, for blocks in the canvas and Preview, and for
- * editor plugins: for example a menu that marks the page being edited.
- * `undefined` outside the editor, such as on the published page.
- */
-export function useEditorPage(): EditorPage | undefined {
-  return useContext(EditorPageContext)
-}
 
 export type EditorSetup = { [configureEditor]?: (config: Config) => Config }
 export interface PreviewLoader {

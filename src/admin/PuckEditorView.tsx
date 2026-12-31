@@ -259,7 +259,7 @@ export function PuckEditorView({
 
   return (
     <PuckEditor
-      pageId={page.id}
+      pageId={String(page.id)}
       collection={collectionSlug}
       initialData={initialData}
       config={config}

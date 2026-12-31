@@ -16,7 +16,8 @@ import './header.css'
 import { Maximize2 } from 'lucide-react'
 import { HeaderActions, type HeaderActionsProps } from './components/HeaderActions.js'
 import { IframeWrapper, useCanvasLayout, type IframeWrapperProps, type LayoutStyle } from './components/IframeWrapper.js'
-import { EditorLocale, EditorPageContext, type EditorPage } from './integration.js'
+import { EditorLocale } from './integration.js'
+import { EditorPageContext, type EditorPage } from './editorPage.js'
 import { PreviewModal } from './components/PreviewModal.js'
 import { BorrowedContentNotice } from './components/LanguageMenu.js'
 import { DarkModeStyles } from './components/DarkModeStyles.js'
@@ -1149,8 +1150,9 @@ export function PuckEditorImpl({
     [serverPreview, collection, pageId],
   )
 
+  // Payload's own type for an ID is a number on some databases, and an app may pass it on as it is
   const editorPage = useMemo<EditorPage>(
-    () => ({ ...(collection ? { collection } : {}), id: pageId, ...(currentLocale ? { locale: currentLocale } : {}) }),
+    () => ({ ...(collection ? { collection } : {}), id: String(pageId), ...(currentLocale ? { locale: currentLocale } : {}) }),
     [collection, pageId, currentLocale],
   )
 

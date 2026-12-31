@@ -171,7 +171,7 @@ Create the integration array once at module scope: a new array per render rebuil
 
 The editor applies integrations without `exclude`, so to opt out of an integration's component, omit that integration from the provider or define your own component under the same key, which wins.
 
-Blocks and editor plugins can ask which page is open with `useEditorPage()` from `@delmaredigital/payload-puck/client`: `{ collection, id, locale }` in the editor and its Preview, `undefined` on the published page.
+Blocks and editor plugins can ask which page is open with `useEditorPage()` from `@delmaredigital/payload-puck/editor-page`: `{ collection, id, locale }` in the editor and its Preview, `undefined` on the published page. It's a hook, so call it in a client component that your block renders.
 
 ### Collection data (experimental)
 

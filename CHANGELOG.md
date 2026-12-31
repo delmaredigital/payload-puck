@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Collection List works with it by itself.** One call to `resolvePuckData` takes the place of `resolveCollectionData`, which stays for sites that use it.
 - `PuckEditor` takes `serverPreview`, for sites that show the editor on a page of their own. The admin view sets it.
 - **`preview.load` of an integration is optional.** If the server prepares Preview, keep only `loading` and `failure` for its messages.
+- **`useEditorPage()` tells a block or an editor plugin which page is open**, for example so that a menu can mark it: `{ collection, id, locale }` in the editor and its Preview, `undefined` on your site. It has an import path of its own, `@delmaredigital/payload-puck/editor-page`, which brings no editor code to your site. Thanks to [@LorinMuehlebach](https://github.com/LorinMuehlebach) for this one. ([#98](https://github.com/delmaredigital/payload-puck/pull/98))
 
 ## [0.19.0] - 2026-12-29
 
