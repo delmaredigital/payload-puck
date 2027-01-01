@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.1] - 2027-01-01
+
+### Security
+
+- **A request could change built-in objects of the server, without signing in.** The plugin's own endpoints for saving pages merged what a request sent before Payload checked who sent it, and a prepared request could then set properties that every object in the server process has, until the next restart. What that leads to depends on the site and its other code. This affects every site with the built-in endpoints, which is the default, from 0.6.26 to 0.20.0. No settings change, and there's no migration. Thanks to Aditay Kumar for the report. (GHSA-cw28-3crc-2hwh)
+
 ## [0.20.0] - 2026-12-31
 
 ### Added

@@ -35,6 +35,25 @@ export const DEFAULT_ROOT_PROPS_MAPPINGS: RootPropsMapping[] = [
   { from: 'conversionValue', to: 'conversionTracking.conversionValue' },
 ]
 
+const isPlain = (value: unknown): value is Record<string, unknown> => {
+  if (value === null || typeof value !== 'object') return false
+  const prototype = Object.getPrototypeOf(value)
+  // Also true for `{}` of another JavaScript context, which has an `Object.prototype` of its own
+  return prototype === null || Object.getPrototypeOf(prototype) === null
+}
+
+/**
+ * A copy that nobody else has. What a mapping's `transform` returns can be an object that the
+ * site shares, such as an entry of a lookup table, and saving a page writes into its data.
+ */
+function copyPlain(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(copyPlain)
+  if (!isPlain(value)) return value
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) if (key !== '__proto__') copy[key] = copyPlain(value[key])
+  return copy
+}
+
 /**
  * Set a nested value in an object using dot notation path
  *
@@ -51,14 +70,15 @@ export function setNestedValue(
   value: unknown
 ): void {
   const keys = path.split('.')
+  if (keys.includes('__proto__')) return
   let current = obj
 
   for (let i = 0; i < keys.length - 1; i++) {
     const key = keys[i]
-    if (!(key in current) || typeof current[key] !== 'object') {
-      current[key] = {}
-    }
-    current = current[key] as Record<string, unknown>
+    const child = Object.hasOwn(current, key) ? current[key] : undefined
+    const next = (Array.isArray(child) || isPlain(child) ? child : {}) as Record<string, unknown>
+    current[key] = next
+    current = next
   }
 
   const finalKey = keys[keys.length - 1]
@@ -170,7 +190,7 @@ export function mapRootPropsToPayloadFields(
     const transformedValue = mapping.transform ? mapping.transform(value) : value
 
     // Set the value at the target path
-    setNestedValue(result, mapping.to, transformedValue)
+    setNestedValue(result, mapping.to, copyPlain(transformedValue))
   }
 
   return result
@@ -178,6 +198,12 @@ export function mapRootPropsToPayloadFields(
 
 /**
  * Deep merge objects, with source values overwriting target values
+ *
+ * The source can be the body of a request that nobody has checked yet, so it must not reach
+ * an object that someone else has too. `__proto__` would lead to `Object.prototype`, which
+ * every object in the server shares, and a nested object of the target can belong to the
+ * site. So only the target itself is changed, and what is nested in it is copied first
+ * (GHSA-cw28-3crc-2hwh).
  *
  * @param target - The target object to merge into
  * @param source - The source object to merge from
@@ -188,22 +214,18 @@ export function deepMerge(
   source: Record<string, unknown>
 ): Record<string, unknown> {
   for (const key of Object.keys(source)) {
+    if (key === '__proto__') continue
     const sourceValue = source[key]
-    const targetValue = target[key]
+    const targetValue = Object.hasOwn(target, key) ? target[key] : undefined
 
     if (
       sourceValue !== null &&
       typeof sourceValue === 'object' &&
       !Array.isArray(sourceValue) &&
-      targetValue !== null &&
-      typeof targetValue === 'object' &&
-      !Array.isArray(targetValue)
+      isPlain(targetValue)
     ) {
       // Recursively merge nested objects
-      target[key] = deepMerge(
-        targetValue as Record<string, unknown>,
-        sourceValue as Record<string, unknown>
-      )
+      target[key] = deepMerge({ ...targetValue }, sourceValue as Record<string, unknown>)
     } else {
       // Direct assignment for non-object values or arrays
       target[key] = sourceValue
